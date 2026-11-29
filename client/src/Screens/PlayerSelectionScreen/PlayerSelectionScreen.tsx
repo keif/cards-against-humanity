@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 // Import SharedComponents
 import Bottom from '@/components/Bottom/Bottom';
@@ -8,6 +8,7 @@ import Footer from '@/components/Footer/Footer';
 import HeaderMenu from '@/components/HeaderMenu/HeaderMenu';
 import Scoreboard from '@/components/Scoreboard/Scoreboard';
 import Button from '@/components/Button/Button';
+import ConfirmDialog, { ConfirmDialogProps } from '@/components/ConfirmDialog/ConfirmDialog';
 import Screen from '@/components/Screen/Screen';
 import Status from '@/components/Status/Status';
 import Top from '@/components/Top/Top';
@@ -16,7 +17,7 @@ import Top from '@/components/Top/Top';
 import { ROUTE_PARAM } from '@/App';
 import { discardCard, endGameWithHaiku, endRound, getPlayerRoundState, judgeSelectCard, newGameState, offCardDiscarded, onCardDiscarded, playCard, rebootHand } from '@/api';
 import { A, CardProps, Q } from '@/components/Card/Card';
-import { ELIMINATION_VOTING, JUDGE_SELECTING, JUDGE_WAITING, PLAYER_SELECTING, VIEWING_WINNER } from '@/constants/constants';
+import { ELIMINATION_VOTING, HAIKU_CARD_ID, JUDGE_SELECTING, JUDGE_WAITING, PLAYER_SELECTING, VIEWING_WINNER } from '@/constants/constants';
 import { DndProvider } from 'react-dnd';
 import { useNavigate, useParams } from 'react-router-dom';
 import { DraggedCard, GameConfig, ItemTypes, PlayerInfo } from '@/types';
@@ -200,6 +201,8 @@ const PlayerSelectionScreen = () => {
 				headerText = isGodIsDeadMode ? 'God is Dead' : 'Survival of the Fittest';
 				if (roundState.roundState === 'player-selecting') {
 					directions = numCards > 1 ? `Pick ${numCards} Cards` : 'Choose one Card';
+					// Replaces the old Survival banner, which covered the drop slot for the whole phase.
+					if (isSurvivalMode) directions += '. Then everyone votes cards out.';
 				} else {
 					directions = 'Waiting for all players to submit cards';
 				}
@@ -506,6 +509,10 @@ const PlayerSelectionScreen = () => {
 		setDroppedCards(prev => prev.filter(c => c.id !== item.id));
 	};
 
+	// In-app confirmation for house-rule actions (replaces window.confirm).
+	const [pendingConfirm, setPendingConfirm] = useState<Omit<ConfirmDialogProps, 'onCancel'> | null>(null);
+	const closeConfirm = useCallback(() => setPendingConfirm(null), []);
+
 	// Handler for discarding a card (Never Have I Ever rule)
 	const handleDiscardCard = (cardID: number) => {
 		if (!partyCode || cardID === undefined) {
@@ -522,10 +529,12 @@ const PlayerSelectionScreen = () => {
 			return;
 		}
 
-		// Confirm before discarding
-		if (window.confirm('Discard this card? You will receive a new random card.')) {
-			discardCard(partyCode, cardID);
-		}
+		setPendingConfirm({
+			title: 'Discard this card?',
+			message: 'You get a new random card, and everyone hears that you didn\'t understand it.',
+			confirmLabel: 'Discard it',
+			onConfirm: () => { discardCard(partyCode, cardID); setPendingConfirm(null); }
+		});
 	};
 
 	// Handler for rebooting hand (Rebooting the Universe rule)
@@ -544,17 +553,18 @@ const PlayerSelectionScreen = () => {
 			return;
 		}
 
-		// Check if player has points
+		// The button is disabled at 0 points (its title explains why), so just guard here.
 		const currentPlayer = state.playerScores?.find(p => p.name === state.currentPlayerName);
 		if (!currentPlayer || currentPlayer.score === 0) {
-			alert('You need at least 1 point to reboot your hand');
 			return;
 		}
 
-		// Confirm before rebooting
-		if (window.confirm(`Trade 1 point for a completely new hand? You will go from ${currentPlayer.score} to ${currentPlayer.score - 1} points.`)) {
-			rebootHand(partyCode);
-		}
+		setPendingConfirm({
+			title: 'Trade a point?',
+			message: `You get a completely new hand and go from ${currentPlayer.score} to ${currentPlayer.score - 1} ${currentPlayer.score - 1 === 1 ? 'point' : 'points'}.`,
+			confirmLabel: 'Trade it',
+			onConfirm: () => { rebootHand(partyCode); setPendingConfirm(null); }
+		});
 	};
 
 	// Handler for ending game with haiku (Happy Ending rule)
@@ -568,10 +578,12 @@ const PlayerSelectionScreen = () => {
 			return;
 		}
 
-		// Confirm before ending
-		if (window.confirm('End the game with the "Make a Haiku" card? All players will create a haiku to dramatically conclude the game!')) {
-			endGameWithHaiku(partyCode);
-		}
+		setPendingConfirm({
+			title: 'End with a haiku?',
+			message: 'This is the last round. Everyone plays three cards as a haiku, then the game ends.',
+			confirmLabel: 'End the game',
+			onConfirm: () => { endGameWithHaiku(partyCode); setPendingConfirm(null); }
+		});
 	};
 
 	// Filter cards in hand to exclude dropped cards
@@ -588,31 +600,14 @@ const PlayerSelectionScreen = () => {
 
 	return (
 		<Screen>
-			{/* Survival of the Fittest mode banner */}
-			{state.gameConfig?.enabledRules?.survivalOfTheFittest && (
-				<>
-					{state.roundState === PLAYER_SELECTING && (
-						<div className="fixed left-1/2 -translate-x-1/2 z-40 bg-paper text-ink px-5 py-4 rounded-lg shadow-card w-[calc(100%-32px)] max-w-md top-4" role="status">
-							<div>
-								<span className="inline-block font-mono font-bold text-xs tracking-[0.06em] px-2 py-0.5 rounded-sm text-ink mb-2 bg-riso-yellow">SURVIVAL OF THE FITTEST</span>
-								<div className="text-sm">Elimination voting starts once everyone has played a card.</div>
-							</div>
-						</div>
-					)}
-					{state.roundState === ELIMINATION_VOTING && (
-						<div className="fixed left-1/2 -translate-x-1/2 z-40 bg-paper text-ink px-5 py-4 rounded-lg shadow-card w-[calc(100%-32px)] max-w-md top-4" role="status">
-							<div>
-								<span className="inline-block font-mono font-bold text-xs tracking-[0.06em] px-2 py-0.5 rounded-sm text-ink mb-2 bg-error">ELIMINATION ROUND {state.eliminationRound}</span>
-								<div className="text-sm">Vote to eliminate the weakest card.</div>
-							</div>
-						</div>
-					)}
-				</>
-			)}
+			{pendingConfirm && <ConfirmDialog {...pendingConfirm} onCancel={closeConfirm} />}
 
+			{/* Short-lived notices stack under the header. pointer-events-none lets drags reach the
+			    drop slot underneath. Survival of the Fittest uses the header and status line instead. */}
+			<div className="fixed top-[68px] inset-x-0 z-40 flex flex-col items-center gap-2 px-4 pointer-events-none">
 			{/* Never Have I Ever discard notification */}
 			{discardNotification && (
-				<div className="fixed left-1/2 -translate-x-1/2 z-50 bg-paper text-ink px-5 py-4 rounded-lg shadow-card w-[calc(100%-32px)] max-w-md top-20" role="status">
+				<div className="bg-paper text-ink px-5 py-4 rounded-lg shadow-card w-full max-w-md" role="status">
 					<div>
 						<span className="inline-block font-mono font-bold text-xs tracking-[0.06em] px-2 py-0.5 rounded-sm text-ink mb-2 bg-pink">NEVER HAVE I EVER</span>
 						<div className="text-base">
@@ -628,7 +623,7 @@ const PlayerSelectionScreen = () => {
 
 			{/* Timeout notification */}
 			{timeoutNotification && (
-				<div className="fixed left-1/2 -translate-x-1/2 z-50 bg-paper text-ink px-5 py-4 rounded-lg shadow-card w-[calc(100%-32px)] max-w-md top-20" role="status">
+				<div className="bg-paper text-ink px-5 py-4 rounded-lg shadow-card w-full max-w-md" role="status">
 					<div>
 						<span className="inline-block font-mono font-bold text-xs tracking-[0.06em] px-2 py-0.5 rounded-sm text-ink mb-2 bg-riso-yellow">TIME'S UP</span>
 						<div className="text-lg font-bold mb-1">{timeoutNotification.message}</div>
@@ -641,6 +636,7 @@ const PlayerSelectionScreen = () => {
 					</div>
 				</div>
 			)}
+			</div>
 
 			{dndBackend && (
 			<DndProvider backend={dndBackend} options={isTouchDevice ? touchBackendOptions : undefined}>
@@ -652,7 +648,8 @@ const PlayerSelectionScreen = () => {
 						playerScore={state.playerScores?.find(p => p.name === state.currentPlayerName)?.score}
 						onScoreClick={() => setScoreboardOpen(!scoreboardOpen)}
 						gameConfig={state.gameConfig}
-						onEndGameWithHaiku={handleEndGameWithHaiku}
+						// Hidden during the haiku round itself: the game is already ending.
+						onEndGameWithHaiku={state.QCard?.id === HAIKU_CARD_ID ? undefined : handleEndGameWithHaiku}
 					/>
 					<Scoreboard
 						playerScores={state.playerScores || []}

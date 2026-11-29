@@ -1,8 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
-import { describe, it, expect } from 'vitest';
-import Card, { Q, A, TITLE, PLACEHOLDER, LINK, answerTextSize, inviteCodeSize } from './Card';
+import { describe, it, expect, vi } from 'vitest';
+import Card, { Q, A, TITLE, PLACEHOLDER, LINK, answerTextSize, inviteCodeSize, plainText } from './Card';
 
 // Helper to wrap components with DnD context
 const renderWithDnd = (ui: React.ReactElement) => {
@@ -76,9 +76,32 @@ describe('Card Component', () => {
 	describe('answer card discard button', () => {
 		it('hangs the discard button off the corner, clear of the answer text', () => {
 			renderWithDnd(<Card cardType={A} text="An answer" id={7} onDiscard={() => {}} />);
-			const button = screen.getByRole('button', { name: 'Discard card' });
+			const button = screen.getByRole('button', { name: 'Discard "An answer"' });
 			expect(button.className).toContain('-top-1.5');
 			expect(button.className).toContain('-right-1.5');
+		});
+	});
+
+	it('names each discard button after its card, without markup or raw entities', () => {
+		renderWithDnd(<Card cardType={A} text="A Super Soaker&trade; that's <i>fabulous</i>." id={9} onDiscard={() => {}} />);
+		expect(screen.getByRole('button', { name: 'Discard "A Super Soaker™ that\'s fabulous."' })).toBeInTheDocument();
+	});
+
+	describe('plainText', () => {
+		it('decodes entities and drops tags', () => {
+			expect(plainText('Fish &amp; chips&trade; <b>now</b>')).toBe('Fish & chips™ now');
+		});
+
+		it('returns an empty string for missing text', () => {
+			expect(plainText(undefined)).toBe('');
+			expect(plainText('')).toBe('');
+		});
+
+		it('never runs markup it decodes', () => {
+			const spy = vi.fn();
+			(window as unknown as { __xss: () => void }).__xss = spy;
+			expect(plainText('<img src=x onerror="window.__xss()">Hi<script>window.__xss()</script>')).toBe('Hiwindow.__xss()');
+			expect(spy).not.toHaveBeenCalled();
 		});
 	});
 

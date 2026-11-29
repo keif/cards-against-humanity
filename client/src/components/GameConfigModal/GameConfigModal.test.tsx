@@ -33,16 +33,10 @@ describe('GameConfigModal winner mode', () => {
 		expect(saved.enabledRules.survivalOfTheFittest).toBe(true);
 	});
 
-	it('disables and clears Serious Business without a Card Czar', async () => {
-		const onSave = renderModal();
-		await userEvent.click(screen.getByRole('checkbox', { name: /Serious Business/ }));
-		await userEvent.click(screen.getByRole('radio', { name: /God is Dead/ }));
-
-		const serious = screen.getByRole('checkbox', { name: /Serious Business/ });
-		expect(serious).toBeDisabled();
-		expect(serious).not.toBeChecked();
-		expect(screen.getByText('Needs a Card Czar.')).toBeInTheDocument();
-
+	it('no longer offers Serious Business, and saves it off even if a saved config had it on', async () => {
+		const onSave = renderModal({ ...DEFAULT_GAME_CONFIG, enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, seriousBusiness: true } });
+		expect(screen.queryByRole('checkbox', { name: /Serious Business/ })).toBeNull();
+		expect(screen.getAllByRole('checkbox')).toHaveLength(4);
 		await save();
 		expect(onSave.mock.calls[0][0].enabledRules.seriousBusiness).toBe(false);
 	});

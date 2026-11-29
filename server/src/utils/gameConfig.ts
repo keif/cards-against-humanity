@@ -8,8 +8,7 @@ import logger from '@/utils/logger';
  * rejected every vote and softlocked the party.
  *
  * Precedence when a client sends conflicting rules: God is Dead, then Survival of
- * the Fittest. Serious Business needs a Card Czar, so it is turned off in either
- * judge-less mode.
+ * the Fittest. Serious Business is always turned off: it has no implementation.
  */
 export const normalizeGameConfig = (config: GameConfig | undefined, partyCode?: string): GameConfig => {
 	if (!config) {
@@ -28,13 +27,13 @@ export const normalizeGameConfig = (config: GameConfig | undefined, partyCode?: 
 	if (rules.godIsDead) {
 		rules.survivalOfTheFittest = false;
 	}
-	if (rules.godIsDead || rules.survivalOfTheFittest) {
-		rules.seriousBusiness = false;
-	}
+	// Serious Business isn't implemented (nothing reads it) and isn't offered in settings,
+	// so it's always off until it has a defined rule.
+	rules.seriousBusiness = false;
 
 	const changed = (Object.keys(rules) as (keyof typeof rules)[]).filter((rule) => rules[rule] !== requested[rule]);
 	if (changed.length > 0) {
-		logger.warn('Conflicting house rules turned off', { partyCode, turnedOff: changed });
+		logger.warn('House rules turned off', { partyCode, turnedOff: changed });
 	}
 
 	return { ...config, enabledRules: rules };

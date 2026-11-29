@@ -14,13 +14,13 @@ export const getWinnerMode = (rules: GameConfig['enabledRules']): WinnerMode => 
 	return 'czar';
 };
 
-// Serious Business needs a Card Czar, so it switches off in the judge-less modes.
+// Also clears Serious Business, which isn't implemented and is no longer offered in settings.
 export const setWinnerMode = (config: GameConfig, mode: WinnerMode): GameConfig => ({
 	...config,
 	enabledRules: {
 		...config.enabledRules,
 		godIsDead: mode === 'godIsDead',
 		survivalOfTheFittest: mode === 'survivalOfTheFittest',
-		seriousBusiness: mode === 'czar' ? config.enabledRules.seriousBusiness : false,
+		seriousBusiness: false,
 	},
 });
