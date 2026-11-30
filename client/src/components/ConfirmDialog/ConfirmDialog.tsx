@@ -15,12 +15,28 @@ export interface ConfirmDialogProps {
  */
 const ConfirmDialog = ({ title, message, confirmLabel, onConfirm, onCancel }: ConfirmDialogProps) => {
 	const cancelRef = useRef<HTMLButtonElement>(null);
+	const dialogRef = useRef<HTMLDivElement>(null);
 
 	useEffect(() => {
 		const opener = document.activeElement as HTMLElement | null;
 		cancelRef.current?.focus();
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.key === 'Escape') onCancel();
+			// aria-modal doesn't stop Tab, so wrap focus between the dialog's buttons.
+			if (event.key === 'Tab') {
+				const buttons = dialogRef.current?.querySelectorAll<HTMLElement>('button');
+				if (!buttons?.length) return;
+				const first = buttons[0];
+				const last = buttons[buttons.length - 1];
+				const inside = dialogRef.current?.contains(document.activeElement);
+				if (event.shiftKey && (!inside || document.activeElement === first)) {
+					event.preventDefault();
+					last.focus();
+				} else if (!event.shiftKey && (!inside || document.activeElement === last)) {
+					event.preventDefault();
+					first.focus();
+				}
+			}
 		};
 		document.addEventListener('keydown', onKeyDown);
 		return () => {
@@ -32,6 +48,7 @@ const ConfirmDialog = ({ title, message, confirmLabel, onConfirm, onCancel }: Co
 	return (
 		<div className="fixed inset-0 z-[60] bg-ink/70 flex items-center justify-center p-4" onClick={onCancel}>
 			<div
+				ref={dialogRef}
 				role="alertdialog"
 				aria-modal="true"
 				aria-labelledby="confirm-dialog-title"

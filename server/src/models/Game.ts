@@ -1048,11 +1048,14 @@ class Game implements GameInterface {
 		// Mark game as inactive
 		this.active = false;
 
-		// End current round if one is active
-		const latestRound = this.getLatestRound();
-		if (latestRound && latestRound.active) {
+		// End the current round if one is active. Read it directly: getLatestRound() would
+		// build (and deal Packing Heat for) a fresh round when the last one already ended.
+		const latestRound = this.rounds[this.rounds.length - 1];
+		if (latestRound?.active) {
 			latestRound.active = false;
 		}
+		// Stop that round's timer so it can't fire mid-haiku and end or skip the haiku round.
+		clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
 
 		// Create the special "Make a Haiku" round
 		const haikuCard: Card = {

@@ -53,6 +53,23 @@ describe('ConfirmDialog', () => {
 		expect(onCancel).not.toHaveBeenCalled();
 	});
 
+	it('keeps Tab and Shift+Tab inside the dialog', async () => {
+		const background = document.createElement('button');
+		background.textContent = 'Background';
+		document.body.appendChild(background);
+		renderDialog();
+		const cancel = screen.getByRole('button', { name: 'Cancel' });
+		const confirm = screen.getByRole('button', { name: 'Discard it' });
+		await userEvent.tab();
+		expect(confirm).toHaveFocus();
+		await userEvent.tab();
+		expect(cancel).toHaveFocus();
+		await userEvent.tab({ shift: true });
+		expect(confirm).toHaveFocus();
+		expect(background).not.toHaveFocus();
+		background.remove();
+	});
+
 	it('returns focus to the element that opened it', () => {
 		const opener = document.createElement('button');
 		document.body.appendChild(opener);

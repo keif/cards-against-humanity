@@ -430,6 +430,47 @@ describe('Game - Packing Heat', () => {
 		expect(Object.values(game.players).every((p: any) => p.roundState === PLAYER_SELECTING)).toBe(true);
 	});
 
+	it('deals the haiku extra card only once when the previous round already ended', async () => {
+		const game = await startGame({ happyEnding: true });
+		game.getLatestRound();
+		game.endRound(vi.fn());
+		// The next Q card is a Pick 2, so building a throwaway round would deal Packing Heat too.
+		game.QCardDeck.unshift(pick2 as any);
+		const before = handSizes(game);
+		const roundsBefore = game.rounds.length;
+		game.endGameWithHaiku('s1', vi.fn());
+		expect(game.rounds.length).toBe(roundsBefore + 1);
+		const judgePID = game.rounds[game.rounds.length - 1].roundJudge?.pID;
+		Object.values(game.players).forEach((p: any, i) => {
+			expect(p.cards.length).toBe(before[i] + (p.pID === judgePID ? 0 : 1));
+		});
+	});
+
+	it('stops the previous round timer so it cannot end the haiku round', async () => {
+		vi.useFakeTimers();
+		try {
+			const notifier = vi.fn<CallbackType>();
+			const game = new Game('HEAT2', 60, notifier, {
+				...DEFAULT_GAME_CONFIG,
+				enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, happyEnding: true },
+			});
+			await game.initialize();
+			game.addNewPlayer('Alice', 's1');
+			game.addNewPlayer('Bob', 's2');
+			game.addNewPlayer('Cath', 's3');
+			game.getLatestRound();
+			game.endGameWithHaiku('s1', vi.fn());
+			notifier.mockClear();
+			vi.advanceTimersByTime(61_000);
+			const haikuRound = game.rounds[game.rounds.length - 1];
+			expect(haikuRound.active).toBe(true);
+			expect(haikuRound.roundState).toBe('players-selecting');
+			expect(notifier).not.toHaveBeenCalled();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('deals nothing extra when Packing Heat is off', async () => {
 		const game = await startGame({ packingHeat: false, happyEnding: true });
 		game.getLatestRound();
