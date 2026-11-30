@@ -29,10 +29,10 @@ describe('setWinnerMode', () => {
 		expect(enabledRules.survivalOfTheFittest).toBe(true);
 	});
 
-	it('clears Serious Business when leaving the Card Czar, and keeps it when staying', () => {
+	it('always clears Serious Business, which is no longer offered', () => {
 		const serious = withRules({ seriousBusiness: true });
 		expect(setWinnerMode(serious, 'godIsDead').enabledRules.seriousBusiness).toBe(false);
-		expect(setWinnerMode(serious, 'czar').enabledRules.seriousBusiness).toBe(true);
+		expect(setWinnerMode(serious, 'czar').enabledRules.seriousBusiness).toBe(false);
 	});
 
 	it('leaves the other rules and settings alone', () => {

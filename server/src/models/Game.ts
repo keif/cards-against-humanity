@@ -1,7 +1,7 @@
 import find from 'lodash/find';
 import remove from 'lodash/remove';
 import shuffle from 'lodash/shuffle';
-import { ELIMINATION_VOTING, JUDGE, JUDGE_SELECTING, JUDGE_WAITING, PLAYER, PLAYER_SELECTING, PLAYER_WAITING, VIEWING_WINNER } from '@/constants';
+import { ELIMINATION_VOTING, HAIKU_CARD_ID, JUDGE, JUDGE_SELECTING, JUDGE_WAITING, PLAYER, PLAYER_SELECTING, PLAYER_WAITING, VIEWING_WINNER } from '@/constants';
 import { Card } from '@/data/types';
 import { getShuffledACard, getShuffledQCard } from '@/models/Card';
 import { CallbackType, GameInterface, PlayerInterface, RoundInterface, GameConfig, DEFAULT_GAME_CONFIG } from '@/models/types';
@@ -139,33 +139,13 @@ class Game implements GameInterface {
 
 			const qCard = (this.QCardDeck.splice(0, 1))[0];
 
-			// Packing Heat: For multi-choice cards, all non-judge players draw an extra card before playing
-			if (this.gameConfig.enabledRules.packingHeat && qCard?.numAnswers && qCard.numAnswers > 1) {
-				logger.info('Packing Heat: Dealing extra card for multi-choice round', {
-					partyCode: this.partyCode,
-					roundNum: this.rounds.length + 1,
-					pickCount: qCard.numAnswers
-				});
-
-				// Determine who the judge will be for this round
-				const judgeForRound = find(this.players, player => player.pID === (this.rounds.length % playerSize));
-
-				// Give each non-judge player one extra card
-				Object.values(this.players).forEach((player: any) => {
-					// Skip the judge
-					if (player.pID === judgeForRound?.pID) {
-						return;
-					}
-					if (this.ACardDeck.length > 0) {
-						player.cards.push(this.ACardDeck.shift());
-					}
-				});
-			}
-
 			// God is Dead / Survival of the Fittest: No judge, all players participate
 			const roundJudge = (this.gameConfig.enabledRules.godIsDead || this.gameConfig.enabledRules.survivalOfTheFittest)
 				? null
 				: find(this.players, player => player.pID === (this.rounds.length % playerSize));
+
+			// Dealt after picking the judge so judge-less modes give every player the extra card.
+			this.dealPackingHeat(qCard, roundJudge?.pID);
 
 			let round: RoundInterface = {
 				active: true,
@@ -1016,6 +996,31 @@ class Game implements GameInterface {
 		cb(true, `Traded 1 point for a completely new hand (${player.cards.length} cards)`);
 	}
 
+	/**
+	 * Packing Heat: before a multi-choice prompt (Pick 2, Pick 3...), every player
+	 * except the judge draws one extra card.
+	 */
+	private dealPackingHeat(qCard: Card | undefined, judgePID: number | undefined): void {
+		if (!this.gameConfig.enabledRules.packingHeat || !qCard?.numAnswers || qCard.numAnswers <= 1) {
+			return;
+		}
+
+		logger.info('Packing Heat: Dealing extra card for multi-choice round', {
+			partyCode: this.partyCode,
+			roundNum: this.rounds.length + 1,
+			pickCount: qCard.numAnswers
+		});
+
+		Object.values(this.players).forEach((player: any) => {
+			if (player.pID === judgePID) {
+				return;
+			}
+			if (this.ACardDeck.length > 0) {
+				player.cards.push(this.ACardDeck.shift());
+			}
+		});
+	}
+
 	endGameWithHaiku(sessionID: string, cb: CallbackType): void {
 		// Check if rule is enabled
 		if (!this.gameConfig.enabledRules.happyEnding) {
@@ -1043,15 +1048,18 @@ class Game implements GameInterface {
 		// Mark game as inactive
 		this.active = false;
 
-		// End current round if one is active
-		const latestRound = this.getLatestRound();
-		if (latestRound && latestRound.active) {
+		// End the current round if one is active. Read it directly: getLatestRound() would
+		// build (and deal Packing Heat for) a fresh round when the last one already ended.
+		const latestRound = this.rounds[this.rounds.length - 1];
+		if (latestRound?.active) {
 			latestRound.active = false;
 		}
+		// Stop that round's timer so it can't fire mid-haiku and end or skip the haiku round.
+		clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
 
 		// Create the special "Make a Haiku" round
 		const haikuCard: Card = {
-			id: -999,
+			id: HAIKU_CARD_ID,
 			cardType: 'Q',
 			text: 'Make a Haiku.',
 			numAnswers: 3,
@@ -1059,7 +1067,13 @@ class Game implements GameInterface {
 		};
 
 		const playerSize = Object.keys(this.players).length;
-		const judgeForRound = find(this.players, player => player.pID === (this.rounds.length % playerSize));
+		// Same rule as normal rounds: no judge in God is Dead or Survival of the Fittest,
+		// otherwise one player was silently made judge while their screen said to play.
+		const judgeLess = this.gameConfig.enabledRules.godIsDead || this.gameConfig.enabledRules.survivalOfTheFittest;
+		const judgeForRound = judgeLess ? undefined : find(this.players, player => player.pID === (this.rounds.length % playerSize));
+
+		// The haiku is a Pick 3, so Packing Heat applies like any other multi-choice round.
+		this.dealPackingHeat(haikuCard, judgeForRound?.pID);
 
 		const haikuRound: RoundInterface = {
 			active: true,

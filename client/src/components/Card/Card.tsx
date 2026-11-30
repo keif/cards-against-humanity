@@ -12,6 +12,11 @@ export const TITLE: CardType = "Title";
 export const PLACEHOLDER: CardType = "placeholder";
 export const LINK: CardType = "Link";
 
+// Card text is stored as HTML (tags and entities like &trade;). DOMParser decodes it to
+// plain text for labels without running scripts or loading resources.
+export const plainText = (html?: string): string =>
+	html ? new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '' : '';
+
 // Card print number shown in the footer ("Nº 0412"), per DESIGN.md.
 const printNumber = (id?: number) => (id === undefined ? '' : `Nº ${String(id).padStart(4, '0')}`);
 
@@ -201,7 +206,8 @@ const Card = ({ cardType, className, disableDrag, id, isSelected, link, numAnswe
 						// Hangs off the corner so it never covers answer text; the hand's 20px top padding fits it.
 						className="absolute -top-1.5 -right-1.5 w-8 h-8 bg-error text-ink rounded-full shadow-card flex items-center justify-center text-base font-bold cursor-pointer border-0 z-10"
 						title="Discard this card (Never Have I Ever)"
-						aria-label="Discard card"
+						// Name the card so screen-reader users can tell ten identical buttons apart.
+						aria-label={`Discard "${plainText(text)}"`}
 					>
 						×
 					</button>

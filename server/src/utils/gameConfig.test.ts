@@ -21,13 +21,9 @@ describe('normalizeGameConfig', () => {
 		expect(enabledRules.survivalOfTheFittest).toBe(false);
 	});
 
-	it('drops Serious Business in either judge-less mode', () => {
+	it('always turns Serious Business off, since it has no implementation', () => {
+		expect(normalizeGameConfig(withRules({ seriousBusiness: true })).enabledRules.seriousBusiness).toBe(false);
 		expect(normalizeGameConfig(withRules({ godIsDead: true, seriousBusiness: true })).enabledRules.seriousBusiness).toBe(false);
-		expect(normalizeGameConfig(withRules({ survivalOfTheFittest: true, seriousBusiness: true })).enabledRules.seriousBusiness).toBe(false);
-	});
-
-	it('keeps Serious Business with a Card Czar', () => {
-		expect(normalizeGameConfig(withRules({ seriousBusiness: true })).enabledRules.seriousBusiness).toBe(true);
 	});
 
 	it('leaves the other rules and settings alone', () => {
@@ -67,7 +63,7 @@ describe('normalizeGameConfig', () => {
 	it('logs which rules it turned off, and stays quiet when nothing conflicts', () => {
 		const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
 		normalizeGameConfig(withRules({ godIsDead: true, survivalOfTheFittest: true, seriousBusiness: true }), 'p1');
-		expect(warn).toHaveBeenCalledWith('Conflicting house rules turned off', { partyCode: 'p1', turnedOff: ['survivalOfTheFittest', 'seriousBusiness'] });
+		expect(warn).toHaveBeenCalledWith('House rules turned off', { partyCode: 'p1', turnedOff: ['survivalOfTheFittest', 'seriousBusiness'] });
 
 		warn.mockClear();
 		normalizeGameConfig(withRules({ survivalOfTheFittest: true }), 'p1');

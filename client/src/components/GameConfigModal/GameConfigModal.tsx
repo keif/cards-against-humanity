@@ -90,11 +90,6 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 			name: 'neverHaveIEver' as const,
 			label: 'Never Have I Ever',
 			description: 'At any time, players may discard cards they don\'t understand, but must confess their ignorance.'
-		},
-		{
-			name: 'seriousBusiness' as const,
-			label: 'Serious Business',
-			description: 'Instead of awarding a point, the Card Czar removes the worst card from play.'
 		}
 	];
 
@@ -206,34 +201,25 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 						</fieldset>
 
 						<div className="space-y-3">
-							{houseRules.map((rule) => {
-								// Serious Business changes what the Card Czar does, so it needs one.
-								const needsCzar = rule.name === 'seriousBusiness' && winnerMode !== 'czar';
-								return (
-									<div
-										key={rule.name}
-										className={`border-2 border-paper-shade rounded-lg p-4 transition-colors ${needsCzar ? 'opacity-45' : 'hover:border-ink-muted'}`}
-									>
-										<label className={`flex items-start gap-3 ${needsCzar ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
-											<input
-												type="checkbox"
-												checked={config.enabledRules[rule.name]}
-												disabled={needsCzar}
-												aria-describedby={needsCzar ? `${rule.name}-needs-czar` : undefined}
-												onChange={() => toggleRule(rule.name)}
-												className="mt-1 w-5 h-5 cursor-pointer accent-pink disabled:cursor-not-allowed"
-											/>
-											<div className="flex-1">
-												<div className="font-bold">{rule.label}</div>
-												<div className="text-sm text-ink-muted mt-1">{rule.description}</div>
-												{needsCzar && (
-													<div id={`${rule.name}-needs-czar`} className="text-sm font-bold mt-1">Needs a Card Czar.</div>
-												)}
-											</div>
-										</label>
-									</div>
-								);
-							})}
+							{houseRules.map((rule) => (
+								<div
+									key={rule.name}
+									className="border-2 border-paper-shade rounded-lg p-4 hover:border-ink-muted transition-colors"
+								>
+									<label className="flex items-start gap-3 cursor-pointer">
+										<input
+											type="checkbox"
+											checked={config.enabledRules[rule.name]}
+											onChange={() => toggleRule(rule.name)}
+											className="mt-1 w-5 h-5 cursor-pointer accent-pink"
+										/>
+										<div className="flex-1">
+											<div className="font-bold">{rule.label}</div>
+											<div className="text-sm text-ink-muted mt-1">{rule.description}</div>
+										</div>
+									</label>
+								</div>
+							))}
 						</div>
 					</section>
 				</div>

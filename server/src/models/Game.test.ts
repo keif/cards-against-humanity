@@ -369,3 +369,113 @@ describe('Game - exclusive winner-mode house rules', () => {
 		expect(game.getLatestRound().eliminatedCards).toContain(target);
 	});
 });
+
+describe('Game - Packing Heat', () => {
+	const pick2 = { id: 99001, cardType: 'Q', text: '_ and _.', numAnswers: 2, expansion: 'Test' };
+
+	const startGame = async (rules: Partial<typeof DEFAULT_GAME_CONFIG.enabledRules>) => {
+		const game = new Game('HEAT1', 60, vi.fn<CallbackType>(), {
+			...DEFAULT_GAME_CONFIG,
+			enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, packingHeat: true, ...rules },
+		});
+		await game.initialize();
+		game.addNewPlayer('Alice', 's1');
+		game.addNewPlayer('Bob', 's2');
+		game.addNewPlayer('Cath', 's3');
+		return game;
+	};
+	const handSizes = (game: Game) => Object.values(game.players).map((p: any) => p.cards.length);
+
+	it('gives every non-judge player an extra card for a multi-choice prompt', async () => {
+		const game = await startGame({});
+		game.QCardDeck.unshift(pick2 as any);
+		const before = handSizes(game);
+		const round = game.getLatestRound()!;
+		const judgePID = round.roundJudge?.pID;
+		Object.values(game.players).forEach((p: any, i) => {
+			expect(p.cards.length).toBe(before[i] + (p.pID === judgePID ? 0 : 1));
+		});
+	});
+
+	it('gives every player the extra card when there is no judge (God is Dead)', async () => {
+		const game = await startGame({ godIsDead: true });
+		game.QCardDeck.unshift(pick2 as any);
+		const before = handSizes(game);
+		game.getLatestRound();
+		expect(handSizes(game)).toEqual(before.map((n) => n + 1));
+	});
+
+	it('deals the extra card for the Happy Ending haiku (Pick 3)', async () => {
+		const game = await startGame({ happyEnding: true });
+		game.getLatestRound();
+		const before = handSizes(game);
+		const ok: boolean[] = [];
+		game.endGameWithHaiku('s1', (success) => ok.push(success));
+		expect(ok).toEqual([true]);
+		const haikuRound = game.rounds[game.rounds.length - 1];
+		const judgePID = haikuRound.roundJudge?.pID;
+		Object.values(game.players).forEach((p: any, i) => {
+			expect(p.cards.length).toBe(before[i] + (p.pID === judgePID ? 0 : 1));
+		});
+	});
+
+	it('has no judge in the haiku round when the game is judge-less, so everyone draws and plays', async () => {
+		const game = await startGame({ happyEnding: true, survivalOfTheFittest: true });
+		game.getLatestRound();
+		const before = handSizes(game);
+		game.endGameWithHaiku('s1', vi.fn());
+		const haikuRound = game.rounds[game.rounds.length - 1];
+		expect(haikuRound.roundJudge).toBeNull();
+		expect(handSizes(game)).toEqual(before.map((n) => n + 1));
+		expect(Object.values(game.players).every((p: any) => p.roundState === PLAYER_SELECTING)).toBe(true);
+	});
+
+	it('deals the haiku extra card only once when the previous round already ended', async () => {
+		const game = await startGame({ happyEnding: true });
+		game.getLatestRound();
+		game.endRound(vi.fn());
+		// The next Q card is a Pick 2, so building a throwaway round would deal Packing Heat too.
+		game.QCardDeck.unshift(pick2 as any);
+		const before = handSizes(game);
+		const roundsBefore = game.rounds.length;
+		game.endGameWithHaiku('s1', vi.fn());
+		expect(game.rounds.length).toBe(roundsBefore + 1);
+		const judgePID = game.rounds[game.rounds.length - 1].roundJudge?.pID;
+		Object.values(game.players).forEach((p: any, i) => {
+			expect(p.cards.length).toBe(before[i] + (p.pID === judgePID ? 0 : 1));
+		});
+	});
+
+	it('stops the previous round timer so it cannot end the haiku round', async () => {
+		vi.useFakeTimers();
+		try {
+			const notifier = vi.fn<CallbackType>();
+			const game = new Game('HEAT2', 60, notifier, {
+				...DEFAULT_GAME_CONFIG,
+				enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, happyEnding: true },
+			});
+			await game.initialize();
+			game.addNewPlayer('Alice', 's1');
+			game.addNewPlayer('Bob', 's2');
+			game.addNewPlayer('Cath', 's3');
+			game.getLatestRound();
+			game.endGameWithHaiku('s1', vi.fn());
+			notifier.mockClear();
+			vi.advanceTimersByTime(61_000);
+			const haikuRound = game.rounds[game.rounds.length - 1];
+			expect(haikuRound.active).toBe(true);
+			expect(haikuRound.roundState).toBe('players-selecting');
+			expect(notifier).not.toHaveBeenCalled();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('deals nothing extra when Packing Heat is off', async () => {
+		const game = await startGame({ packingHeat: false, happyEnding: true });
+		game.getLatestRound();
+		const before = handSizes(game);
+		game.endGameWithHaiku('s1', vi.fn());
+		expect(handSizes(game)).toEqual(before);
+	});
+});
