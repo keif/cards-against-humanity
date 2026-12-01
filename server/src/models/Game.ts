@@ -13,6 +13,7 @@ class Game implements GameInterface {
 	active: boolean;
 	partyCode: string;
 	gameConfig: GameConfig;
+	gameNum: number; // 1 for the first game, +1 for each rematch
 	gameStartDate: Date;
 	players: { [index: string]: any };
 	QCardDeck: Card[];
@@ -39,6 +40,7 @@ class Game implements GameInterface {
 		this.partyCode = partyCode;
 		this.gameConfig = normalizeGameConfig(gameConfig, partyCode);
 		this.gameStartDate = new Date();
+		this.gameNum = 1;
 		// Initialize decks as empty - will be populated in initialize()
 		this.QCardDeck = [];
 		this.ACardDeck = [];
@@ -142,7 +144,7 @@ class Game implements GameInterface {
 			// God is Dead / Survival of the Fittest: No judge, all players participate
 			const roundJudge = (this.gameConfig.enabledRules.godIsDead || this.gameConfig.enabledRules.survivalOfTheFittest)
 				? null
-				: find(this.players, player => player.pID === (this.rounds.length % playerSize));
+				: find(this.players, player => player.pID === this.judgePIDFor(this.rounds.length, playerSize));
 
 			// Dealt after picking the judge so judge-less modes give every player the extra card.
 			this.dealPackingHeat(qCard, roundJudge?.pID);
@@ -242,6 +244,63 @@ class Game implements GameInterface {
 	 * leaves someone at the winning score, or when the Happy Ending haiku round is decided.
 	 * Everyone tied for the top score shares the win.
 	 */
+	// Judging rotates one seat per round, and each rematch starts one seat later than the last game.
+	private judgePIDFor(roundsPlayed: number, playerSize: number): number {
+		return (roundsPlayed + this.gameNum - 1) % playerSize;
+	}
+
+	/**
+	 * The host is the first player to join. If they've left, the earliest-joined player still
+	 * connected takes over, so a rematch never depends on someone who is gone.
+	 * Without a connected list, the first player is the host.
+	 */
+	getHostSessionID(connectedSessionIDs?: Set<string>): string | null {
+		const bySeat = Object.keys(this.players).sort((a, b) => this.players[a].pID - this.players[b].pID);
+		return bySeat.find(s => !connectedSessionIDs || connectedSessionIDs.has(s)) ?? bySeat[0] ?? null;
+	}
+
+	/**
+	 * Play again: once the game is over, the host starts a new one with the same party,
+	 * players and house rules. Scores reset, decks are reshuffled and everyone gets a new hand.
+	 */
+	async restartGame(sessionID: string, cb: CallbackType, connectedSessionIDs?: Set<string>): Promise<void> {
+		if (!this.getPlayer(sessionID)) {
+			cb(false, 'Player not found');
+			return;
+		}
+		if (this.getHostSessionID(connectedSessionIDs) !== sessionID) {
+			cb(false, 'Only the host can start a new game');
+			return;
+		}
+		if (!this.getGameWinners()) {
+			cb(false, 'The game is still going');
+			return;
+		}
+
+		const finishedGame = this.gameNum;
+		await this.initialize();
+		// A second request may have restarted the game while the decks loaded.
+		if (this.gameNum !== finishedGame) {
+			cb(false, 'A new game has already started');
+			return;
+		}
+
+		clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
+		this.roundTimer = null;
+		this.rounds = [];
+		this.roundsIdle = 0;
+		this.active = true;
+		this.gameNum += 1;
+		this.gameStartDate = new Date();
+		for (const player of Object.values(this.players)) {
+			player.roundsWon = [];
+			player.cards = this.ACardDeck.splice(0, this.gameConfig.handSize);
+		}
+
+		logger.info('Game restarted', { partyCode: this.partyCode, gameNum: this.gameNum });
+		cb(true, 'New game started');
+	}
+
 	getGameWinners(): string[] | null {
 		const latestRound = this.rounds[this.rounds.length - 1];
 		if (latestRound?.roundState !== VIEWING_WINNER) return null;
@@ -261,7 +320,7 @@ class Game implements GameInterface {
 
 	// Return the round state for the player with given sessionID
 	// if the player is not in the game, return null
-	getPlayerRoundState(sessionID: string): RoundInterface | null {
+	getPlayerRoundState(sessionID: string, connectedSessionIDs?: Set<string>): RoundInterface | null {
 		let player = this.getPlayer(sessionID);
 		if (player == null) return null;
 
@@ -333,6 +392,9 @@ class Game implements GameInterface {
 			winningCards,
 			playerScores,
 			gameWinners: this.getGameWinners(),
+			gameNum: this.gameNum,
+			hostName: this.players[this.getHostSessionID(connectedSessionIDs) ?? '']?.name,
+			isHost: this.getHostSessionID(connectedSessionIDs) === sessionID,
 		};
 	}
 
@@ -1147,7 +1209,7 @@ class Game implements GameInterface {
 		// Same rule as normal rounds: no judge in God is Dead or Survival of the Fittest,
 		// otherwise one player was silently made judge while their screen said to play.
 		const judgeLess = this.gameConfig.enabledRules.godIsDead || this.gameConfig.enabledRules.survivalOfTheFittest;
-		const judgeForRound = judgeLess ? undefined : find(this.players, player => player.pID === (this.rounds.length % playerSize));
+		const judgeForRound = judgeLess ? undefined : find(this.players, player => player.pID === this.judgePIDFor(this.rounds.length, playerSize));
 
 		// The haiku is a Pick 3, so Packing Heat applies like any other multi-choice round.
 		this.dealPackingHeat(haikuCard, judgeForRound?.pID);

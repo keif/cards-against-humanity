@@ -285,6 +285,13 @@ io.on('connection', (socket) => {
   		ip: socket.handshake.address
   	});
 
+	// Let the rest of the party refetch, so the game-over screen can hand hosting to someone still here.
+	socket.on('disconnecting', () => {
+		for (const room of socket.rooms) {
+			if (room !== socket.id) socket.to(room).emit('newGameState');
+		}
+	});
+
 	// Clean up on disconnect
 	socket.on('disconnect', async () => {
 		socketToSession.delete(socket.id);
@@ -368,7 +375,7 @@ io.on('connection', (socket) => {
 	socket.on('getPlayerRoundState', async (partyCode) => {
 		console.log(`${sessionID} | getPlayerRoundState`)
 		socket.join(partyCode);
-		let gameState: RoundInterface | null = await game.getPlayerRoundState(partyCode, sessionID);
+		let gameState: RoundInterface | null = await game.getPlayerRoundState(partyCode, sessionID, new Set(socketToSession.values()));
 		socket.emit('getPlayerRoundState', gameState);
 	});
 
@@ -482,6 +489,22 @@ io.on('connection', (socket) => {
 				}
 			}
 		);
+	});
+
+	socket.on('restartGame', async (partyCode) => {
+		const partyCodeValidation = InputValidator.validatePartyCode(partyCode);
+		if (!partyCodeValidation.isValid) {
+			socket.emit('error', { message: 'Invalid party code' });
+			return;
+		}
+		const code = partyCodeValidation.sanitizedValue!;
+		await game.restartGame(code, sessionID, new Set(socketToSession.values()), (success, message) => {
+			if (success) {
+				io.to(code).emit('newGameState');
+			} else {
+				socket.emit('error', { message });
+			}
+		});
 	});
 
 	socket.on('judgeSelectCard', async (partyCode, cardID) => {

@@ -176,6 +176,11 @@ export function endGameWithHaiku(partyCode: string) {
 	socket.emit('endGameWithHaiku', partyCode);
 }
 
+// Host only, once the game is over: start a new game with the same party and house rules.
+export function restartGame(partyCode: string) {
+	socket.emit('restartGame', partyCode);
+}
+
 export function onCardDiscarded(callback: (data: { playerName: string; cardText: string }) => void) {
 	socket.on('cardDiscarded', callback);
 }

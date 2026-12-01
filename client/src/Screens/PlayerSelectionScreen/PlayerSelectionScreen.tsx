@@ -15,7 +15,7 @@ import Top from '@/components/Top/Top';
 
 // Import Helper Libraries
 import { ROUTE_PARAM } from '@/App';
-import { discardCard, endGameWithHaiku, endRound, getPlayerRoundState, judgeSelectCard, newGameState, offCardDiscarded, onCardDiscarded, playCard, rebootHand } from '@/api';
+import { discardCard, endGameWithHaiku, endRound, restartGame, getPlayerRoundState, judgeSelectCard, newGameState, offCardDiscarded, onCardDiscarded, playCard, rebootHand } from '@/api';
 import { A, CardProps, Q } from '@/components/Card/Card';
 import { ELIMINATION_VOTING, HAIKU_CARD_ID, JUDGE_SELECTING, JUDGE_WAITING, PLAYER_SELECTING, VIEWING_WINNER } from '@/constants/constants';
 import { DndProvider } from 'react-dnd';
@@ -49,6 +49,9 @@ export interface RoundInterface {
 	winningCards?: CardProps[] | null, // All cards from winning player (for multi-card submissions)
 	playerScores?: Array<{ name: string; score: number; pID: number }>;
 	gameWinners?: string[] | null; // set once the game is over; ties share the win
+	gameNum?: number; // which game this party is on; a rematch restarts round numbers at 1
+	hostName?: string; // who can start a rematch
+	isHost?: boolean;
 }
 
 // "Bob wins the game!", or "Alice and Bob tie!" / "Alice, Bob and Cath tie!" when the top score is shared.
@@ -70,7 +73,7 @@ const PlayerSelectionScreen = () => {
 	const [discardNotification, setDiscardNotification] = useState<{ playerName: string; cardText: string } | null>(null);
 	const [timeoutNotification, setTimeoutNotification] = useState<{ message: string; submittedCount: number; totalCount: number } | null>(null);
 	const [selectedVoteCardId, setSelectedVoteCardId] = useState<number | null>(null); // Track voted card in God is Dead mode
-	const previousRoundRef = useRef<{ roundNum: number; roundState: string; eliminationRound?: number }>({ roundNum: 0, roundState: '', eliminationRound: undefined });
+	const previousRoundRef = useRef<{ gameNum?: number; roundNum: number; roundState: string; eliminationRound?: number }>({ roundNum: 0, roundState: '', eliminationRound: undefined });
 	const timerRef = useRef<number | null>(null);
 	const timeoutDetectedRef = useRef(false);
 
@@ -265,6 +268,9 @@ const PlayerSelectionScreen = () => {
 				winningCards: roundState.winningCards,
 				playerScores: roundState.playerScores,
 				gameWinners: roundState.gameWinners,
+				gameNum: roundState.gameNum,
+				hostName: roundState.hostName,
+				isHost: roundState.isHost,
 				eliminatedCards: roundState.eliminatedCards,
 				eliminationRound: roundState.eliminationRound,
 				eliminationVotes: roundState.eliminationVotes,
@@ -284,14 +290,16 @@ const PlayerSelectionScreen = () => {
 				}
 			}
 
-			// Only clear selected cards when round number or round state actually changes
-			const roundChanged = roundState.roundNum !== previousRoundRef.current.roundNum;
+			// Only clear selected cards when the round (or, after a rematch, the game) or its state changes.
+			// Round numbers restart at 1 in a rematch, so a 1-round game followed by round 1 needs gameNum.
+			const roundChanged = roundState.roundNum !== previousRoundRef.current.roundNum || roundState.gameNum !== previousRoundRef.current.gameNum;
 			const stateChanged = roundState.roundState !== previousRoundRef.current.roundState;
 
 			if (roundChanged || stateChanged) {
 				setDroppedCards([]); // Clear dropped cards on round change
 				setTimeoutNotification(null); // Clear timeout notification on state change
 				previousRoundRef.current = {
+					gameNum: roundState.gameNum,
 					roundNum: roundState.roundNum ?? 0,
 					roundState: roundState.roundState ?? '',
 					eliminationRound: roundState.eliminationRound
@@ -675,9 +683,25 @@ const PlayerSelectionScreen = () => {
 					/>
 					{state.roundState === VIEWING_WINNER && (
 						<div className="text-center mt-5">
-							{state.gameWinners?.length
-								? <Button className="mx-auto" onClick={() => navigate('/')} text="Back to home" />
-								: <Button className="mx-auto" onClick={restoreScreen} text="Next round" />}
+							{state.gameWinners?.length ? (
+								<>
+									<div className="flex flex-wrap justify-center gap-3">
+										{state.isHost && <Button onClick={() => partyCode && restartGame(partyCode)} text="Play again" />}
+										<button
+											type="button"
+											onClick={() => navigate('/')}
+											className="min-w-[182px] h-[52px] px-6 font-sans font-bold text-[17px] bg-transparent text-paper border-2 border-table-line rounded-lg cursor-pointer hover:border-muted transition-colors"
+										>
+											Back to home
+										</button>
+									</div>
+									{!state.isHost && state.hostName && (
+										<p className="mt-3 mb-0 text-paper font-mono text-sm" aria-live="polite">
+											Waiting for {state.hostName} to start another game.
+										</p>
+									)}
+								</>
+							) : <Button className="mx-auto" onClick={restoreScreen} text="Next round" />}
 						</div>
 					)}
 				</Top>

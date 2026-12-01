@@ -740,3 +740,131 @@ describe('Game - untimed rounds with a disconnected player', () => {
 		expect(notifier).toHaveBeenCalled();
 	});
 });
+
+describe('Game - play again', () => {
+	// winningScore 1: the first round decides the game.
+	const finishedGame = async (rules: Partial<typeof DEFAULT_GAME_CONFIG.enabledRules> = {}) => {
+		const game = new Game('AGAIN1', 60, vi.fn<CallbackType>(), {
+			...DEFAULT_GAME_CONFIG,
+			winningScore: 1,
+			handSize: 7,
+			enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, ...rules },
+		});
+		await game.initialize();
+		game.addNewPlayer('Alice', 's1');
+		game.addNewPlayer('Bob', 's2');
+		game.addNewPlayer('Cath', 's3');
+		playFirstRound(game, 1);
+		return game;
+	};
+	const playFirstRound = (game: Game, winnerPID: number) => {
+		const round = game.getLatestRound()!;
+		const judgePID = round.roundJudge!.pID;
+		const picks = round.QCard?.numAnswers || 1;
+		for (const [session, player] of Object.entries(game.players) as [string, any][]) {
+			if (player.pID === judgePID) continue;
+			game.playCard(player.cards.slice(0, picks).map((c: any) => c.id), session, vi.fn());
+		}
+		const judgeSession = Object.keys(game.players).find(s => game.players[s].pID === judgePID)!;
+		game.judgeSelectCard(judgeSession, round.otherPlayerCards!.find(c => c.owner?.pID === winnerPID)!.id, vi.fn());
+	};
+	const restart = async (game: Game, sessionID: string, connected?: Set<string>) => {
+		const cb = vi.fn<CallbackType>();
+		await game.restartGame(sessionID, cb, connected);
+		return cb;
+	};
+
+	it('starts a new game with the same players and house rules, scores cleared and hands refilled', async () => {
+		const game = await finishedGame({ happyEnding: true });
+		const config = game.gameConfig;
+		expect(game.getGameWinners()).toEqual(['Bob']);
+
+		const cb = await restart(game, 's1');
+
+		expect(cb).toHaveBeenCalledWith(true, 'New game started');
+		expect(game.getGameWinners()).toBeNull();
+		expect(game.gameConfig).toBe(config);
+		expect(Object.values(game.players).map((p: any) => [p.name, p.roundsWon.length, p.cards.length]))
+			.toEqual([['Alice', 0, 7], ['Bob', 0, 7], ['Cath', 0, 7]]);
+		const state = game.getPlayerRoundState('s2')!;
+		expect(state.roundNum).toBe(1);
+		expect(state.gameNum).toBe(2);
+		expect(state.roundState).not.toBe(VIEWING_WINNER);
+		expect(state.playerScores!.every(p => p.score === 0)).toBe(true);
+	});
+
+	it('deals fresh hands that the deck no longer holds', async () => {
+		const game = await finishedGame();
+		await restart(game, 's1');
+		const inHands = new Set(Object.values(game.players).flatMap((p: any) => p.cards.map((c: any) => c.id)));
+		expect(inHands.size).toBe(21);
+		expect(game.ACardDeck.some(c => inHands.has(c.id))).toBe(false);
+	});
+
+	it('starts the next game one judge seat later', async () => {
+		const game = await finishedGame(); // game 1, round 1 was judged by Alice (pID 0)
+		await restart(game, 's1');
+		expect(game.getLatestRound()!.roundJudge!.pID).toBe(1);
+	});
+
+	it('lets only the host start it', async () => {
+		const game = await finishedGame();
+		expect(game.getPlayerRoundState('s1')).toMatchObject({ isHost: true, hostName: 'Alice' });
+		expect(game.getPlayerRoundState('s2')).toMatchObject({ isHost: false, hostName: 'Alice' });
+
+		const cb = await restart(game, 's2');
+
+		expect(cb).toHaveBeenCalledWith(false, 'Only the host can start a new game');
+		expect(game.getGameWinners()).toEqual(['Bob']);
+	});
+
+	it('hands hosting to the earliest player still connected when the host has left', async () => {
+		const game = await finishedGame();
+		const connected = new Set(['s2', 's3']);
+		expect(game.getPlayerRoundState('s2', connected)).toMatchObject({ isHost: true, hostName: 'Bob' });
+
+		expect(await restart(game, 's1', connected)).toHaveBeenCalledWith(false, 'Only the host can start a new game');
+		expect(await restart(game, 's2', connected)).toHaveBeenCalledWith(true, 'New game started');
+	});
+
+	it('refuses while the game is still going', async () => {
+		const game = new Game('AGAIN2', 60, vi.fn<CallbackType>(), DEFAULT_GAME_CONFIG);
+		await game.initialize();
+		game.addNewPlayer('Alice', 's1');
+		game.addNewPlayer('Bob', 's2');
+		game.addNewPlayer('Cath', 's3');
+		game.getLatestRound();
+
+		expect(await restart(game, 's1')).toHaveBeenCalledWith(false, 'The game is still going');
+		expect(game.rounds).toHaveLength(1);
+	});
+
+	it('refuses someone who is not in the game', async () => {
+		const game = await finishedGame();
+		expect(await restart(game, 'stranger')).toHaveBeenCalledWith(false, 'Player not found');
+	});
+
+	it('restarts only once when the host double-taps', async () => {
+		const game = await finishedGame();
+		const [first, second] = await Promise.all([restart(game, 's1'), restart(game, 's1')]);
+
+		expect(first).toHaveBeenCalledWith(true, 'New game started');
+		expect(second).toHaveBeenCalledWith(false, 'A new game has already started');
+		expect(game.gameNum).toBe(2);
+	});
+
+	it('plays the new game through to its own winner', async () => {
+		const game = await finishedGame();
+		await restart(game, 's1');
+		playFirstRound(game, 2); // judge is Bob this time
+		expect(game.getGameWinners()).toEqual(['Cath']);
+		expect(game.getPlayerRoundState('s1')!.playerScores!.find(p => p.name === 'Bob')!.score).toBe(0);
+	});
+
+	it('prints the host name as given, without interpreting it', async () => {
+		const game = new Game('AGAIN3', 60, vi.fn<CallbackType>(), DEFAULT_GAME_CONFIG);
+		await game.initialize();
+		game.addNewPlayer('<img src=x onerror=alert(1)>', 's1');
+		expect(game.getPlayerRoundState('s1')!.hostName).toBe('<img src=x onerror=alert(1)>');
+	});
+});
