@@ -22,7 +22,7 @@ vi.mock('@/api', () => ({
 	rebootHand: (...args: unknown[]) => rebootHand(...args),
 }));
 
-const { default: PlayerSelectionScreen } = await import('./PlayerSelectionScreen');
+const { default: PlayerSelectionScreen, gameOverHeadline } = await import('./PlayerSelectionScreen');
 
 const round = (overrides: Partial<RoundInterface> = {}): RoundInterface => ({
 	cards: [{ cardType: 'A', id: 1, text: 'Puppies!' }],
@@ -44,6 +44,14 @@ const round = (overrides: Partial<RoundInterface> = {}): RoundInterface => ({
 });
 
 const broadcast = (state: RoundInterface) => act(() => roundCallback?.(state));
+
+const mountScreen = () => render(
+	<MemoryRouter initialEntries={['/game/qaround1']}>
+		<Routes>
+			<Route path="/game/:partyCode" element={<PlayerSelectionScreen />} />
+		</Routes>
+	</MemoryRouter>
+);
 
 const renderScreen = async () => {
 	render(
@@ -91,5 +99,63 @@ describe('PlayerSelectionScreen confirm dialog', () => {
 		await userEvent.click(screen.getByRole('button', { name: 'Trade it' }));
 		expect(rebootHand).toHaveBeenCalledWith('qaround1');
 		expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+	});
+});
+
+describe('PlayerSelectionScreen trade button', () => {
+	it('says "pt" for a single point', async () => {
+		mountScreen();
+		await broadcast(round({ playerScores: [{ name: 'Alice', score: 1, pID: 0 }] }));
+		expect(await screen.findByRole('button', { name: /\(1 pt\)/ })).toBeInTheDocument();
+	});
+});
+
+describe('PlayerSelectionScreen game over', () => {
+	const finished = (overrides: Partial<RoundInterface> = {}) => round({
+		roundState: 'viewing-winner',
+		winner: 'Bob',
+		winningCard: { cardType: 'A', id: 3, text: 'Fear itself.' },
+		gameConfig: { ...DEFAULT_GAME_CONFIG, enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, happyEnding: true } },
+		...overrides,
+	});
+
+	it('announces the winner and offers a way home instead of another round', async () => {
+		mountScreen();
+		await broadcast(finished({ gameWinners: ['Bob'] }));
+		expect(await screen.findByText('Bob wins the game!')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Back to home' })).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Next round' })).toBeNull();
+		expect(screen.queryByRole('button', { name: /haiku/i })).toBeNull();
+		expect(screen.getByText(/Bob took the last round/)).toBeInTheDocument();
+	});
+
+	it('keeps Next round and the haiku button while the game is still going', async () => {
+		mountScreen();
+		await broadcast(finished({ gameWinners: null }));
+		expect(await screen.findByText('Bob Won!')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Next round' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: /haiku/i })).toBeInTheDocument();
+	});
+
+	it('says so when nobody played the last round', async () => {
+		mountScreen();
+		await broadcast(finished({ winner: '', winningCard: null, gameWinners: ['Alice', 'Bob', 'Cath'] }));
+		expect(await screen.findByText(/Nobody played the last round/)).toBeInTheDocument();
+	});
+});
+
+describe('gameOverHeadline', () => {
+	it('names a single winner', () => {
+		expect(gameOverHeadline(['Bob'])).toBe('Bob wins the game!');
+	});
+	it('lists everyone tied for the top score', () => {
+		expect(gameOverHeadline(['Alice', 'Bob'])).toBe('Alice and Bob tie!');
+		expect(gameOverHeadline(['Alice', 'Bob', 'Cath'])).toBe('Alice, Bob and Cath tie!');
+	});
+	it('prints names as text, never markup', async () => {
+		mountScreen();
+		await broadcast(round({ roundState: 'viewing-winner', winner: '<img src=x onerror=alert(1)>', gameWinners: ['<img src=x onerror=alert(1)>'] }));
+		expect(await screen.findByText('<img src=x onerror=alert(1)> wins the game!')).toBeInTheDocument();
+		expect(document.querySelector('img[src="x"]')).toBeNull();
 	});
 });

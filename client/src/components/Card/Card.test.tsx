@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { describe, it, expect, vi } from 'vitest';
-import Card, { Q, A, TITLE, PLACEHOLDER, LINK, answerTextSize, inviteCodeSize, plainText } from './Card';
+import Card, { Q, A, TITLE, PLACEHOLDER, LINK, answerTextSize, inviteCodeSize, plainText, questionTextSize } from './Card';
 
 // Helper to wrap components with DnD context
 const renderWithDnd = (ui: React.ReactElement) => {
@@ -80,6 +80,25 @@ describe('Card Component', () => {
 			expect(button.className).toContain('-top-1.5');
 			expect(button.className).toContain('-right-1.5');
 		});
+
+		it('floats a spacer into the text so the first line wraps clear of the button', () => {
+			const { container } = renderWithDnd(<Card cardType={A} text="Taking off your shirt." id={7} onDiscard={() => {}} />);
+			const spacer = container.querySelector('span.float-right');
+			expect(spacer).toHaveAttribute('aria-hidden', 'true');
+			expect(spacer?.nextElementSibling?.textContent).toBe('Taking off your shirt.');
+		});
+
+		it('leaves no spacer when discarding is off', () => {
+			const { container } = renderWithDnd(<Card cardType={A} text="Taking off your shirt." id={7} />);
+			expect(container.querySelector('span.float-right')).toBeNull();
+		});
+	});
+
+	it('hyphenates only long words on answer and prompt cards', () => {
+		const { container } = renderWithDnd(<><Card cardType={A} text="Autocannibalism." id={405} /><Card cardType={Q} text="Prompt _" id={1} /></>);
+		for (const card of container.querySelectorAll('.card-text')) {
+			expect(card).toHaveClass('hyphens-auto', '[hyphenate-limit-chars:10_4_4]');
+		}
 	});
 
 	it('names each discard button after its card, without markup or raw entities', () => {
@@ -155,5 +174,31 @@ describe('Card Component', () => {
 			expect(screen.getByText('PC')).toHaveClass('hidden', 'max-[380px]:inline');
 			expect(screen.getByText('Nº 0524')).toBeInTheDocument();
 		});
+	});
+
+	describe('questionTextSize', () => {
+		const ofLength = (n: number) => 'x'.repeat(n);
+		it('keeps the full size up to 78 characters', () => {
+			expect(questionTextSize(ofLength(78))).toContain('max-[380px]:text-[17px]');
+		});
+		it('steps down on phones at 79, 103 and 131 characters', () => {
+			expect(questionTextSize(ofLength(79))).toContain('max-[380px]:text-[15px]');
+			expect(questionTextSize(ofLength(103))).toContain('max-[380px]:text-[14px]');
+			expect(questionTextSize(ofLength(131))).toContain('max-[380px]:text-[13px]');
+		});
+		it('steps down on desktop only for the longest prompts', () => {
+			expect(questionTextSize(ofLength(130))).toContain('text-[20px]');
+			expect(questionTextSize(ofLength(131))).toContain('text-[18px]');
+		});
+		it('sizes prompt cards by their text with blanks expanded', () => {
+			// 70 characters becomes 88 once the blank is drawn as ten underscores.
+			renderWithDnd(<Card cardType={Q} text={`${'x'.repeat(69)}_`} id={2} />);
+			expect(document.querySelector('.bg-pink.card-text')).toHaveClass('max-[380px]:text-[15px]');
+		});
+	});
+
+	it('shows no print number on internal cards like the haiku prompt', () => {
+		renderWithDnd(<Card cardType={Q} text="Make a Haiku." id={-999} numAnswers={3} />);
+		expect(screen.queryByText(/Nº/)).toBeNull();
 	});
 });

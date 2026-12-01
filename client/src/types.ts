@@ -90,7 +90,7 @@ export type RejectionReason = 'inappropriate' | 'duplicate' | 'low-quality' | 'o
 export interface GameConfig {
 	winningScore: number; // Points needed to win (default: 10)
 	handSize: number; // Cards per player (default: 10)
-	roundTimer?: number; // seconds, undefined = no timer (default: undefined)
+	roundTimer?: number | null; // seconds; null = no timer
 	enabledRules: {
 		rebootingTheUniverse: boolean; // Discard hand and draw new cards
 		packingHeat: boolean; // Draw extra card before multi-choice cards
@@ -105,7 +105,7 @@ export interface GameConfig {
 export const DEFAULT_GAME_CONFIG: GameConfig = {
 	winningScore: 10,
 	handSize: 10,
-	roundTimer: undefined,
+	roundTimer: 60,
 	enabledRules: {
 		rebootingTheUniverse: false,
 		packingHeat: false,

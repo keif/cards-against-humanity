@@ -70,3 +70,31 @@ describe('normalizeGameConfig', () => {
 		expect(warn).not.toHaveBeenCalled();
 	});
 });
+
+describe('normalizeGameConfig numeric settings', () => {
+	const normalize = (overrides: Record<string, unknown>) =>
+		normalizeGameConfig({ ...DEFAULT_GAME_CONFIG, ...overrides } as GameConfig);
+
+	it('keeps values inside the settings-screen limits', () => {
+		expect(normalize({ winningScore: 7, handSize: 12, roundTimer: 90 })).toMatchObject({ winningScore: 7, handSize: 12, roundTimer: 90 });
+	});
+
+	it('clamps out-of-range numbers', () => {
+		expect(normalize({ winningScore: 0, handSize: 500, roundTimer: 1 })).toMatchObject({ winningScore: 1, handSize: 20, roundTimer: 10 });
+		expect(normalize({ winningScore: 9999, handSize: -3, roundTimer: 86400 })).toMatchObject({ winningScore: 50, handSize: 5, roundTimer: 600 });
+	});
+
+	it('falls back to defaults for anything that is not a finite number', () => {
+		for (const bad of ['10', null, NaN, Infinity, {}, undefined]) {
+			const config = normalize({ winningScore: bad, handSize: bad });
+			expect(config.winningScore).toBe(DEFAULT_GAME_CONFIG.winningScore);
+			expect(config.handSize).toBe(DEFAULT_GAME_CONFIG.handSize);
+		}
+	});
+
+	it('keeps an explicit No Timer (null) and drops an invalid timer to the server default', () => {
+		expect(normalize({ roundTimer: null }).roundTimer).toBeNull();
+		expect(normalize({ roundTimer: '30; DROP TABLE' }).roundTimer).toBeUndefined();
+		expect(normalize({ roundTimer: undefined }).roundTimer).toBeUndefined();
+	});
+});

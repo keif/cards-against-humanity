@@ -45,7 +45,7 @@ const getFanStyle = (index: number, total: number, isMobile: boolean = false): R
 };
 
 interface DropCardSpaceProps {
-	cardsIn: number;
+	playersIn: number; // players who have played, not cards: a Pick 3 is three cards from one player
 	dropHandler: (card: DraggedCard) => void;
 	roundRole: string;
 	roundState: string;
@@ -55,7 +55,7 @@ interface DropCardSpaceProps {
 	droppedCards?: CardProps[];
 }
 
-const DropCardSpace = ({ cardsIn, roundRole, roundState, QCard, playerChoice, dropHandler, winningCards, droppedCards = [] }: DropCardSpaceProps) => {
+const DropCardSpace = ({ playersIn, roundRole, roundState, QCard, playerChoice, dropHandler, winningCards, droppedCards = [] }: DropCardSpaceProps) => {
 	// Detect mobile viewport
 	const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
 
@@ -71,7 +71,7 @@ const DropCardSpace = ({ cardsIn, roundRole, roundState, QCard, playerChoice, dr
 			}
 		}),
 		[dropHandler]);
-	const status = (cardsIn > 0 && roundState !== VIEWING_WINNER) ? `${cardsIn} ${cardsIn === 1 ? 'Card' : 'Cards'} In` : undefined;
+	const status = (playersIn > 0 && roundState !== VIEWING_WINNER) ? `${playersIn} ${playersIn === 1 ? 'Player' : 'Players'} In` : undefined;
 
 	// Determine which cards to display
 	const getCardsToDisplay = (): CardProps[] => {

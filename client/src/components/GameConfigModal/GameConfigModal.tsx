@@ -46,7 +46,7 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 		setConfig({ ...config, handSize: Math.max(5, Math.min(20, value)) });
 	};
 
-	const updateRoundTimer = (value: number | undefined) => {
+	const updateRoundTimer = (value: number | null) => {
 		setConfig({ ...config, roundTimer: value });
 	};
 
@@ -114,11 +114,12 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 
 						<div className="space-y-4">
 							<div>
-								<label className="block text-sm font-bold mb-2">
+								<label htmlFor="config-winning-score" className="block text-sm font-bold mb-2">
 									Winning Score (points needed to win)
 								</label>
 								<div className="flex items-center gap-4">
 									<input
+										id="config-winning-score"
 										type="range"
 										min="1"
 										max="50"
@@ -131,11 +132,12 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 							</div>
 
 							<div>
-								<label className="block text-sm font-bold mb-2">
+								<label htmlFor="config-hand-size" className="block text-sm font-bold mb-2">
 									Hand Size (cards per player)
 								</label>
 								<div className="flex items-center gap-4">
 									<input
+										id="config-hand-size"
 										type="range"
 										min="5"
 										max="20"
@@ -148,13 +150,14 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 							</div>
 
 							<div>
-								<label className="block text-sm font-bold mb-2">
-									Round Timer (optional)
+								<label htmlFor="config-round-timer" className="block text-sm font-bold mb-2">
+									Round Timer
 								</label>
 								<div className="flex items-center gap-4">
 									<select
-										value={config.roundTimer ?? 'none'}
-										onChange={(e) => updateRoundTimer(e.target.value === 'none' ? undefined : parseInt(e.target.value))}
+										id="config-round-timer"
+										value={config.roundTimer === null ? 'none' : config.roundTimer ?? 60}
+										onChange={(e) => updateRoundTimer(e.target.value === 'none' ? null : parseInt(e.target.value))}
 										className="flex-1 border-2 border-paper-shade bg-white rounded-lg px-3 min-h-[44px]"
 									>
 										<option value="none">No Timer</option>

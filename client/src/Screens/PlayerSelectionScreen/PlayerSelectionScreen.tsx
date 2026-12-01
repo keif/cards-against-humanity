@@ -48,7 +48,14 @@ export interface RoundInterface {
 	winningCard: CardProps | null,
 	winningCards?: CardProps[] | null, // All cards from winning player (for multi-card submissions)
 	playerScores?: Array<{ name: string; score: number; pID: number }>;
+	gameWinners?: string[] | null; // set once the game is over; ties share the win
 }
+
+// "Bob wins the game!", or "Alice and Bob tie!" / "Alice, Bob and Cath tie!" when the top score is shared.
+export const gameOverHeadline = (winners: string[]): string => {
+	if (winners.length === 1) return `${winners[0]} wins the game!`;
+	return `${winners.slice(0, -1).join(', ')} and ${winners[winners.length - 1]} tie!`;
+};
 
 const PlayerSelectionScreen = () => {
 	const { partyCode } = useParams<ROUTE_PARAM>();
@@ -181,7 +188,12 @@ const PlayerSelectionScreen = () => {
 			const isGodIsDeadMode = roundState.gameConfig?.enabledRules?.godIsDead;
 			const isSurvivalMode = roundState.gameConfig?.enabledRules?.survivalOfTheFittest;
 
-			if (roundState.roundState === VIEWING_WINNER) {
+			if (roundState.gameWinners?.length) {
+				headerText = gameOverHeadline(roundState.gameWinners);
+				directions = roundState.winner
+					? `${roundState.winner} took the last round. Tap your score to see the final standings.`
+					: 'Nobody played the last round. Tap your score to see the final standings.';
+			} else if (roundState.roundState === VIEWING_WINNER) {
 				headerText = `${roundState.winner} Won!`;
 				directions = '';
 			} else if (roundState.roundState === ELIMINATION_VOTING) {
@@ -252,6 +264,7 @@ const PlayerSelectionScreen = () => {
 				winningCard: roundState.winningCard,
 				winningCards: roundState.winningCards,
 				playerScores: roundState.playerScores,
+				gameWinners: roundState.gameWinners,
 				eliminatedCards: roundState.eliminatedCards,
 				eliminationRound: roundState.eliminationRound,
 				eliminationVotes: roundState.eliminationVotes,
@@ -642,7 +655,7 @@ const PlayerSelectionScreen = () => {
 						onScoreClick={() => setScoreboardOpen(!scoreboardOpen)}
 						gameConfig={state.gameConfig}
 						// Hidden during the haiku round itself: the game is already ending.
-						onEndGameWithHaiku={state.QCard?.id === HAIKU_CARD_ID ? undefined : handleEndGameWithHaiku}
+						onEndGameWithHaiku={state.QCard?.id === HAIKU_CARD_ID || state.gameWinners?.length ? undefined : handleEndGameWithHaiku}
 					/>
 					<Scoreboard
 						playerScores={state.playerScores || []}
@@ -651,7 +664,7 @@ const PlayerSelectionScreen = () => {
 						onClose={() => setScoreboardOpen(false)}
 					/>
 					<DropCardSpace
-						cardsIn={state.otherPlayerCards.length}
+						playersIn={new Set(state.otherPlayerCards.map(card => card.owner?.pID ?? card.id)).size}
 						dropHandler={handleCardDrop}
 						playerChoice={state.roundState === VIEWING_WINNER ? state.winningCard : state.playerChoice}
 						winningCards={state.roundState === VIEWING_WINNER ? state.winningCards : null}
@@ -662,7 +675,9 @@ const PlayerSelectionScreen = () => {
 					/>
 					{state.roundState === VIEWING_WINNER && (
 						<div className="text-center mt-5">
-							<Button className="mx-auto" onClick={restoreScreen} text="Next round" />
+							{state.gameWinners?.length
+								? <Button className="mx-auto" onClick={() => navigate('/')} text="Back to home" />
+								: <Button className="mx-auto" onClick={restoreScreen} text="Next round" />}
 						</div>
 					)}
 				</Top>
@@ -692,7 +707,7 @@ const PlayerSelectionScreen = () => {
 										: 'You need at least 1 point to use this'
 								}
 							>
-								Trade a point for a new hand ({state.playerScores?.find(p => p.name === state.currentPlayerName)?.score || 0} pts)
+								Trade a point for a new hand ({currentScore} {currentScore === 1 ? 'pt' : 'pts'})
 							</button>
 						</div>
 					)}

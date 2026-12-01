@@ -459,9 +459,12 @@ describe('Game - Packing Heat', () => {
 			game.addNewPlayer('Bob', 's2');
 			game.addNewPlayer('Cath', 's3');
 			game.getLatestRound();
+			// Start the haiku halfway through the round, then pass the old round's deadline.
+			// The haiku has its own 60s timer, so only the old one could fire here.
+			vi.advanceTimersByTime(30_000);
 			game.endGameWithHaiku('s1', vi.fn());
 			notifier.mockClear();
-			vi.advanceTimersByTime(61_000);
+			vi.advanceTimersByTime(31_000);
 			const haikuRound = game.rounds[game.rounds.length - 1];
 			expect(haikuRound.active).toBe(true);
 			expect(haikuRound.roundState).toBe('players-selecting');
@@ -477,5 +480,263 @@ describe('Game - Packing Heat', () => {
 		const before = handSizes(game);
 		game.endGameWithHaiku('s1', vi.fn());
 		expect(handSizes(game)).toEqual(before);
+	});
+});
+
+describe('Game - ending the game', () => {
+	const newGame = async (config: Partial<typeof DEFAULT_GAME_CONFIG> = {}, rules: Partial<typeof DEFAULT_GAME_CONFIG.enabledRules> = {}) => {
+		const game = new Game('END1', 60, vi.fn<CallbackType>(), {
+			...DEFAULT_GAME_CONFIG,
+			...config,
+			enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, ...rules },
+		});
+		await game.initialize();
+		game.addNewPlayer('Alice', 's1');
+		game.addNewPlayer('Bob', 's2');
+		game.addNewPlayer('Cath', 's3');
+		return game;
+	};
+	const sessionOf = (game: Game, pID: number) => Object.keys(game.players).find(s => game.players[s].pID === pID)!;
+
+	// Everyone but the judge plays their first card(s); the judge picks the given player's card.
+	const playRound = (game: Game, winnerPID: number) => {
+		const round = game.getLatestRound()!;
+		const judgePID = round.roundJudge?.pID;
+		const picks = round.QCard?.numAnswers || 1;
+		for (const [session, player] of Object.entries(game.players) as [string, any][]) {
+			if (player.pID === judgePID) continue;
+			game.playCard(player.cards.slice(0, picks).map((c: any) => c.id), session, vi.fn());
+		}
+		const winningCard = round.otherPlayerCards!.find(c => c.owner?.pID === winnerPID)!;
+		game.judgeSelectCard(sessionOf(game, judgePID!), winningCard.id, vi.fn());
+		return round;
+	};
+	const nextRound = (game: Game) => game.endRound(vi.fn());
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('keeps going until someone reaches the winning score', async () => {
+		const game = await newGame({ winningScore: 2 });
+		playRound(game, 1); // judge is Alice (pID 0)
+		expect(game.getGameWinners()).toBeNull();
+		expect(game.getPlayerRoundState('s1')?.gameWinners).toBeNull();
+	});
+
+	it('ends when a player reaches the winning score, and starts no new round', async () => {
+		const game = await newGame({ winningScore: 2 });
+		playRound(game, 1);
+		nextRound(game);
+		playRound(game, 2); // judge is Bob
+		nextRound(game);
+		playRound(game, 1); // judge is Cath; Bob reaches 2
+
+		expect(game.getGameWinners()).toEqual(['Bob']);
+		expect(game.getPlayerRoundState('s3')?.gameWinners).toEqual(['Bob']);
+
+		const cb = vi.fn();
+		game.endRound(cb);
+		expect(cb).toHaveBeenCalledWith(false, 'The game is over');
+		const roundsBefore = game.rounds.length;
+		game.getLatestRound();
+		expect(game.rounds.length).toBe(roundsBefore);
+	});
+
+	it('ends after the haiku round is decided, with ties sharing the win', async () => {
+		const game = await newGame({}, { happyEnding: true });
+		playRound(game, 1); // Bob 1
+		nextRound(game);
+		game.endGameWithHaiku('s1', vi.fn());
+		const haiku = game.rounds[game.rounds.length - 1];
+		expect(game.getGameWinners()).toBeNull();
+
+		// Haiku judge is Bob (round index 1); Cath wins it and ties Bob at 1.
+		expect(haiku.roundJudge?.pID).toBe(1);
+		playRound(game, 2);
+		expect(game.getGameWinners()).toEqual(['Bob', 'Cath']);
+	});
+
+	it('numbers the haiku round after the last round', async () => {
+		const game = await newGame({}, { happyEnding: true });
+		const first = game.getLatestRound()!;
+		game.endGameWithHaiku('s1', vi.fn());
+		expect(game.rounds[game.rounds.length - 1].roundNum).toBe((first.roundNum ?? 0) + 1);
+	});
+
+	it('ends the game when the haiku timer runs out with nothing played', async () => {
+		vi.useFakeTimers();
+		const game = await newGame({}, { happyEnding: true });
+		game.getLatestRound();
+		game.endGameWithHaiku('s1', vi.fn());
+		vi.advanceTimersByTime(61_000);
+
+		const haiku = game.rounds[game.rounds.length - 1];
+		expect(haiku.roundState).toBe(VIEWING_WINNER);
+		expect(game.getGameWinners()).toEqual(['Alice', 'Bob', 'Cath']);
+		game.getLatestRound();
+		expect(game.rounds[game.rounds.length - 1]).toBe(haiku);
+	});
+
+	it('refuses discards, hand reboots and a second ending once the game is over', async () => {
+		const game = await newGame({ winningScore: 1 }, { neverHaveIEver: true, rebootingTheUniverse: true, happyEnding: true });
+		playRound(game, 1);
+		expect(game.getGameWinners()).toEqual(['Bob']);
+
+		for (const attempt of [
+			(cb: CallbackType) => game.rebootHand('s2', cb),
+			(cb: CallbackType) => game.discardCard('s3', game.players.s3.cards[0].id, cb),
+			(cb: CallbackType) => game.endGameWithHaiku('s3', cb),
+		]) {
+			const cb = vi.fn<CallbackType>();
+			attempt(cb);
+			expect(cb).toHaveBeenCalledWith(false, 'The game is over');
+		}
+		// Bob still has the winning point.
+		expect(game.players.s2.roundsWon).toHaveLength(1);
+	});
+});
+
+describe('Game - round timer setting', () => {
+	const newGame = async (roundTimer: number | null | undefined) => {
+		const notifier = vi.fn<CallbackType>();
+		const game = new Game('TIME1', 60, notifier, { ...DEFAULT_GAME_CONFIG, roundTimer });
+		await game.initialize();
+		game.addNewPlayer('Alice', 's1');
+		game.addNewPlayer('Bob', 's2');
+		game.addNewPlayer('Cath', 's3');
+		return { game, notifier };
+	};
+
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+
+	it('never times out a round when the party chose No Timer', async () => {
+		const { game, notifier } = await newGame(null);
+		const round = game.getLatestRound()!;
+		vi.advanceTimersByTime(60 * 60 * 1000);
+		expect(round.roundState).toBe('players-selecting');
+		expect(notifier).not.toHaveBeenCalled();
+		expect(game.getPlayerRoundState('s2')?.timeLeft).toBe(0);
+	});
+
+	it('uses the chosen length when one is set', async () => {
+		const { game, notifier } = await newGame(30);
+		game.getLatestRound();
+		vi.advanceTimersByTime(29_000);
+		expect(notifier).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(2_000);
+		expect(notifier).toHaveBeenCalled();
+	});
+
+	it('falls back to the server default when no timer setting was sent', async () => {
+		const { game } = await newGame(undefined);
+		expect(game.roundLength).toBe(60);
+	});
+});
+
+describe('Game - refilling hands', () => {
+	it('refills to the hand size, so a Packing Heat extra card is used up instead of kept', async () => {
+		const pick2 = { id: 99002, cardType: 'Q', text: '_ and _.', numAnswers: 2, expansion: 'Test' };
+		const game = new Game('FILL1', 60, vi.fn<CallbackType>(), {
+			...DEFAULT_GAME_CONFIG,
+			enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, packingHeat: true },
+		});
+		await game.initialize();
+		game.addNewPlayer('Alice', 's1');
+		game.addNewPlayer('Bob', 's2');
+		game.addNewPlayer('Cath', 's3');
+		game.QCardDeck.unshift(pick2 as any);
+		game.getLatestRound(); // Alice judges; Bob and Cath get an 11th card
+		const bob = game.players.s2;
+		expect(bob.cards).toHaveLength(11);
+
+		game.playCard(bob.cards.slice(0, 2).map((c: any) => c.id), 's2', vi.fn());
+		expect(bob.cards).toHaveLength(10);
+	});
+});
+
+describe('Game - Survival of the Fittest when the round stops early', () => {
+	const newGame = async (rules: Partial<typeof DEFAULT_GAME_CONFIG.enabledRules> = {}) => {
+		const game = new Game('SURV1', 60, vi.fn<CallbackType>(), {
+			...DEFAULT_GAME_CONFIG,
+			enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, survivalOfTheFittest: true, ...rules },
+		});
+		await game.initialize();
+		game.addNewPlayer('Alice', 's1');
+		game.addNewPlayer('Bob', 's2');
+		game.addNewPlayer('Cath', 's3');
+		return game;
+	};
+	const play = (game: Game, session: string) => {
+		const picks = game.getLatestRound()!.QCard?.numAnswers || 1;
+		game.playCard(game.players[session].cards.slice(0, picks).map((c: any) => c.id), session, vi.fn());
+	};
+
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+
+	it('gives the round to the only player who played when time runs out', async () => {
+		const game = await newGame();
+		const round = game.getLatestRound()!;
+		play(game, 's2');
+		vi.advanceTimersByTime(61_000);
+		expect(round.roundState).toBe(VIEWING_WINNER);
+		expect(round.winner).toBe('Bob');
+		expect(game.players.s2.roundsWon).toHaveLength(1);
+	});
+
+	it('starts elimination voting from round 1 when two players played', async () => {
+		const game = await newGame();
+		const round = game.getLatestRound()!;
+		play(game, 's1');
+		play(game, 's2');
+		vi.advanceTimersByTime(61_000);
+		expect(round.roundState).toBe(ELIMINATION_VOTING);
+		expect(round).toMatchObject({ eliminationRound: 1, eliminatedCards: [], eliminationVotes: {} });
+	});
+
+	it('sets up elimination voting for a timed-out haiku round too', async () => {
+		const game = await newGame({ happyEnding: true });
+		game.getLatestRound();
+		game.endGameWithHaiku('s1', vi.fn());
+		play(game, 's1');
+		play(game, 's2');
+		vi.advanceTimersByTime(61_000);
+		const haiku = game.rounds[game.rounds.length - 1];
+		expect(haiku.roundState).toBe(ELIMINATION_VOTING);
+		expect(haiku.eliminationRound).toBe(1);
+	});
+
+	it('goes to elimination voting, not judge selection, when the rest have disconnected', async () => {
+		const game = await newGame();
+		const round = game.getLatestRound()!;
+		play(game, 's1');
+		play(game, 's2');
+		game.checkAndAdvanceIfAllConnectedPlayersSubmitted(new Set(['s1', 's2']));
+		expect(round.roundState).toBe(ELIMINATION_VOTING);
+	});
+});
+
+describe('Game - untimed rounds with a disconnected player', () => {
+	it('starts judging once everyone still connected has played', async () => {
+		const notifier = vi.fn<CallbackType>();
+		const game = new Game('NOTIME1', 60, notifier, { ...DEFAULT_GAME_CONFIG, roundTimer: null });
+		await game.initialize();
+		game.addNewPlayer('Alice', 's1');
+		game.addNewPlayer('Bob', 's2');
+		game.addNewPlayer('Cath', 's3');
+		const round = game.getLatestRound()!; // Alice judges
+
+		// Cath leaves before playing: nobody has played yet, so her disconnect changes nothing.
+		game.checkAndAdvanceIfAllConnectedPlayersSubmitted(new Set(['s1', 's2']));
+		expect(round.roundState).toBe('players-selecting');
+
+		// Bob plays; the check that now runs after every play moves the round on without Cath.
+		game.playCard(game.players.s2.cards[0].id, 's2', vi.fn());
+		expect(round.roundState).toBe('players-selecting');
+		game.checkAndAdvanceIfAllConnectedPlayersSubmitted(new Set(['s1', 's2']));
+		expect(round.roundState).toBe(JUDGE_SELECTING);
+		expect(notifier).toHaveBeenCalled();
 	});
 });

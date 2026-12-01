@@ -17,7 +17,7 @@ class Game implements GameInterface {
 	players: { [index: string]: any };
 	QCardDeck: Card[];
 	roundFinishedNotifier: CallbackType;
-	roundLength: number;
+	roundLength: number | null; // seconds per round; null = no timer
 	rounds: RoundInterface[];
 	roundsIdle: number; // if at least |this.players.length.length| roundsIdle, then game state is inactive
 	roundTimer: null | ReturnType<typeof setTimeout>;
@@ -44,8 +44,8 @@ class Game implements GameInterface {
 		this.ACardDeck = [];
 		this.players = {};
 		this.rounds = [];
-		// Use configured round timer if specified, otherwise use default
-		this.roundLength = gameConfig.roundTimer ?? roundLength;
+		// The party's timer if it set one (null = no timer), otherwise the server default.
+		this.roundLength = this.gameConfig.roundTimer === undefined ? roundLength : this.gameConfig.roundTimer;
 		// Ensure roundFinishedNotifier is always a function
 		this.roundFinishedNotifier = roundFinishedNotifier || ((success, message) => {
 			console.warn(`Game ${partyCode}: roundFinishedNotifier not provided - ${success} | ${message}`);
@@ -132,7 +132,7 @@ class Game implements GameInterface {
 		if (playerSize < 3) {
 			console.log('Cannot getLatestRound. not enough players to start a game');
 			return null;
-		} else if (this.rounds.length === 0 || !(this.rounds.slice(-1)[0].active)) {
+		} else if (this.rounds.length === 0 || (!this.rounds.slice(-1)[0].active && !this.getGameWinners())) {
 			console.log('creating new round, since old round was not active (or this is the first round)');
 
 			this.ACardDeck = shuffle(this.ACardDeck);
@@ -164,27 +164,7 @@ class Game implements GameInterface {
 				winningCard: null,
 			};
 
-			this.roundTimer = setTimeout(() => {
-				// TODO: if otherPlayerCards.length === 0, endRound()
-				console.group('roundTimer');
-				console.log('round.otherPlayerCards.length:', round?.otherPlayerCards?.length);
-				if (round?.otherPlayerCards?.length === 0) {
-					this.endRound((success: boolean, message: string) => {
-						console.log('Had to end round, since no player choose a card');
-						console.log(`endRound prematurely | ${success} | ${message}`);
-						this.roundsIdle += 1;
-						console.log(`Rounds Idle: ${this.roundsIdle}`);
-						console.log('this.roundFinishedNotifier:', this.roundFinishedNotifier);
-						this.roundFinishedNotifier(true, 'Skipping judge!');
-					});
-				} else {
-					this.roundsIdle = 0;
-					round.roundState = JUDGE_SELECTING;
-					console.log('Judge-selection time!');
-					this.roundFinishedNotifier(true, 'Judge-selection time!');
-				}
-				console.groupEnd();
-			}, this.roundLength * 1000);
+			this.startRoundTimer(round);
 
 			this.rounds.push(round);
 			return round;
@@ -192,6 +172,85 @@ class Game implements GameInterface {
 			console.log(`returning latest active round`);
 			return this.rounds.slice(-1)[0];
 		}
+	}
+
+	/**
+	 * Start the play timer for a round. When it runs out with no cards played the round is
+	 * skipped (or, for the haiku, the game simply ends); otherwise judging starts with
+	 * whatever was played. Parties that chose "No Timer" wait for every player instead.
+	 */
+	private startRoundTimer(round: RoundInterface): void {
+		clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
+		this.roundTimer = null;
+		if (this.roundLength === null) return;
+
+		this.roundTimer = setTimeout(() => {
+			if (round.otherPlayerCards?.length === 0) {
+				this.roundsIdle += 1;
+				if (round.QCard?.id === HAIKU_CARD_ID) {
+					// Nobody wrote a haiku: there's no next round to skip to, so the game ends here.
+					round.roundState = VIEWING_WINNER;
+					round.roundEndTime = new Date();
+					this.roundFinishedNotifier(true, 'No haikus played - game over');
+					return;
+				}
+				this.endRound(() => this.roundFinishedNotifier(true, 'Skipping judge!'));
+			} else {
+				this.roundsIdle = 0;
+				this.startJudging(round);
+				this.roundFinishedNotifier(true, 'Judge-selection time!');
+			}
+		}, this.roundLength * 1000);
+	}
+
+	/**
+	 * Move a round from playing to deciding. Survival of the Fittest decides by elimination
+	 * voting, which needs at least two players' cards: with only one player in, that player
+	 * simply wins the round. Every other mode goes to the judge (or, in God is Dead, the vote).
+	 */
+	private startJudging(round: RoundInterface): void {
+		if (!this.gameConfig.enabledRules.survivalOfTheFittest) {
+			round.roundState = JUDGE_SELECTING;
+			return;
+		}
+
+		const played = round.otherPlayerCards ?? [];
+		const owners = new Set(played.map(card => card.owner?.pID));
+		if (owners.size === 1 && played.length > 0) {
+			const winningCard = played[0];
+			round.roundState = VIEWING_WINNER;
+			round.winningCard = winningCard;
+			round.winningCards = played;
+			round.winner = winningCard.owner?.name;
+			round.roundEndTime = new Date();
+			find(this.players, p => p.pID === winningCard.owner?.pID)?.roundsWon.push({
+				roundNum: round.roundNum,
+				ACard: winningCard,
+				QCard: round.QCard
+			});
+			return;
+		}
+
+		round.roundState = ELIMINATION_VOTING;
+		round.eliminationVotes = {};
+		round.eliminatedCards = [];
+		round.eliminationRound = 1;
+	}
+
+	/**
+	 * Who won the game, or null while it's still going. The game ends once a decided round
+	 * leaves someone at the winning score, or when the Happy Ending haiku round is decided.
+	 * Everyone tied for the top score shares the win.
+	 */
+	getGameWinners(): string[] | null {
+		const latestRound = this.rounds[this.rounds.length - 1];
+		if (latestRound?.roundState !== VIEWING_WINNER) return null;
+
+		const scores = Object.values(this.players).map(p => ({ name: p.name as string, score: p.roundsWon.length as number }));
+		const topScore = Math.max(0, ...scores.map(s => s.score));
+		const haikuDecided = latestRound.QCard?.id === HAIKU_CARD_ID;
+		if (!haikuDecided && topScore < this.gameConfig.winningScore) return null;
+		return scores.filter(s => s.score === topScore).map(s => s.name);
 	}
 
 	// return true if player with session id is round judge
@@ -220,7 +279,7 @@ class Game implements GameInterface {
 		let winner = latestRound?.winner;
 		let votes = latestRound?.votes;
 		// timeRemaining in seconds
-		let timeLeft = Math.max(...[0, Math.floor(this.roundLength - ((Number(new Date()) - Number(latestRound?.roundStartTime)) / 1000))]);
+		let timeLeft = this.roundLength === null ? 0 : Math.max(0, Math.floor(this.roundLength - ((Number(new Date()) - Number(latestRound?.roundStartTime)) / 1000)));
 		let roundState;
 		console.group(`getPlayerRoundState for ${player.name} in round ${roundNum}`);
 		console.log(`roundRole: ${roundRole}`);
@@ -273,6 +332,7 @@ class Game implements GameInterface {
 			winningCard,
 			winningCards,
 			playerScores,
+			gameWinners: this.getGameWinners(),
 		};
 	}
 
@@ -401,8 +461,9 @@ class Game implements GameInterface {
 				});
 			}
 
-			// Give player replacement cards (same number as played)
-			const replacementCount = Math.min(cardIDArray.length, this.ACardDeck.length);
+			// Refill to the hand size. A Packing Heat extra card counts toward it, so the
+			// player's hand returns to normal size instead of staying one card bigger.
+			const replacementCount = Math.min(Math.max(0, this.gameConfig.handSize - player.cards.length), this.ACardDeck.length);
 			if (replacementCount > 0) {
 				player.cards = player.cards.concat(this.ACardDeck.splice(0, replacementCount));
 			}
@@ -427,10 +488,7 @@ class Game implements GameInterface {
 			if (allPlayersSubmitted) {
 				// Survival of the Fittest: Start elimination voting instead of judge selection
 				if (this.gameConfig.enabledRules.survivalOfTheFittest) {
-					latestRound.roundState = ELIMINATION_VOTING;
-					latestRound.eliminationVotes = {};
-					latestRound.eliminatedCards = [];
-					latestRound.eliminationRound = 1;
+					this.startJudging(latestRound);
 					clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
 					this.roundFinishedNotifier(true, 'All players have played - elimination voting begins');
 					cb(true, 'Cards played - elimination voting begins!');
@@ -867,6 +925,10 @@ class Game implements GameInterface {
   	}
 	
 	endRound(cb: CallbackType) {
+		if (this.getGameWinners()) {
+			cb(false, 'The game is over');
+			return;
+		}
 		let latestRound = this.getLatestRound();
 		if (latestRound) {
 			clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
@@ -900,6 +962,11 @@ class Game implements GameInterface {
 	 * Never Have I Ever: Discard a card and draw a replacement
 	 */
 	discardCard(sessionID: string, cardID: number, cb: CallbackType): void {
+		if (this.getGameWinners()) {
+			cb(false, 'The game is over');
+			return;
+		}
+
 		// Check if rule is enabled
 		if (!this.gameConfig.enabledRules.neverHaveIEver) {
 			cb(false, 'Never Have I Ever rule is not enabled');
@@ -949,6 +1016,11 @@ class Game implements GameInterface {
 	 * Rebooting the Universe: Trade a point for a completely new hand
 	 */
 	rebootHand(sessionID: string, cb: CallbackType): void {
+		if (this.getGameWinners()) {
+			cb(false, 'The game is over');
+			return;
+		}
+
 		// Check if rule is enabled
 		if (!this.gameConfig.enabledRules.rebootingTheUniverse) {
 			cb(false, 'Rebooting the Universe rule is not enabled');
@@ -1022,6 +1094,11 @@ class Game implements GameInterface {
 	}
 
 	endGameWithHaiku(sessionID: string, cb: CallbackType): void {
+		if (this.getGameWinners()) {
+			cb(false, 'The game is over');
+			return;
+		}
+
 		// Check if rule is enabled
 		if (!this.gameConfig.enabledRules.happyEnding) {
 			cb(false, 'Happy Ending rule is not enabled');
@@ -1080,12 +1157,13 @@ class Game implements GameInterface {
 			QCard: haikuCard,
 			roundJudge: judgeForRound || null,
 			roundState: 'players-selecting',
-			roundNum: this.rounds.length,
+			roundNum: this.rounds.length + 1,
 			otherPlayerCards: [],
 			roundStartTime: new Date()
 		};
 
 		this.rounds.push(haikuRound);
+		this.startRoundTimer(haikuRound);
 
 		// Update all player states to reflect the haiku round
 		Object.values(this.players).forEach((p: any) => {
@@ -1156,7 +1234,7 @@ class Game implements GameInterface {
 				submittedPlayers: submittedPlayerPIDs.size
 			});
 
-			latestRound.roundState = JUDGE_SELECTING;
+			this.startJudging(latestRound);
 			clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
 			this.roundFinishedNotifier(true, 'All connected players have played - judge selection phase');
 		}

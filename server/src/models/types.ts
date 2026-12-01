@@ -6,7 +6,7 @@ export type CallbackType = (success: boolean, message: string) => void;
 export interface GameConfig {
 	winningScore: number; // Points needed to win (default: 10)
 	handSize: number; // Cards per player (default: 10)
-	roundTimer?: number; // seconds, undefined = no timer (default: undefined)
+	roundTimer?: number | null; // seconds; null = no timer; undefined = server default (60s)
 	enabledRules: {
 		rebootingTheUniverse: boolean; // Discard hand and draw new cards
 		packingHeat: boolean; // Draw extra card before multi-choice cards
@@ -51,7 +51,7 @@ export interface GameInterface {
     players: { [index: string]: any };
     QCardDeck: Card[];
     rebootHand: (sessionID: string, cb: CallbackType) => void;
-    roundLength: number;
+    roundLength: number | null;
     roundFinishedNotifier: CallbackType;
     rounds: RoundInterface[];
     roundsIdle: number; // if at least |this.players.length.length| roundsIdle, then game state is inactive
@@ -96,6 +96,7 @@ export interface RoundInterface {
     winner?: string;
     winningCard?: Card | null;
     winningCards?: Card[] | null; // All cards from winning player (for multi-card submissions)
+    gameWinners?: string[] | null; // Set once the game is over: everyone tied for the top score
     playerScores?: Array<{ name: string; score: number; pID: number }>;
 }
 
