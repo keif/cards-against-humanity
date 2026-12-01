@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GAME_CONFIG, GameConfig } from '@/types';
@@ -36,7 +36,8 @@ describe('GameConfigModal winner mode', () => {
 	it('no longer offers Serious Business, and saves it off even if a saved config had it on', async () => {
 		const onSave = renderModal({ ...DEFAULT_GAME_CONFIG, enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, seriousBusiness: true } });
 		expect(screen.queryByRole('checkbox', { name: /Serious Business/ })).toBeNull();
-		expect(screen.getAllByRole('checkbox')).toHaveLength(4);
+		const packCheckboxes = within(screen.getByRole('group', { name: 'Card packs' })).getAllByRole('checkbox');
+		expect(screen.getAllByRole('checkbox').length - packCheckboxes.length).toBe(4);
 		await save();
 		expect(onSave.mock.calls[0][0].enabledRules.seriousBusiness).toBe(false);
 	});
@@ -85,5 +86,49 @@ describe('GameConfigModal basic settings', () => {
 	it('shows No Timer for a saved null timer', () => {
 		renderModal({ ...DEFAULT_GAME_CONFIG, roundTimer: null });
 		expect(screen.getByRole('combobox', { name: 'Round Timer' })).toHaveValue('none');
+	});
+});
+
+describe('GameConfigModal card packs', () => {
+	const packs = () => screen.getByRole('group', { name: 'Card packs' });
+
+	it('always deals the base game', () => {
+		renderModal();
+		const base = within(packs()).getByRole('checkbox', { name: /Base game/ });
+		expect(base).toBeChecked();
+		expect(base).toBeDisabled();
+		expect(within(packs()).getAllByRole('checkbox')).toHaveLength(10);
+		expect(screen.getByText('The base game is always in. Dealing 458 answers and 90 prompts.')).toBeInTheDocument();
+	});
+
+	it('saves the chosen packs after Base, in a fixed order, and updates the card count', async () => {
+		const onSave = renderModal();
+		await userEvent.click(within(packs()).getByRole('checkbox', { name: /Not Safe For Humanity/ }));
+		await userEvent.click(within(packs()).getByRole('checkbox', { name: /First Expansion/ }));
+		expect(screen.getByText('The base game is always in. Dealing 637 answers and 142 prompts.')).toBeInTheDocument();
+		await save();
+		expect((onSave.mock.calls[0][0] as GameConfig).packs).toEqual(['Base', 'CAHe1', 'NSFH']);
+	});
+
+	it('drops a pack when it is unticked', async () => {
+		const onSave = renderModal({ ...DEFAULT_GAME_CONFIG, packs: ['Base', 'CAHxmas'] });
+		const holiday = within(packs()).getByRole('checkbox', { name: /Holiday Pack/ });
+		expect(holiday).toBeChecked();
+		await userEvent.click(holiday);
+		await save();
+		expect((onSave.mock.calls[0][0] as GameConfig).packs).toEqual(['Base']);
+	});
+
+	it('goes back to Base only on reset', async () => {
+		const onSave = renderModal({ ...DEFAULT_GAME_CONFIG, packs: ['Base', 'NSFH'] });
+		await userEvent.click(screen.getByRole('button', { name: /Reset/ }));
+		await save();
+		expect((onSave.mock.calls[0][0] as GameConfig).packs).toEqual(['Base']);
+	});
+
+	it('treats a config saved before packs existed as Base only', () => {
+		const { packs: _omit, ...withoutPacks } = DEFAULT_GAME_CONFIG;
+		renderModal(withoutPacks as GameConfig);
+		expect(within(packs()).getAllByRole('checkbox').filter(box => (box as HTMLInputElement).checked)).toHaveLength(1);
 	});
 });

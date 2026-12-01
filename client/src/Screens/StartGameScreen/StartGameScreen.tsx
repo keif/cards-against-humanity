@@ -101,7 +101,6 @@ const StartGameScreen = () => {
 	const handleSaveConfig = (config: GameConfig) => {
 		console.log('⚙️ Config Saved:', config);
 		setGameConfig(config);
-		// TODO: Send config to server when starting the game
 	};
 
 	const renderButton = () => {
@@ -111,7 +110,8 @@ const StartGameScreen = () => {
 			gameConfig.enabledRules.happyEnding ||
 			gameConfig.enabledRules.neverHaveIEver ||
 			gameConfig.enabledRules.godIsDead ||
-			gameConfig.enabledRules.survivalOfTheFittest;
+			gameConfig.enabledRules.survivalOfTheFittest ||
+			(gameConfig.packs?.length ?? 1) > 1;
 
 		return (
 			<div className="flex flex-col gap-3 w-full">
