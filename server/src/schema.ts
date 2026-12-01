@@ -90,13 +90,13 @@ export const getLobbyState = async (partyCode: string, sessionID: string, cb: Ca
     };
 };
 
-export const getPlayerRoundState = async (partyCode: string, sessionID: string): Promise<RoundInterface | null> => {
+export const getPlayerRoundState = async (partyCode: string, sessionID: string, connectedSessionIDs?: Set<string>): Promise<RoundInterface | null> => {
     // Check if game exists - don't create one if it doesn't
     const existingGame = games[partyCode];
     if (!existingGame) {
         return null;  // Game doesn't exist yet, player needs to join first
     }
-    return existingGame.getPlayerRoundState(sessionID);
+    return existingGame.getPlayerRoundState(sessionID, connectedSessionIDs);
 };
 
 export const playCard = async (partyCode: string, cardIDs: number | number[], sessionID: string, cb: CallbackType): Promise<void> => {
@@ -134,6 +134,16 @@ export const endGameWithHaiku = async (partyCode: string, sessionID: string, cb:
     game.endGameWithHaiku(sessionID, cb);
 };
 
+// Only a party that exists can be restarted; unlike the other actions, this never creates one.
+export const restartGame = async (partyCode: string, sessionID: string, getConnectedSessionIDs: () => Set<string>, cb: CallbackType): Promise<void> => {
+    const existingGame = games[partyCode];
+    if (!existingGame) {
+        cb(false, 'Game not found');
+        return;
+    }
+    await existingGame.restartGame(sessionID, cb, getConnectedSessionIDs);
+};
+
 // After a play: if everyone still connected has now played, start judging without waiting
 // for players who left. Without this, an untimed round with a disconnected player never ends.
 export const checkGameForAdvancement = (partyCode: string, connectedSessionIDs: Set<string>): void => {
@@ -150,4 +160,4 @@ export const checkAllGamesForAdvancement = async (connectedSessionIDs: Set<strin
     }
 };
 
-export default { joinGame, getLobbyState, getPlayerRoundState, playCard, judgeSelectCard, shuffleCards, endRound, discardCard, rebootHand, endGameWithHaiku };
+export default { joinGame, getLobbyState, getPlayerRoundState, playCard, judgeSelectCard, shuffleCards, endRound, discardCard, rebootHand, endGameWithHaiku, restartGame };

@@ -259,6 +259,14 @@ const getSessionID = (socket: any): string => {
 // Map to track socket.id -> sessionID mapping for reverse lookups
 const socketToSession = new Map<string, string>();
 
+// Sessions with a socket in this party's room. Hosting and the rematch roster go by who is in
+// the party, not who has any tab open on the site. Games live in this process's memory, so the
+// local room is the whole party; reading it directly avoids a Redis round trip per state fetch.
+const partySessionIDs = (partyCode: string): Set<string> => {
+	const socketIDs = io.sockets.adapter.rooms.get(partyCode) ?? new Set<string>();
+	return new Set([...socketIDs].map(id => socketToSession.get(id)).filter((id): id is string => !!id));
+};
+
 app.get('/session', (req, res) => {
 	logger.info('Session endpoint accessed', {
 		sessionID: req.session.id,
@@ -284,6 +292,13 @@ io.on('connection', (socket) => {
   		userAgent: socket.request.headers['user-agent'],
   		ip: socket.handshake.address
   	});
+
+	// Let the rest of the party refetch, so the game-over screen can hand hosting to someone still here.
+	socket.on('disconnecting', () => {
+		for (const room of socket.rooms) {
+			if (room !== socket.id) socket.to(room).emit('newGameState');
+		}
+	});
 
 	// Clean up on disconnect
 	socket.on('disconnect', async () => {
@@ -368,7 +383,7 @@ io.on('connection', (socket) => {
 	socket.on('getPlayerRoundState', async (partyCode) => {
 		console.log(`${sessionID} | getPlayerRoundState`)
 		socket.join(partyCode);
-		let gameState: RoundInterface | null = await game.getPlayerRoundState(partyCode, sessionID);
+		let gameState: RoundInterface | null = await game.getPlayerRoundState(partyCode, sessionID, partySessionIDs(partyCode));
 		socket.emit('getPlayerRoundState', gameState);
 	});
 
@@ -482,6 +497,26 @@ io.on('connection', (socket) => {
 				}
 			}
 		);
+	});
+
+	// `refused` is the client's acknowledgement callback: it gets the reason when no rematch starts.
+	socket.on('restartGame', async (partyCode, refused?: (message: string) => void) => {
+		const reply = (message: string) => typeof refused === 'function' ? refused(message) : socket.emit('error', { message });
+		const partyCodeValidation = InputValidator.validatePartyCode(partyCode);
+		if (!partyCodeValidation.isValid) {
+			reply('Invalid party code');
+			return;
+		}
+		const code = partyCodeValidation.sanitizedValue!;
+		await game.restartGame(code, sessionID, () => partySessionIDs(code), (success, message) => {
+			if (success) {
+				io.to(code).emit('newGameState');
+				// Players who joined from the lobby after the last game ended are dealt in too; move them to the game.
+				io.to(code).emit('gameStarted', { partyCode: code });
+			} else {
+				reply(message);
+			}
+		});
 	});
 
 	socket.on('judgeSelectCard', async (partyCode, cardID) => {

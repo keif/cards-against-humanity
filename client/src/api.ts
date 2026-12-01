@@ -176,6 +176,12 @@ export function endGameWithHaiku(partyCode: string) {
 	socket.emit('endGameWithHaiku', partyCode);
 }
 
+// Host only, once the game is over: start a new game with the same party and house rules.
+// The server calls `onRefused` with the reason when no new game starts.
+export function restartGame(partyCode: string, onRefused: (message: string) => void) {
+	socket.emit('restartGame', partyCode, onRefused);
+}
+
 export function onCardDiscarded(callback: (data: { playerName: string; cardText: string }) => void) {
 	socket.on('cardDiscarded', callback);
 }

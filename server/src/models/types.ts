@@ -41,10 +41,12 @@ export interface GameInterface {
     endGameWithHaiku: (sessionID: string, cb: CallbackType) => void;
     endRound: (cb: CallbackType) => void;
     gameConfig: GameConfig;
+    gameNum: number;
     gameStartDate: Date;
     getLatestRound: () => RoundInterface | null;
     getPlayer: (sessionID: string) => PlayerInterface | null;
-    getPlayerRoundState: (sessionID: string) => RoundInterface | null;
+    getPlayerRoundState: (sessionID: string, connectedSessionIDs?: Set<string>) => RoundInterface | null;
+    restartGame: (sessionID: string, cb: CallbackType, getConnectedSessionIDs?: () => Set<string>) => Promise<void>;
     judgeSelectCard: (sessionID: string, cardID: number, cb: CallbackType) => void;
     partyCode: string;
     playCard: (cardIDs: number | number[], sessionID: string, cb: CallbackType) => void;
@@ -97,6 +99,9 @@ export interface RoundInterface {
     winningCard?: Card | null;
     winningCards?: Card[] | null; // All cards from winning player (for multi-card submissions)
     gameWinners?: string[] | null; // Set once the game is over: everyone tied for the top score
+    gameNum?: number; // Which game this party is on; a rematch restarts round numbers at 1
+    hostName?: string; // Who can start a rematch
+    isHost?: boolean;
     playerScores?: Array<{ name: string; score: number; pID: number }>;
 }
 

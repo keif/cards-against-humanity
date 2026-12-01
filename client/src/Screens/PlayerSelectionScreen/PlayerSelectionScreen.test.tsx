@@ -8,6 +8,7 @@ import type { RoundInterface } from './PlayerSelectionScreen';
 // Capture the round-state callback so tests can replay server broadcasts.
 let roundCallback: ((state: RoundInterface | null) => void) | undefined;
 const rebootHand = vi.fn();
+const restartGame = vi.fn();
 
 vi.mock('@/api', () => ({
 	getPlayerRoundState: (_code: string, cb: (state: RoundInterface | null) => void) => { roundCallback = cb; },
@@ -20,6 +21,7 @@ vi.mock('@/api', () => ({
 	judgeSelectCard: vi.fn(),
 	playCard: vi.fn(),
 	rebootHand: (...args: unknown[]) => rebootHand(...args),
+	restartGame: (...args: unknown[]) => restartGame(...args),
 }));
 
 const { default: PlayerSelectionScreen, gameOverHeadline } = await import('./PlayerSelectionScreen');
@@ -135,6 +137,56 @@ describe('PlayerSelectionScreen game over', () => {
 		expect(await screen.findByText('Bob Won!')).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Next round' })).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: /haiku/i })).toBeInTheDocument();
+	});
+
+	it('lets the host start another game with the same party', async () => {
+		restartGame.mockClear();
+		mountScreen();
+		await broadcast(finished({ gameWinners: ['Bob'], isHost: true, hostName: 'Alice' }));
+		await userEvent.click(await screen.findByRole('button', { name: 'Play again' }));
+		expect(restartGame).toHaveBeenCalledWith('qaround1', expect.any(Function));
+		expect(screen.queryByText(/Waiting for/)).toBeNull();
+	});
+
+	it('tells the host why a new game did not start', async () => {
+		restartGame.mockImplementationOnce((_code: string, onRefused: (message: string) => void) => onRefused('A new game needs at least 3 players'));
+		mountScreen();
+		await broadcast(finished({ gameWinners: ['Bob'], isHost: true, hostName: 'Alice' }));
+		await userEvent.click(await screen.findByRole('button', { name: 'Play again' }));
+		expect(screen.getByRole('alert')).toHaveTextContent('A new game needs at least 3 players');
+	});
+
+	it('tells everyone else who will start the next game', async () => {
+		mountScreen();
+		await broadcast(finished({ gameWinners: ['Bob'], isHost: false, hostName: 'Alice' }));
+		expect(await screen.findByText('Waiting for Alice to start another game.')).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Play again' })).toBeNull();
+		expect(screen.getByRole('button', { name: 'Back to home' })).toBeInTheDocument();
+	});
+
+	it('leaves the game-over screen when the rematch starts', async () => {
+		mountScreen();
+		await broadcast(finished({ gameWinners: ['Bob'], isHost: true, hostName: 'Alice', roundNum: 1, gameNum: 1 }));
+		await broadcast(round({ roundNum: 1, gameNum: 2, playerScores: [{ name: 'Alice', score: 0, pID: 0 }] }));
+		expect(screen.queryByRole('button', { name: 'Play again' })).toBeNull();
+		expect(screen.queryByText('Bob wins the game!')).toBeNull();
+	});
+
+	it('prints the host name as text, never markup', async () => {
+		mountScreen();
+		await broadcast(finished({ gameWinners: ['Bob'], isHost: false, hostName: '<img src=x onerror=alert(1)>' }));
+		expect(await screen.findByText('Waiting for <img src=x onerror=alert(1)> to start another game.')).toBeInTheDocument();
+		expect(document.querySelector('img[src="x"]')).toBeNull();
+	});
+
+	it('leaves with a full page load so the party sees the player go', async () => {
+		const assign = vi.fn();
+		vi.stubGlobal('location', { ...window.location, assign });
+		mountScreen();
+		await broadcast(finished({ gameWinners: ['Bob'], isHost: true, hostName: 'Alice' }));
+		await userEvent.click(await screen.findByRole('button', { name: 'Back to home' }));
+		expect(assign).toHaveBeenCalledWith('/');
+		vi.unstubAllGlobals();
 	});
 
 	it('says so when nobody played the last round', async () => {
