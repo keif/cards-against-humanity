@@ -18,38 +18,24 @@ export function initializeCardService(service: CardService): void {
 /**
  * Fallback to static cards if Redis is unavailable
  */
-function getShuffledACardStatic(): Card[] {
-    const ACards = cards.filter(({cardType, expansion}: {
-        cardType: string,
-        expansion: string
-    }) => cardType === "A" && expansion === 'Base');
-    return shuffle(ACards);
+function getShuffledACardStatic(pack: string = 'Base'): Card[] {
+    return shuffle(cards.filter(card => card.cardType === 'A' && card.expansion === pack));
 }
 
 /**
  * Fallback to static cards if Redis is unavailable
  * @param numAnswers - Filter by number of answers:
- *   - 0: get all cards with numAnswers > 1 (multi-answer only)
+ *   - undefined: every prompt
+ *   - 0: multi-answer prompts only (numAnswers > 1)
  *   - positive number: exact match
  */
-function getShuffledQCardStatic(numAnswers: number = 1): Card[] {
-    let QCards = cards.filter(({
-                                   cardType,
-                                   expansion,
-                                   numAnswers: cardNumAnswers
-                               }: {
-        cardType: string,
-        expansion: string,
-        numAnswers: number
-    }) => {
-        if (cardType !== "Q" || expansion !== 'Base') return false;
+function getShuffledQCardStatic(pack: string = 'Base', numAnswers?: number): Card[] {
+    return shuffle(cards.filter(card => card.cardType === 'Q' && card.expansion === pack && matchesNumAnswers(card, numAnswers)));
+}
 
-        // numAnswers = 0 means "any multi-answer card (>1)"
-        return numAnswers === 0
-            ? cardNumAnswers > 1
-            : cardNumAnswers === numAnswers;
-    });
-    return shuffle(QCards);
+export function matchesNumAnswers(card: Card, numAnswers?: number): boolean {
+    if (numAnswers === undefined) return true;
+    return numAnswers === 0 ? card.numAnswers > 1 : card.numAnswers === numAnswers;
 }
 
 /**
@@ -63,22 +49,23 @@ export async function getShuffledACard(expansion: string = 'Base'): Promise<Card
             logger.error('Failed to get cards from Redis, falling back to static', {
                 error: error instanceof Error ? error.message : String(error)
             });
-            return getShuffledACardStatic();
+            return getShuffledACardStatic(expansion);
         }
     }
 
     logger.warn('CardService not initialized, using static cards');
-    return getShuffledACardStatic();
+    return getShuffledACardStatic(expansion);
 }
 
 /**
  * Get shuffled question cards (uses Redis if available, falls back to static)
  * @param expansion - Card expansion pack (default: 'Base')
  * @param numAnswers - Filter by number of answers:
- *   - 0: get all cards with numAnswers > 1 (multi-answer only)
- *   - positive number: exact match (default: 1)
+ *   - undefined: every prompt
+ *   - 0: multi-answer prompts only (numAnswers > 1)
+ *   - positive number: exact match
  */
-export async function getShuffledQCard(expansion: string = 'Base', numAnswers: number = 1): Promise<Card[]> {
+export async function getShuffledQCard(expansion: string = 'Base', numAnswers?: number): Promise<Card[]> {
     if (cardService) {
         try {
             return await cardService.getShuffledQuestionCards(expansion, numAnswers);
@@ -86,12 +73,12 @@ export async function getShuffledQCard(expansion: string = 'Base', numAnswers: n
             logger.error('Failed to get cards from Redis, falling back to static', {
                 error: error instanceof Error ? error.message : String(error)
             });
-            return getShuffledQCardStatic(numAnswers);
+            return getShuffledQCardStatic(expansion, numAnswers);
         }
     }
 
     logger.warn('CardService not initialized, using static cards');
-    return getShuffledQCardStatic(numAnswers);
+    return getShuffledQCardStatic(expansion, numAnswers);
 }
 
 /**

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GAME_CONFIG, GameConfig } from '@/models/types';
 import logger from '@/utils/logger';
-import { normalizeGameConfig } from './gameConfig';
+import { normalizeGameConfig, normalizePacks } from './gameConfig';
 
 const withRules = (rules: Partial<GameConfig['enabledRules']>): GameConfig => ({
 	...DEFAULT_GAME_CONFIG,
@@ -12,7 +12,7 @@ describe('normalizeGameConfig', () => {
 	afterEach(() => vi.restoreAllMocks());
 
 	it('returns the defaults when no config is sent', () => {
-		expect(normalizeGameConfig(undefined)).toEqual(DEFAULT_GAME_CONFIG);
+		expect(normalizeGameConfig(undefined)).toEqual({ ...DEFAULT_GAME_CONFIG, packs: ['Base'] });
 	});
 
 	it('keeps God is Dead and drops Survival of the Fittest when both are on', () => {
@@ -96,5 +96,29 @@ describe('normalizeGameConfig numeric settings', () => {
 		expect(normalize({ roundTimer: null }).roundTimer).toBeNull();
 		expect(normalize({ roundTimer: '30; DROP TABLE' }).roundTimer).toBeUndefined();
 		expect(normalize({ roundTimer: undefined }).roundTimer).toBeUndefined();
+	});
+});
+
+describe('normalizePacks', () => {
+	it('always deals Base, even when nothing is chosen', () => {
+		expect(normalizePacks(undefined)).toEqual(['Base']);
+		expect(normalizePacks(null)).toEqual(['Base']);
+		expect(normalizePacks([])).toEqual(['Base']);
+	});
+
+	it('keeps chosen add-ons once each, in a fixed order after Base', () => {
+		expect(normalizePacks(['NSFH', 'CAHe1', 'NSFH', 'Base'])).toEqual(['Base', 'CAHe1', 'NSFH']);
+	});
+
+	it('drops anything that is not a known pack, so client input never becomes a Redis key', () => {
+		expect(normalizePacks(['CAHe1', 'Base:A', '*', '../Base', 'cards:official:Base:Q', 'nsfh', '', 42, { pack: 'NSFH' }, null]))
+			.toEqual(['Base', 'CAHe1']);
+		expect(normalizePacks('NSFH')).toEqual(['Base']);
+		expect(normalizePacks({ 0: 'NSFH', length: 1 })).toEqual(['Base']);
+	});
+
+	it('is applied by normalizeGameConfig', () => {
+		expect(normalizeGameConfig({ ...DEFAULT_GAME_CONFIG, packs: ['CAHxmas', 'bogus'] }).packs).toEqual(['Base', 'CAHxmas']);
+		expect(normalizeGameConfig({ ...DEFAULT_GAME_CONFIG }).packs).toEqual(['Base']);
 	});
 });

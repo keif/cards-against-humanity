@@ -75,32 +75,39 @@ class Game implements GameInterface {
 	 * Initialize the game with cards from Redis
 	 * Must be called after constructor to load cards
 	 */
-	async initialize(expansion: string = 'Base'): Promise<void> {
-		const { QCardDeck, ACardDeck } = await this.loadDecks(expansion);
+	async initialize(): Promise<void> {
+		const { QCardDeck, ACardDeck } = await this.loadDecks();
 		this.QCardDeck = QCardDeck;
 		this.ACardDeck = ACardDeck;
 	}
 
-	// Fetch freshly shuffled decks without touching the game's own, so a caller can decide whether to use them.
-	private async loadDecks(expansion: string = 'Base'): Promise<{ QCardDeck: Card[]; ACardDeck: Card[] }> {
-		logger.info('Initializing game cards', { partyCode: this.partyCode, expansion });
+	// Fetch freshly shuffled decks from the party's packs without touching the game's own,
+	// so a caller can decide whether to use them.
+	private async loadDecks(): Promise<{ QCardDeck: Card[]; ACardDeck: Card[] }> {
+		const packs = this.gameConfig.packs ?? ['Base'];
+		logger.info('Initializing game cards', { partyCode: this.partyCode, packs });
 
-		// Check for testing mode - filter to only multi-answer questions
+		// Testing mode: only multi-answer prompts. Otherwise every prompt, Pick 2 and Pick 3 included.
 		const testMultiAnswerOnly = process.env.TEST_MULTI_ANSWER_ONLY === 'true';
-		const numAnswersFilter = testMultiAnswerOnly ? 0 : 1;
+		const numAnswersFilter = testMultiAnswerOnly ? 0 : undefined;
 
 		if (testMultiAnswerOnly) {
 			logger.warn('TEST MODE: Filtering deck to multi-answer questions only', {
 				partyCode: this.partyCode,
-				expansion
+				packs
 			});
 		}
 
-		const QCardDeck = await getShuffledQCard(expansion, numAnswersFilter);
-		const ACardDeck = await getShuffledACard(expansion);
+		const [QCards, ACards] = await Promise.all([
+			Promise.all(packs.map(pack => getShuffledQCard(pack, numAnswersFilter))),
+			Promise.all(packs.map(pack => getShuffledACard(pack))),
+		]);
+		const QCardDeck = shuffle(QCards.flat());
+		const ACardDeck = shuffle(ACards.flat());
 
 		logger.info('Game cards initialized', {
 			partyCode: this.partyCode,
+			packs,
 			qCards: QCardDeck.length,
 			aCards: ACardDeck.length,
 			testMode: testMultiAnswerOnly

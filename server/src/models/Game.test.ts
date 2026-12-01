@@ -16,6 +16,10 @@ beforeEach(async () => {
 	await initializeCardService(redis, cards);
 });
 
+// Prompts can be Pick 1, 2 or 3: play as many of the player's cards as the current prompt asks for.
+const cardsForPrompt = (game: Game, player: { cards: { id: number }[] }) =>
+	player.cards.slice(0, game.getLatestRound()?.QCard?.numAnswers || 1).map(card => card.id);
+
 describe('Game - Round Timer and Timeout Handling', () => {
 	let game: Game;
 	let callbackMock: ReturnType<typeof vi.fn<CallbackType>>;
@@ -63,7 +67,7 @@ describe('Game - Round Timer and Timeout Handling', () => {
 			expect(nonJudgeSession).toBeDefined();
 
 			const player = game.players[nonJudgeSession!];
-			game.playCard(player.cards[0].id, nonJudgeSession!, vi.fn());
+			game.playCard(cardsForPrompt(game, player), nonJudgeSession!, vi.fn());
 
 			// Fast-forward time to trigger timeout
 			vi.advanceTimersByTime(roundLength * 1000);
@@ -93,10 +97,10 @@ describe('Game - Round Timer and Timeout Handling', () => {
 			expect(nonJudgeSession).toBeDefined();
 
 			const submittingPlayer = game.players[nonJudgeSession!];
-			game.playCard(submittingPlayer.cards[0].id, nonJudgeSession!, vi.fn());
+			game.playCard(cardsForPrompt(game, submittingPlayer), nonJudgeSession!, vi.fn());
 
-			// Verify one card was submitted
-			expect(round!.otherPlayerCards?.length).toBe(1);
+			// Verify one player's card(s) were submitted
+			expect(round!.otherPlayerCards?.length).toBe(round!.QCard?.numAnswers || 1);
 
 			// Fast-forward time to trigger timeout
 			vi.advanceTimersByTime(roundLength * 1000);
@@ -128,11 +132,11 @@ describe('Game - Round Timer and Timeout Handling', () => {
 			// Submit cards for only 2 players
 			for (let i = 0; i < 2; i++) {
 				const player = game.players[nonJudgeSessions[i]];
-				game.playCard(player.cards[0].id, nonJudgeSessions[i], vi.fn());
+				game.playCard(cardsForPrompt(game, player), nonJudgeSessions[i], vi.fn());
 			}
 
 			// Verify 2 cards were submitted
-			expect(round!.otherPlayerCards?.length).toBe(2);
+			expect(round!.otherPlayerCards?.length).toBe(2 * (round!.QCard?.numAnswers || 1));
 
 			// Fast-forward time to trigger timeout
 			vi.advanceTimersByTime(roundLength * 1000);
@@ -190,7 +194,7 @@ describe('Game - Round Timer and Timeout Handling', () => {
 			expect(nonJudgeSession).toBeDefined();
 
 			const submittingPlayer = game.players[nonJudgeSession!];
-			game.playCard(submittingPlayer.cards[0].id, nonJudgeSession!, vi.fn());
+			game.playCard(cardsForPrompt(game, submittingPlayer), nonJudgeSession!, vi.fn());
 
 			const submittedCard = round!.otherPlayerCards?.[0];
 			expect(submittedCard).toBeDefined();
@@ -235,7 +239,7 @@ describe('Game - Round Timer and Timeout Handling', () => {
 				sessionID => game.players[sessionID].pID !== round!.roundJudge?.pID
 			);
 			const player = game.players[nonJudgeSession!];
-			game.playCard(player.cards[0].id, nonJudgeSession!, vi.fn());
+			game.playCard(cardsForPrompt(game, player), nonJudgeSession!, vi.fn());
 
 			// Trigger timeout
 			vi.advanceTimersByTime(roundLength * 1000);
@@ -262,7 +266,7 @@ describe('Game - Round Timer and Timeout Handling', () => {
 				sessionID => game.players[sessionID].pID !== round!.roundJudge?.pID
 			);
 			const player = game.players[nonJudgeSession!];
-			game.playCard(player.cards[0].id, nonJudgeSession!, vi.fn());
+			game.playCard(cardsForPrompt(game, player), nonJudgeSession!, vi.fn());
 
 			// Trigger timeout
 			vi.advanceTimersByTime(roundLength * 1000);
@@ -291,7 +295,7 @@ describe('Game - Round Timer and Timeout Handling', () => {
 
 			// Only first player submits
 			const player1 = game.players[nonJudgeSessions[0]];
-			game.playCard(player1.cards[0].id, nonJudgeSessions[0], vi.fn());
+			game.playCard(cardsForPrompt(game, player1), nonJudgeSessions[0], vi.fn());
 
 			// Second player does NOT submit
 			const player2Session = nonJudgeSessions[1];
@@ -733,7 +737,7 @@ describe('Game - untimed rounds with a disconnected player', () => {
 		expect(round.roundState).toBe('players-selecting');
 
 		// Bob plays; the check that now runs after every play moves the round on without Cath.
-		game.playCard(game.players.s2.cards[0].id, 's2', vi.fn());
+		game.playCard(cardsForPrompt(game, game.players.s2), 's2', vi.fn());
 		expect(round.roundState).toBe('players-selecting');
 		game.checkAndAdvanceIfAllConnectedPlayersSubmitted(new Set(['s1', 's2']));
 		expect(round.roundState).toBe(JUDGE_SELECTING);
@@ -918,5 +922,56 @@ describe('Game - play again', () => {
 		await game.initialize();
 		game.addNewPlayer('<img src=x onerror=alert(1)>', 's1');
 		expect(game.getPlayerRoundState('s1')!.hostName).toBe('<img src=x onerror=alert(1)>');
+	});
+});
+
+describe('Game - card packs', () => {
+	const withPacks = async (packs?: string[]) => {
+		const game = new Game('PACKS1', 60, vi.fn<CallbackType>(), { ...DEFAULT_GAME_CONFIG, packs });
+		await game.initialize();
+		return game;
+	};
+	const ofPacks = (packs: string[], type: 'A' | 'Q') => cards.filter(c => packs.includes(c.expansion) && c.cardType === type);
+
+	it('deals only Base by default, Pick 2 and Pick 3 prompts included', async () => {
+		const game = await withPacks();
+		expect(game.QCardDeck).toHaveLength(ofPacks(['Base'], 'Q').length);
+		expect(game.ACardDeck).toHaveLength(ofPacks(['Base'], 'A').length);
+		expect(game.QCardDeck.some(c => c.numAnswers > 1)).toBe(true);
+	});
+
+	it('combines Base with the chosen packs, with no card twice', async () => {
+		const game = await withPacks(['CAHxmas', 'NSFH']);
+		const packs = ['Base', 'CAHxmas', 'NSFH'];
+		const answerIds = game.ACardDeck.map(c => c.id);
+		expect(new Set(answerIds).size).toBe(answerIds.length);
+		expect(answerIds.sort()).toEqual(ofPacks(packs, 'A').map(c => c.id).sort());
+		expect(game.QCardDeck.map(c => c.id).sort()).toEqual(ofPacks(packs, 'Q').map(c => c.id).sort());
+	});
+
+	it('ignores pack names it does not know', async () => {
+		const game = await withPacks(['NoSuchPack', 'Base:A']);
+		expect(game.gameConfig.packs).toEqual(['Base']);
+		expect(game.ACardDeck).toHaveLength(ofPacks(['Base'], 'A').length);
+	});
+
+	it('keeps the same packs for a rematch', async () => {
+		const game = new Game('PACKS2', 60, vi.fn<CallbackType>(), { ...DEFAULT_GAME_CONFIG, winningScore: 1, packs: ['CAHe3'] });
+		await game.initialize();
+		game.addNewPlayer('Alice', 's1');
+		game.addNewPlayer('Bob', 's2');
+		game.addNewPlayer('Cath', 's3');
+		const round = game.getLatestRound()!;
+		for (const [session, player] of Object.entries(game.players) as [string, any][]) {
+			if (player.pID !== round.roundJudge!.pID) game.playCard(cardsForPrompt(game, player), session, vi.fn());
+		}
+		const judgeSession = Object.keys(game.players).find(s => game.players[s].pID === round.roundJudge!.pID)!;
+		game.judgeSelectCard(judgeSession, round.otherPlayerCards![0].id, vi.fn());
+		expect(game.getGameWinners()).not.toBeNull();
+
+		await game.restartGame('s1', vi.fn<CallbackType>());
+
+		const dealt = [...game.ACardDeck, ...Object.values(game.players).flatMap((p: any) => p.cards)];
+		expect(dealt.map(c => c.id).sort()).toEqual(ofPacks(['Base', 'CAHe3'], 'A').map(c => c.id).sort());
 	});
 });

@@ -1,6 +1,17 @@
 import { DEFAULT_GAME_CONFIG, GameConfig } from '@/models/types';
 import logger from '@/utils/logger';
 
+// Every pack a party can deal. Base is always in; the rest are optional add-ons. Pack names
+// become Redis keys (cards:official:{pack}:{type}), so only names on this list are accepted.
+export const BASE_PACK = 'Base';
+export const ADD_ON_PACKS = ['CAHe1', 'CAHe2', 'CAHe3', 'CAHgrognards', 'CAHweeaboo', 'CAHxmas', 'NSFH', 'NEIndy', 'Image1'] as const;
+
+// Base first, then the chosen add-ons in a fixed order, each once. Anything else is dropped.
+export const normalizePacks = (packs: unknown): string[] => {
+	const chosen = new Set(Array.isArray(packs) ? packs : []);
+	return [BASE_PACK, ...ADD_ON_PACKS.filter(pack => chosen.has(pack))];
+};
+
 /**
  * God is Dead, Survival of the Fittest and the default Card Czar each decide the
  * winner differently, so only one can be active. With both judge-less modes on,
@@ -12,7 +23,7 @@ import logger from '@/utils/logger';
  */
 export const normalizeGameConfig = (config: GameConfig | undefined, partyCode?: string): GameConfig => {
 	if (!config) {
-		return DEFAULT_GAME_CONFIG;
+		return { ...DEFAULT_GAME_CONFIG, packs: [BASE_PACK] };
 	}
 
 	// enabledRules comes straight from the joinParty payload: fill in missing rules and
@@ -43,6 +54,7 @@ export const normalizeGameConfig = (config: GameConfig | undefined, partyCode?: 
 		// null is an explicit "No Timer"; anything else that isn't a sane length gets the server default.
 		roundTimer: config.roundTimer === null ? null : wholeNumberIn(config.roundTimer, 10, 600, undefined),
 		enabledRules: rules,
+		packs: normalizePacks(config.packs),
 	};
 };
 

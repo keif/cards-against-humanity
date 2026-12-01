@@ -7,6 +7,7 @@ export interface GameConfig {
 	winningScore: number; // Points needed to win (default: 10)
 	handSize: number; // Cards per player (default: 10)
 	roundTimer?: number | null; // seconds; null = no timer; undefined = server default (60s)
+	packs?: string[]; // Card packs dealt; Base is always included (see CARD_PACKS)
 	enabledRules: {
 		rebootingTheUniverse: boolean; // Discard hand and draw new cards
 		packingHeat: boolean; // Draw extra card before multi-choice cards
