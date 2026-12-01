@@ -260,10 +260,11 @@ const getSessionID = (socket: any): string => {
 const socketToSession = new Map<string, string>();
 
 // Sessions with a socket in this party's room. Hosting and the rematch roster go by who is in
-// the party, not who has any tab open on the site.
-const partySessionIDs = async (partyCode: string): Promise<Set<string>> => {
-	const sockets = await io.in(partyCode).fetchSockets();
-	return new Set(sockets.map(s => socketToSession.get(s.id)).filter((id): id is string => !!id));
+// the party, not who has any tab open on the site. Games live in this process's memory, so the
+// local room is the whole party; reading it directly avoids a Redis round trip per state fetch.
+const partySessionIDs = (partyCode: string): Set<string> => {
+	const socketIDs = io.sockets.adapter.rooms.get(partyCode) ?? new Set<string>();
+	return new Set([...socketIDs].map(id => socketToSession.get(id)).filter((id): id is string => !!id));
 };
 
 app.get('/session', (req, res) => {
@@ -382,7 +383,7 @@ io.on('connection', (socket) => {
 	socket.on('getPlayerRoundState', async (partyCode) => {
 		console.log(`${sessionID} | getPlayerRoundState`)
 		socket.join(partyCode);
-		let gameState: RoundInterface | null = await game.getPlayerRoundState(partyCode, sessionID, await partySessionIDs(partyCode));
+		let gameState: RoundInterface | null = await game.getPlayerRoundState(partyCode, sessionID, partySessionIDs(partyCode));
 		socket.emit('getPlayerRoundState', gameState);
 	});
 
@@ -505,7 +506,7 @@ io.on('connection', (socket) => {
 			return;
 		}
 		const code = partyCodeValidation.sanitizedValue!;
-		await game.restartGame(code, sessionID, await partySessionIDs(code), (success, message) => {
+		await game.restartGame(code, sessionID, partySessionIDs(code), (success, message) => {
 			if (success) {
 				io.to(code).emit('newGameState');
 			} else {
