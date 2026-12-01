@@ -23,6 +23,7 @@ const ConfirmDialog = ({ title, message, confirmLabel, onConfirm, onCancel }: Co
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.key === 'Escape') {
 				// The dialog is modal, so Escape is ours alone: don't let page-level handlers see it.
+				// This also runs before React's root listener, so onKeyDown Escape inside the dialog never fires.
 				event.preventDefault();
 				event.stopImmediatePropagation();
 				onCancel();

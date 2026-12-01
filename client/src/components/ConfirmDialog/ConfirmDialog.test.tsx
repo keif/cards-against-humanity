@@ -53,7 +53,7 @@ describe('ConfirmDialog', () => {
 		const { onCancel } = renderDialog();
 		await userEvent.keyboard('{Escape}');
 		expect(onCancel).toHaveBeenCalledTimes(1);
-		expect(pageHandler).not.toHaveBeenCalledWith(expect.objectContaining({ key: 'Escape' }));
+		expect(pageHandler).not.toHaveBeenCalled();
 		document.removeEventListener('keydown', pageHandler);
 	});
 
