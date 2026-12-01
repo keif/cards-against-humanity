@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.2.0](https://github.com/keif/cards-against-humanity/compare/v1.1.0...v1.2.0) (2026-12-01)
+
+
+### Features
+
+* let the host start a rematch when the game ends ([7fe2ae6](https://github.com/keif/cards-against-humanity/commit/7fe2ae6e02eec40d5357d408dd2a1b5191885e2e))
+* let the host start a rematch when the game ends ([e80f3ac](https://github.com/keif/cards-against-humanity/commit/e80f3ac12aafb2b0dc234f0a2675bfde62b2875b))
+
+
+### Bug Fixes
+
+* build the rematch roster after the decks load and show refusals ([d7d60b5](https://github.com/keif/cards-against-humanity/commit/d7d60b5c50c323a7f9443f4d6edc25c3714f0741))
+* keep rematch decks intact and pass hosting on when the host goes home ([baec718](https://github.com/keif/cards-against-humanity/commit/baec71848e19427e96c4fa1d73fdc91dbb2b2483))
+* **server:** drop departed players from a rematch and scope hosting to the party ([33298b3](https://github.com/keif/cards-against-humanity/commit/33298b354ffcc4ba4340b0d7a331adfbe0bad988))
+* **server:** move lobby players into the rematch when it starts ([97d7bc1](https://github.com/keif/cards-against-humanity/commit/97d7bc1bc2fca722062d77274728f2a7e0b635ff))
+
+
+### Performance Improvements
+
+* **server:** read party members from the local room instead of a Redis round trip ([547d049](https://github.com/keif/cards-against-humanity/commit/547d049f80fd257434d9df3d138868d62ad0690c))
+
 ## [1.1.0](https://github.com/keif/cards-against-humanity/compare/v1.0.0...v1.1.0) (2026-12-01)
 
 
