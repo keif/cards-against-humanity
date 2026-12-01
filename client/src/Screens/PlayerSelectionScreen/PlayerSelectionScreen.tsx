@@ -509,81 +509,74 @@ const PlayerSelectionScreen = () => {
 		setDroppedCards(prev => prev.filter(c => c.id !== item.id));
 	};
 
-	// In-app confirmation for house-rule actions (replaces window.confirm).
-	const [pendingConfirm, setPendingConfirm] = useState<Omit<ConfirmDialogProps, 'onCancel'> | null>(null);
-	const closeConfirm = useCallback(() => setPendingConfirm(null), []);
+	// In-app confirmation for house-rule actions (replaces window.confirm). Only the action is
+	// stored; the dialog text is built from the latest state on every render, and the dialog
+	// closes itself if the action stops being allowed (round ends, role changes, points spent).
+	type PendingAction = { kind: 'discard'; cardID: number } | { kind: 'reboot' } | { kind: 'haiku' };
+	const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+	const closeConfirm = useCallback(() => setPendingAction(null), []);
+
+	const rules = state.gameConfig?.enabledRules;
+	const isSelectingPlayer = state.roundState === PLAYER_SELECTING && state.roundRole === 'player';
+	const currentScore = state.playerScores?.find(p => p.name === state.currentPlayerName)?.score ?? 0;
+
+	const confirmDialog = ((): Omit<ConfirmDialogProps, 'onCancel'> | null => {
+		if (!pendingAction || !partyCode) return null;
+		const run = (action: () => void) => () => { action(); setPendingAction(null); };
+		switch (pendingAction.kind) {
+			case 'discard':
+				if (!rules?.neverHaveIEver || !isSelectingPlayer || !state.cards.some(c => c.id === pendingAction.cardID)) return null;
+				return {
+					title: 'Discard this card?',
+					message: 'You get a new random card, and everyone hears that you didn\'t understand it.',
+					confirmLabel: 'Discard it',
+					onConfirm: run(() => discardCard(partyCode, pendingAction.cardID)),
+				};
+			case 'reboot': {
+				if (!rules?.rebootingTheUniverse || !isSelectingPlayer || currentScore === 0) return null;
+				const after = currentScore - 1;
+				return {
+					title: 'Trade a point?',
+					message: `You get a completely new hand and go from ${currentScore} to ${after} ${after === 1 ? 'point' : 'points'}.`,
+					confirmLabel: 'Trade it',
+					onConfirm: run(() => rebootHand(partyCode)),
+				};
+			}
+			case 'haiku':
+				if (!rules?.happyEnding || state.QCard?.id === HAIKU_CARD_ID) return null;
+				return {
+					title: 'End with a haiku?',
+					message: 'This is the last round. Everyone plays three cards as a haiku, then the game ends.',
+					confirmLabel: 'End the game',
+					onConfirm: run(() => endGameWithHaiku(partyCode)),
+				};
+		}
+	})();
+
+	// Drop an action that is no longer allowed, so it can't come back if state flips back.
+	useEffect(() => {
+		if (pendingAction && !confirmDialog) setPendingAction(null);
+	}, [pendingAction, confirmDialog]);
 
 	// Handler for discarding a card (Never Have I Ever rule)
 	const handleDiscardCard = (cardID: number) => {
-		if (!partyCode || cardID === undefined) {
-			return;
+		if (partyCode && cardID !== undefined && rules?.neverHaveIEver && isSelectingPlayer) {
+			setPendingAction({ kind: 'discard', cardID });
 		}
-
-		// Only allow discarding during player-selecting phase
-		if (state.roundState !== PLAYER_SELECTING || state.roundRole !== 'player') {
-			return;
-		}
-
-		// Check if rule is enabled
-		if (!state.gameConfig?.enabledRules?.neverHaveIEver) {
-			return;
-		}
-
-		setPendingConfirm({
-			title: 'Discard this card?',
-			message: 'You get a new random card, and everyone hears that you didn\'t understand it.',
-			confirmLabel: 'Discard it',
-			onConfirm: () => { discardCard(partyCode, cardID); setPendingConfirm(null); }
-		});
 	};
 
-	// Handler for rebooting hand (Rebooting the Universe rule)
+	// Handler for rebooting hand (Rebooting the Universe rule). The button is disabled at 0 points.
 	const handleRebootHand = () => {
-		if (!partyCode) {
-			return;
+		if (partyCode && rules?.rebootingTheUniverse && isSelectingPlayer && currentScore > 0) {
+			setPendingAction({ kind: 'reboot' });
 		}
-
-		// Only allow during player-selecting phase
-		if (state.roundState !== PLAYER_SELECTING || state.roundRole !== 'player') {
-			return;
-		}
-
-		// Check if rule is enabled
-		if (!state.gameConfig?.enabledRules?.rebootingTheUniverse) {
-			return;
-		}
-
-		// The button is disabled at 0 points (its title explains why), so just guard here.
-		const currentPlayer = state.playerScores?.find(p => p.name === state.currentPlayerName);
-		if (!currentPlayer || currentPlayer.score === 0) {
-			return;
-		}
-
-		setPendingConfirm({
-			title: 'Trade a point?',
-			message: `You get a completely new hand and go from ${currentPlayer.score} to ${currentPlayer.score - 1} ${currentPlayer.score - 1 === 1 ? 'point' : 'points'}.`,
-			confirmLabel: 'Trade it',
-			onConfirm: () => { rebootHand(partyCode); setPendingConfirm(null); }
-		});
 	};
 
 	// Handler for ending game with haiku (Happy Ending rule)
 	const handleEndGameWithHaiku = () => {
-		if (!partyCode) {
-			return;
+		if (partyCode && rules?.happyEnding) {
+			setPendingAction({ kind: 'haiku' });
 		}
-
-		// Check if rule is enabled
-		if (!state.gameConfig?.enabledRules?.happyEnding) {
-			return;
-		}
-
-		setPendingConfirm({
-			title: 'End with a haiku?',
-			message: 'This is the last round. Everyone plays three cards as a haiku, then the game ends.',
-			confirmLabel: 'End the game',
-			onConfirm: () => { endGameWithHaiku(partyCode); setPendingConfirm(null); }
-		});
 	};
 
 	// Filter cards in hand to exclude dropped cards
@@ -600,7 +593,7 @@ const PlayerSelectionScreen = () => {
 
 	return (
 		<Screen>
-			{pendingConfirm && <ConfirmDialog {...pendingConfirm} onCancel={closeConfirm} />}
+			{confirmDialog && <ConfirmDialog {...confirmDialog} onCancel={closeConfirm} />}
 
 			{/* Short-lived notices stack under the header. pointer-events-none lets drags reach the
 			    drop slot underneath. Survival of the Fittest uses the header and status line instead. */}

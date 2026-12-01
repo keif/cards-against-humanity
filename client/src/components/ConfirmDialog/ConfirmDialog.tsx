@@ -21,7 +21,12 @@ const ConfirmDialog = ({ title, message, confirmLabel, onConfirm, onCancel }: Co
 		const opener = document.activeElement as HTMLElement | null;
 		cancelRef.current?.focus();
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') onCancel();
+			if (event.key === 'Escape') {
+				// The dialog is modal, so Escape is ours alone: don't let page-level handlers see it.
+				event.preventDefault();
+				event.stopImmediatePropagation();
+				onCancel();
+			}
 			// aria-modal doesn't stop Tab, so wrap focus between the dialog's buttons.
 			if (event.key === 'Tab') {
 				const buttons = dialogRef.current?.querySelectorAll<HTMLElement>('button');
@@ -38,9 +43,10 @@ const ConfirmDialog = ({ title, message, confirmLabel, onConfirm, onCancel }: Co
 				}
 			}
 		};
-		document.addEventListener('keydown', onKeyDown);
+		// Capture phase on window runs before any document or element keydown listener.
+		window.addEventListener('keydown', onKeyDown, true);
 		return () => {
-			document.removeEventListener('keydown', onKeyDown);
+			window.removeEventListener('keydown', onKeyDown, true);
 			opener?.focus?.();
 		};
 	}, [onCancel]);
