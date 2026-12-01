@@ -655,3 +655,65 @@ describe('Game - refilling hands', () => {
 		expect(bob.cards).toHaveLength(10);
 	});
 });
+
+describe('Game - Survival of the Fittest when the round stops early', () => {
+	const newGame = async (rules: Partial<typeof DEFAULT_GAME_CONFIG.enabledRules> = {}) => {
+		const game = new Game('SURV1', 60, vi.fn<CallbackType>(), {
+			...DEFAULT_GAME_CONFIG,
+			enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, survivalOfTheFittest: true, ...rules },
+		});
+		await game.initialize();
+		game.addNewPlayer('Alice', 's1');
+		game.addNewPlayer('Bob', 's2');
+		game.addNewPlayer('Cath', 's3');
+		return game;
+	};
+	const play = (game: Game, session: string) => {
+		const picks = game.getLatestRound()!.QCard?.numAnswers || 1;
+		game.playCard(game.players[session].cards.slice(0, picks).map((c: any) => c.id), session, vi.fn());
+	};
+
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+
+	it('gives the round to the only player who played when time runs out', async () => {
+		const game = await newGame();
+		const round = game.getLatestRound()!;
+		play(game, 's2');
+		vi.advanceTimersByTime(61_000);
+		expect(round.roundState).toBe(VIEWING_WINNER);
+		expect(round.winner).toBe('Bob');
+		expect(game.players.s2.roundsWon).toHaveLength(1);
+	});
+
+	it('starts elimination voting from round 1 when two players played', async () => {
+		const game = await newGame();
+		const round = game.getLatestRound()!;
+		play(game, 's1');
+		play(game, 's2');
+		vi.advanceTimersByTime(61_000);
+		expect(round.roundState).toBe(ELIMINATION_VOTING);
+		expect(round).toMatchObject({ eliminationRound: 1, eliminatedCards: [], eliminationVotes: {} });
+	});
+
+	it('sets up elimination voting for a timed-out haiku round too', async () => {
+		const game = await newGame({ happyEnding: true });
+		game.getLatestRound();
+		game.endGameWithHaiku('s1', vi.fn());
+		play(game, 's1');
+		play(game, 's2');
+		vi.advanceTimersByTime(61_000);
+		const haiku = game.rounds[game.rounds.length - 1];
+		expect(haiku.roundState).toBe(ELIMINATION_VOTING);
+		expect(haiku.eliminationRound).toBe(1);
+	});
+
+	it('goes to elimination voting, not judge selection, when the rest have disconnected', async () => {
+		const game = await newGame();
+		const round = game.getLatestRound()!;
+		play(game, 's1');
+		play(game, 's2');
+		game.checkAndAdvanceIfAllConnectedPlayersSubmitted(new Set(['s1', 's2']));
+		expect(round.roundState).toBe(ELIMINATION_VOTING);
+	});
+});

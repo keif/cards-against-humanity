@@ -156,7 +156,7 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 								<div className="flex items-center gap-4">
 									<select
 										id="config-round-timer"
-										value={config.roundTimer === null ? 'none' : config.roundTimer ?? DEFAULT_GAME_CONFIG.roundTimer ?? 'none'}
+										value={config.roundTimer === null ? 'none' : config.roundTimer ?? 60}
 										onChange={(e) => updateRoundTimer(e.target.value === 'none' ? null : parseInt(e.target.value))}
 										className="flex-1 border-2 border-paper-shade bg-white rounded-lg px-3 min-h-[44px]"
 									>

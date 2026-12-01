@@ -197,11 +197,44 @@ class Game implements GameInterface {
 				this.endRound(() => this.roundFinishedNotifier(true, 'Skipping judge!'));
 			} else {
 				this.roundsIdle = 0;
-				// Survival of the Fittest decides by elimination voting; everyone else has a judge or a vote.
-				round.roundState = this.gameConfig.enabledRules.survivalOfTheFittest ? ELIMINATION_VOTING : JUDGE_SELECTING;
+				this.startJudging(round);
 				this.roundFinishedNotifier(true, 'Judge-selection time!');
 			}
 		}, this.roundLength * 1000);
+	}
+
+	/**
+	 * Move a round from playing to deciding. Survival of the Fittest decides by elimination
+	 * voting, which needs at least two players' cards: with only one player in, that player
+	 * simply wins the round. Every other mode goes to the judge (or, in God is Dead, the vote).
+	 */
+	private startJudging(round: RoundInterface): void {
+		if (!this.gameConfig.enabledRules.survivalOfTheFittest) {
+			round.roundState = JUDGE_SELECTING;
+			return;
+		}
+
+		const played = round.otherPlayerCards ?? [];
+		const owners = new Set(played.map(card => card.owner?.pID));
+		if (owners.size === 1 && played.length > 0) {
+			const winningCard = played[0];
+			round.roundState = VIEWING_WINNER;
+			round.winningCard = winningCard;
+			round.winningCards = played;
+			round.winner = winningCard.owner?.name;
+			round.roundEndTime = new Date();
+			find(this.players, p => p.pID === winningCard.owner?.pID)?.roundsWon.push({
+				roundNum: round.roundNum,
+				ACard: winningCard,
+				QCard: round.QCard
+			});
+			return;
+		}
+
+		round.roundState = ELIMINATION_VOTING;
+		round.eliminationVotes = {};
+		round.eliminatedCards = [];
+		round.eliminationRound = 1;
 	}
 
 	/**
@@ -455,10 +488,7 @@ class Game implements GameInterface {
 			if (allPlayersSubmitted) {
 				// Survival of the Fittest: Start elimination voting instead of judge selection
 				if (this.gameConfig.enabledRules.survivalOfTheFittest) {
-					latestRound.roundState = ELIMINATION_VOTING;
-					latestRound.eliminationVotes = {};
-					latestRound.eliminatedCards = [];
-					latestRound.eliminationRound = 1;
+					this.startJudging(latestRound);
 					clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
 					this.roundFinishedNotifier(true, 'All players have played - elimination voting begins');
 					cb(true, 'Cards played - elimination voting begins!');
@@ -1204,7 +1234,7 @@ class Game implements GameInterface {
 				submittedPlayers: submittedPlayerPIDs.size
 			});
 
-			latestRound.roundState = JUDGE_SELECTING;
+			this.startJudging(latestRound);
 			clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
 			this.roundFinishedNotifier(true, 'All connected players have played - judge selection phase');
 		}
