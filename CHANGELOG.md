@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.3.0](https://github.com/keif/cards-against-humanity/compare/v1.2.0...v1.3.0) (2026-12-01)
+
+
+### Features
+
+* let the party pick card packs, and deal Pick 2 and Pick 3 prompts ([7abd322](https://github.com/keif/cards-against-humanity/commit/7abd322e20627bdcf56d552b16fe1ca353118c28))
+* let the party pick card packs, and deal Pick 2 and Pick 3 prompts ([29e9039](https://github.com/keif/cards-against-humanity/commit/29e90399ed6e3066052731f4b2f836c93412aa0e))
+
+
+### Bug Fixes
+
+* **server:** count judge-less votes per answer on Pick 2 and Pick 3 prompts ([f0beba8](https://github.com/keif/cards-against-humanity/commit/f0beba81ffec0e8d8b2b9ea060c5d0dcdef48f4d))
+* **server:** load .env in the card id repair and tidy review nits ([ddf66f4](https://github.com/keif/cards-against-humanity/commit/ddf66f4e9a48be70468c78ce0f493f1d8529f785))
+* **server:** stop user cards from sharing ids with official cards ([79b499a](https://github.com/keif/cards-against-humanity/commit/79b499a6c330a07276bc80c9969bef572900b14a))
+* **server:** stop user cards from sharing ids with official cards ([9264864](https://github.com/keif/cards-against-humanity/commit/9264864fcb4148c129cd85a4cc250497e1493599))
+
 ## [1.2.0](https://github.com/keif/cards-against-humanity/compare/v1.1.0...v1.2.0) (2026-12-01)
 
 
