@@ -111,8 +111,7 @@ const StartGameScreen = () => {
 			gameConfig.enabledRules.happyEnding ||
 			gameConfig.enabledRules.neverHaveIEver ||
 			gameConfig.enabledRules.godIsDead ||
-			gameConfig.enabledRules.survivalOfTheFittest ||
-			gameConfig.enabledRules.seriousBusiness;
+			gameConfig.enabledRules.survivalOfTheFittest;
 
 		return (
 			<div className="flex flex-col gap-3 w-full">
