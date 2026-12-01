@@ -263,8 +263,9 @@ class Game implements GameInterface {
 	}
 
 	/**
-	 * Play again: once the game is over, the host starts a new one with the same party,
-	 * players and house rules. Scores reset, decks are reshuffled and everyone gets a new hand.
+	 * Play again: once the game is over, the host starts a new one with the same party and
+	 * house rules. Scores reset, decks are reshuffled and everyone gets a new hand. Players who
+	 * have left are dropped, so nobody absent is dealt in or made judge; they can rejoin later.
 	 */
 	async restartGame(sessionID: string, cb: CallbackType, connectedSessionIDs?: Set<string>): Promise<void> {
 		if (!this.getPlayer(sessionID)) {
@@ -277,6 +278,11 @@ class Game implements GameInterface {
 		}
 		if (!this.getGameWinners()) {
 			cb(false, 'The game is still going');
+			return;
+		}
+		const stayingCount = Object.keys(this.players).filter(s => !connectedSessionIDs || connectedSessionIDs.has(s)).length;
+		if (stayingCount < 3) {
+			cb(false, 'A new game needs at least 3 players');
 			return;
 		}
 
@@ -299,10 +305,20 @@ class Game implements GameInterface {
 		this.active = true;
 		this.gameNum += 1;
 		this.gameStartDate = new Date();
-		for (const player of Object.values(this.players)) {
-			player.roundsWon = [];
-			player.cards = this.ACardDeck.splice(0, this.gameConfig.handSize);
-		}
+		// Keep seat order but renumber seats 0..n-1: judging rotates by pID, so gaps would skip turns.
+		const staying = Object.keys(this.players)
+			.filter(s => !connectedSessionIDs || connectedSessionIDs.has(s))
+			.sort((a, b) => this.players[a].pID - this.players[b].pID);
+		const players: typeof this.players = {};
+		staying.forEach((session, seat) => {
+			players[session] = {
+				...this.players[session],
+				pID: seat,
+				roundsWon: [],
+				cards: this.ACardDeck.splice(0, this.gameConfig.handSize),
+			};
+		});
+		this.players = players;
 
 		logger.info('Game restarted', { partyCode: this.partyCode, gameNum: this.gameNum });
 		cb(true, 'New game started');

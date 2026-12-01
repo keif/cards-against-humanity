@@ -259,6 +259,13 @@ const getSessionID = (socket: any): string => {
 // Map to track socket.id -> sessionID mapping for reverse lookups
 const socketToSession = new Map<string, string>();
 
+// Sessions with a socket in this party's room. Hosting and the rematch roster go by who is in
+// the party, not who has any tab open on the site.
+const partySessionIDs = async (partyCode: string): Promise<Set<string>> => {
+	const sockets = await io.in(partyCode).fetchSockets();
+	return new Set(sockets.map(s => socketToSession.get(s.id)).filter((id): id is string => !!id));
+};
+
 app.get('/session', (req, res) => {
 	logger.info('Session endpoint accessed', {
 		sessionID: req.session.id,
@@ -375,7 +382,7 @@ io.on('connection', (socket) => {
 	socket.on('getPlayerRoundState', async (partyCode) => {
 		console.log(`${sessionID} | getPlayerRoundState`)
 		socket.join(partyCode);
-		let gameState: RoundInterface | null = await game.getPlayerRoundState(partyCode, sessionID, new Set(socketToSession.values()));
+		let gameState: RoundInterface | null = await game.getPlayerRoundState(partyCode, sessionID, await partySessionIDs(partyCode));
 		socket.emit('getPlayerRoundState', gameState);
 	});
 
@@ -498,7 +505,7 @@ io.on('connection', (socket) => {
 			return;
 		}
 		const code = partyCodeValidation.sanitizedValue!;
-		await game.restartGame(code, sessionID, new Set(socketToSession.values()), (success, message) => {
+		await game.restartGame(code, sessionID, await partySessionIDs(code), (success, message) => {
 			if (success) {
 				io.to(code).emit('newGameState');
 			} else {
