@@ -29,6 +29,9 @@ export interface DuplicateInfo {
 	duplicateExpansion?: string;
 }
 
+// First id handed to a user-submitted card; official cards use ids below it.
+export const USER_CARD_ID_START = 100000;
+
 /**
  * Redis Card Service
  *
@@ -391,10 +394,19 @@ export class CardService {
 	}
 
 	/**
-	 * Get next card ID (for user-generated cards)
+	 * Get next card ID (for user-generated cards). User cards share the `card:{id}` keyspace
+	 * with official cards (ids 1-1322), so their ids start at USER_CARD_ID_START. The counter
+	 * is raised atomically first, so a counter left over from before this change can't reuse
+	 * an official id.
 	 */
 	private async getNextCardId(): Promise<number> {
-		return await this.redis.incr('cards:nextId');
+		const id = await this.redis.eval(
+			"local v = tonumber(redis.call('GET', KEYS[1]) or '0') if v < tonumber(ARGV[1]) then redis.call('SET', KEYS[1], ARGV[1]) end return redis.call('INCR', KEYS[1])",
+			1,
+			'cards:nextId',
+			USER_CARD_ID_START - 1
+		);
+		return Number(id);
 	}
 
 	/**
