@@ -687,9 +687,11 @@ const PlayerSelectionScreen = () => {
 								<>
 									<div className="flex flex-wrap justify-center gap-3">
 										{state.isHost && <Button onClick={() => partyCode && restartGame(partyCode)} text="Play again" />}
+										{/* A full page load, not a route change: it closes this socket, so the party sees the
+										    player leave and hosting passes to someone still here. */}
 										<button
 											type="button"
-											onClick={() => navigate('/')}
+											onClick={() => window.location.assign('/')}
 											className="min-w-[182px] h-[52px] px-6 font-sans font-bold text-[17px] bg-transparent text-paper border-2 border-table-line rounded-lg cursor-pointer hover:border-muted transition-colors"
 										>
 											Back to home

@@ -171,6 +171,16 @@ describe('PlayerSelectionScreen game over', () => {
 		expect(document.querySelector('img[src="x"]')).toBeNull();
 	});
 
+	it('leaves with a full page load so the party sees the player go', async () => {
+		const assign = vi.fn();
+		vi.stubGlobal('location', { ...window.location, assign });
+		mountScreen();
+		await broadcast(finished({ gameWinners: ['Bob'], isHost: true, hostName: 'Alice' }));
+		await userEvent.click(await screen.findByRole('button', { name: 'Back to home' }));
+		expect(assign).toHaveBeenCalledWith('/');
+		vi.unstubAllGlobals();
+	});
+
 	it('says so when nobody played the last round', async () => {
 		mountScreen();
 		await broadcast(finished({ winner: '', winningCard: null, gameWinners: ['Alice', 'Bob', 'Cath'] }));

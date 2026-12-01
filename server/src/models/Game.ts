@@ -76,6 +76,13 @@ class Game implements GameInterface {
 	 * Must be called after constructor to load cards
 	 */
 	async initialize(expansion: string = 'Base'): Promise<void> {
+		const { QCardDeck, ACardDeck } = await this.loadDecks(expansion);
+		this.QCardDeck = QCardDeck;
+		this.ACardDeck = ACardDeck;
+	}
+
+	// Fetch freshly shuffled decks without touching the game's own, so a caller can decide whether to use them.
+	private async loadDecks(expansion: string = 'Base'): Promise<{ QCardDeck: Card[]; ACardDeck: Card[] }> {
 		logger.info('Initializing game cards', { partyCode: this.partyCode, expansion });
 
 		// Check for testing mode - filter to only multi-answer questions
@@ -89,15 +96,16 @@ class Game implements GameInterface {
 			});
 		}
 
-		this.QCardDeck = await getShuffledQCard(expansion, numAnswersFilter);
-		this.ACardDeck = await getShuffledACard(expansion);
+		const QCardDeck = await getShuffledQCard(expansion, numAnswersFilter);
+		const ACardDeck = await getShuffledACard(expansion);
 
 		logger.info('Game cards initialized', {
 			partyCode: this.partyCode,
-			qCards: this.QCardDeck.length,
-			aCards: this.ACardDeck.length,
+			qCards: QCardDeck.length,
+			aCards: ACardDeck.length,
 			testMode: testMultiAnswerOnly
 		});
+		return { QCardDeck, ACardDeck };
 	}
 
 	addNewPlayer(name: string, sessionID: string): void {
@@ -239,11 +247,6 @@ class Game implements GameInterface {
 		round.eliminationRound = 1;
 	}
 
-	/**
-	 * Who won the game, or null while it's still going. The game ends once a decided round
-	 * leaves someone at the winning score, or when the Happy Ending haiku round is decided.
-	 * Everyone tied for the top score shares the win.
-	 */
 	// Judging rotates one seat per round, and each rematch starts one seat later than the last game.
 	private judgePIDFor(roundsPlayed: number, playerSize: number): number {
 		return (roundsPlayed + this.gameNum - 1) % playerSize;
@@ -278,12 +281,16 @@ class Game implements GameInterface {
 		}
 
 		const finishedGame = this.gameNum;
-		await this.initialize();
-		// A second request may have restarted the game while the decks loaded.
+		const { QCardDeck, ACardDeck } = await this.loadDecks();
+		// A second request may have restarted the game while the decks loaded. Its decks are
+		// already dealt from, so this request must leave them alone.
 		if (this.gameNum !== finishedGame) {
 			cb(false, 'A new game has already started');
 			return;
 		}
+
+		this.QCardDeck = QCardDeck;
+		this.ACardDeck = ACardDeck;
 
 		clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
 		this.roundTimer = null;
@@ -301,6 +308,11 @@ class Game implements GameInterface {
 		cb(true, 'New game started');
 	}
 
+	/**
+	 * Who won the game, or null while it's still going. The game ends once a decided round
+	 * leaves someone at the winning score, or when the Happy Ending haiku round is decided.
+	 * Everyone tied for the top score shares the win.
+	 */
 	getGameWinners(): string[] | null {
 		const latestRound = this.rounds[this.rounds.length - 1];
 		if (latestRound?.roundState !== VIEWING_WINNER) return null;

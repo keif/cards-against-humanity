@@ -851,6 +851,9 @@ describe('Game - play again', () => {
 		expect(first).toHaveBeenCalledWith(true, 'New game started');
 		expect(second).toHaveBeenCalledWith(false, 'A new game has already started');
 		expect(game.gameNum).toBe(2);
+		// The losing request must not swap in decks that still hold the cards just dealt.
+		const inHands = new Set(Object.values(game.players).flatMap((p: any) => p.cards.map((c: any) => c.id)));
+		expect(game.ACardDeck.some(c => inHands.has(c.id))).toBe(false);
 	});
 
 	it('plays the new game through to its own winner', async () => {
