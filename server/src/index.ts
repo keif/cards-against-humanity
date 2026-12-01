@@ -511,6 +511,8 @@ io.on('connection', (socket) => {
 		await game.restartGame(code, sessionID, () => partySessionIDs(code), (success, message) => {
 			if (success) {
 				io.to(code).emit('newGameState');
+				// Players who joined from the lobby after the last game ended are dealt in too; move them to the game.
+				io.to(code).emit('gameStarted', { partyCode: code });
 			} else {
 				reply(message);
 			}
