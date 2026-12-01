@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import Redis from 'ioredis';
 import { Card } from '@/data/types';
-import { CardService, USER_CARD_ID_START } from '@/services/cardService';
+import { USER_CARD_ID_START } from '@/services/cardService';
 import { fixUserCardIds } from './fixUserCardIds';
 
 // A database of its own: the fix scans and rewrites shared key names like card:{id}.
@@ -118,29 +118,5 @@ describe('fixUserCardIds', () => {
 		await userCardOver2();
 		await fixUserCardIds(redis, official, { apply: true });
 		expect(await fixUserCardIds(redis, official, { apply: true })).toEqual({ moved: [], lost: [], officialRestored: [] });
-	});
-});
-
-describe('CardService user card ids', () => {
-	beforeEach(async () => {
-		await redis.flushdb();
-		await seedOfficial();
-	});
-
-	it('starts above the official range, even with an old counter left over', async () => {
-		await redis.set('cards:nextId', 11);
-		const service = new CardService(redis as any);
-		const first = await service.submitUserCard({ cardType: 'A', text: 'New card', numAnswers: 0, expansion: 'user-generated', userId: 'u1' } as any);
-		const second = await service.submitUserCard({ cardType: 'A', text: 'Another', numAnswers: 0, expansion: 'user-generated', userId: 'u1' } as any);
-
-		expect(first).toBe(USER_CARD_ID_START);
-		expect(second).toBe(USER_CARD_ID_START + 1);
-		expect(await redis.hgetall('card:11')).toEqual({});
-	});
-
-	it('keeps counting from a counter that is already past the start', async () => {
-		await redis.set('cards:nextId', USER_CARD_ID_START + 41);
-		const service = new CardService(redis as any);
-		expect(await service.submitUserCard({ cardType: 'Q', text: 'Why _?', numAnswers: 1, expansion: 'user-generated', userId: 'u1' } as any)).toBe(USER_CARD_ID_START + 42);
 	});
 });

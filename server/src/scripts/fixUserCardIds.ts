@@ -12,6 +12,9 @@
  * (with its votes) and drops ids whose user card is gone. Then every official card hash is
  * restored from source data.
  *
+ * Run it when few people are voting: a vote cast on a card while it is being moved can be
+ * left on the old id.
+ *
  * Dry run by default. Usage (from server/):
  *   npx ts-node -r tsconfig-paths/register --transpile-only src/scripts/fixUserCardIds.ts [--apply]
  * In production (from the built server):
@@ -20,6 +23,8 @@
 if (process.env.NODE_ENV === 'production') {
 	require('module-alias/register');
 }
+import dotenv from 'dotenv';
+import path from 'path';
 import { Redis } from 'ioredis';
 import officialCards from '@/data/cards';
 import { Card } from '@/data/types';
@@ -129,10 +134,15 @@ export async function fixUserCardIds(redis: Redis, cards: Card[], { apply }: { a
 }
 
 if (require.main === module) {
+	// Same .env as the server (src/index.ts), so the script repairs the server's Redis, not a default one.
+	dotenv.config({ path: path.join(__dirname, '../../../.env') });
 	const apply = process.argv.includes('--apply');
+	const redisHost = process.env.REDIS_HOST || 'localhost';
+	const redisPort = Number(process.env.REDIS_PORT || 6379);
+	console.log(`Redis: ${redisHost}:${redisPort}`);
 	const redis = new Redis({
-		host: process.env.REDIS_HOST || 'localhost',
-		port: Number(process.env.REDIS_PORT || 6379),
+		host: redisHost,
+		port: redisPort,
 	});
 	fixUserCardIds(redis, officialCards as Card[], { apply })
 		.then(report => {

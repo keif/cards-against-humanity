@@ -29,6 +29,9 @@ export interface DuplicateInfo {
 	duplicateExpansion?: string;
 }
 
+// First id handed to a user-submitted card; official cards use ids below it.
+export const USER_CARD_ID_START = 100000;
+
 /**
  * Redis Card Service
  *
@@ -40,9 +43,6 @@ export interface DuplicateInfo {
  * - cards:stats:{id}:used -> Counter for usage stats
  * - cards:stats:{id}:won -> Counter for winning stats
  */
-// First id handed to a user-submitted card; official cards use ids below it.
-export const USER_CARD_ID_START = 100000;
-
 export class CardService {
 	private redis: Redis;
 
