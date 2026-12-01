@@ -267,7 +267,9 @@ class Game implements GameInterface {
 	 * house rules. Scores reset, decks are reshuffled and everyone gets a new hand. Players who
 	 * have left are dropped, so nobody absent is dealt in or made judge; they can rejoin later.
 	 */
-	async restartGame(sessionID: string, cb: CallbackType, connectedSessionIDs?: Set<string>): Promise<void> {
+	async restartGame(sessionID: string, cb: CallbackType, getConnectedSessionIDs?: () => Set<string>): Promise<void> {
+		let connectedSessionIDs = getConnectedSessionIDs?.();
+		const stayingPlayers = () => Object.keys(this.players).filter(s => !connectedSessionIDs || connectedSessionIDs.has(s));
 		if (!this.getPlayer(sessionID)) {
 			cb(false, 'Player not found');
 			return;
@@ -280,8 +282,7 @@ class Game implements GameInterface {
 			cb(false, 'The game is still going');
 			return;
 		}
-		const stayingCount = Object.keys(this.players).filter(s => !connectedSessionIDs || connectedSessionIDs.has(s)).length;
-		if (stayingCount < 3) {
+		if (stayingPlayers().length < 3) {
 			cb(false, 'A new game needs at least 3 players');
 			return;
 		}
@@ -292,6 +293,12 @@ class Game implements GameInterface {
 		// already dealt from, so this request must leave them alone.
 		if (this.gameNum !== finishedGame) {
 			cb(false, 'A new game has already started');
+			return;
+		}
+		// Players may have joined or left while the decks loaded: build the roster from who is here now.
+		connectedSessionIDs = getConnectedSessionIDs?.();
+		if (stayingPlayers().length < 3) {
+			cb(false, 'A new game needs at least 3 players');
 			return;
 		}
 
@@ -306,9 +313,7 @@ class Game implements GameInterface {
 		this.gameNum += 1;
 		this.gameStartDate = new Date();
 		// Keep seat order but renumber seats 0..n-1: judging rotates by pID, so gaps would skip turns.
-		const staying = Object.keys(this.players)
-			.filter(s => !connectedSessionIDs || connectedSessionIDs.has(s))
-			.sort((a, b) => this.players[a].pID - this.players[b].pID);
+		const staying = stayingPlayers().sort((a, b) => this.players[a].pID - this.players[b].pID);
 		const players: typeof this.players = {};
 		staying.forEach((session, seat) => {
 			players[session] = {

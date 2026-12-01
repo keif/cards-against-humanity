@@ -46,7 +46,7 @@ export interface GameInterface {
     getLatestRound: () => RoundInterface | null;
     getPlayer: (sessionID: string) => PlayerInterface | null;
     getPlayerRoundState: (sessionID: string, connectedSessionIDs?: Set<string>) => RoundInterface | null;
-    restartGame: (sessionID: string, cb: CallbackType, connectedSessionIDs?: Set<string>) => Promise<void>;
+    restartGame: (sessionID: string, cb: CallbackType, getConnectedSessionIDs?: () => Set<string>) => Promise<void>;
     judgeSelectCard: (sessionID: string, cardID: number, cb: CallbackType) => void;
     partyCode: string;
     playCard: (cardIDs: number | number[], sessionID: string, cb: CallbackType) => void;

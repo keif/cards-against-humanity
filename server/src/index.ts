@@ -499,18 +499,20 @@ io.on('connection', (socket) => {
 		);
 	});
 
-	socket.on('restartGame', async (partyCode) => {
+	// `refused` is the client's acknowledgement callback: it gets the reason when no rematch starts.
+	socket.on('restartGame', async (partyCode, refused?: (message: string) => void) => {
+		const reply = (message: string) => typeof refused === 'function' ? refused(message) : socket.emit('error', { message });
 		const partyCodeValidation = InputValidator.validatePartyCode(partyCode);
 		if (!partyCodeValidation.isValid) {
-			socket.emit('error', { message: 'Invalid party code' });
+			reply('Invalid party code');
 			return;
 		}
 		const code = partyCodeValidation.sanitizedValue!;
-		await game.restartGame(code, sessionID, partySessionIDs(code), (success, message) => {
+		await game.restartGame(code, sessionID, () => partySessionIDs(code), (success, message) => {
 			if (success) {
 				io.to(code).emit('newGameState');
 			} else {
-				socket.emit('error', { message });
+				reply(message);
 			}
 		});
 	});

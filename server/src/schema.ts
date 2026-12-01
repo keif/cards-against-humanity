@@ -135,13 +135,13 @@ export const endGameWithHaiku = async (partyCode: string, sessionID: string, cb:
 };
 
 // Only a party that exists can be restarted; unlike the other actions, this never creates one.
-export const restartGame = async (partyCode: string, sessionID: string, connectedSessionIDs: Set<string>, cb: CallbackType): Promise<void> => {
+export const restartGame = async (partyCode: string, sessionID: string, getConnectedSessionIDs: () => Set<string>, cb: CallbackType): Promise<void> => {
     const existingGame = games[partyCode];
     if (!existingGame) {
         cb(false, 'Game not found');
         return;
     }
-    await existingGame.restartGame(sessionID, cb, connectedSessionIDs);
+    await existingGame.restartGame(sessionID, cb, getConnectedSessionIDs);
 };
 
 // After a play: if everyone still connected has now played, start judging without waiting

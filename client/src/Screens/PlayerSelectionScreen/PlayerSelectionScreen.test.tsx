@@ -144,8 +144,16 @@ describe('PlayerSelectionScreen game over', () => {
 		mountScreen();
 		await broadcast(finished({ gameWinners: ['Bob'], isHost: true, hostName: 'Alice' }));
 		await userEvent.click(await screen.findByRole('button', { name: 'Play again' }));
-		expect(restartGame).toHaveBeenCalledWith('qaround1');
+		expect(restartGame).toHaveBeenCalledWith('qaround1', expect.any(Function));
 		expect(screen.queryByText(/Waiting for/)).toBeNull();
+	});
+
+	it('tells the host why a new game did not start', async () => {
+		restartGame.mockImplementationOnce((_code: string, onRefused: (message: string) => void) => onRefused('A new game needs at least 3 players'));
+		mountScreen();
+		await broadcast(finished({ gameWinners: ['Bob'], isHost: true, hostName: 'Alice' }));
+		await userEvent.click(await screen.findByRole('button', { name: 'Play again' }));
+		expect(screen.getByRole('alert')).toHaveTextContent('A new game needs at least 3 players');
 	});
 
 	it('tells everyone else who will start the next game', async () => {

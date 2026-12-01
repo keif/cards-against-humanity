@@ -72,6 +72,7 @@ const PlayerSelectionScreen = () => {
 	const [copied, setCopied] = useState(false);
 	const [discardNotification, setDiscardNotification] = useState<{ playerName: string; cardText: string } | null>(null);
 	const [timeoutNotification, setTimeoutNotification] = useState<{ message: string; submittedCount: number; totalCount: number } | null>(null);
+	const [restartRefusal, setRestartRefusal] = useState<string | null>(null); // why Play again didn't start a game
 	const [selectedVoteCardId, setSelectedVoteCardId] = useState<number | null>(null); // Track voted card in God is Dead mode
 	const previousRoundRef = useRef<{ gameNum?: number; roundNum: number; roundState: string; eliminationRound?: number }>({ roundNum: 0, roundState: '', eliminationRound: undefined });
 	const timerRef = useRef<number | null>(null);
@@ -686,7 +687,7 @@ const PlayerSelectionScreen = () => {
 							{state.gameWinners?.length ? (
 								<>
 									<div className="flex flex-wrap justify-center gap-3">
-										{state.isHost && <Button onClick={() => partyCode && restartGame(partyCode)} text="Play again" />}
+										{state.isHost && <Button onClick={() => { setRestartRefusal(null); if (partyCode) restartGame(partyCode, setRestartRefusal); }} text="Play again" />}
 										{/* A full page load, not a route change: it closes this socket, so the party sees the
 										    player leave and hosting passes to someone still here. */}
 										<button
@@ -697,6 +698,9 @@ const PlayerSelectionScreen = () => {
 											Back to home
 										</button>
 									</div>
+									{state.isHost && restartRefusal && (
+										<p className="mt-3 mb-0 text-paper font-mono text-sm" role="alert">{restartRefusal}</p>
+									)}
 									{!state.isHost && state.hostName && (
 										<p className="mt-3 mb-0 text-paper font-mono text-sm" aria-live="polite">
 											Waiting for {state.hostName} to start another game.

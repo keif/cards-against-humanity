@@ -771,7 +771,7 @@ describe('Game - play again', () => {
 	};
 	const restart = async (game: Game, sessionID: string, connected?: Set<string>) => {
 		const cb = vi.fn<CallbackType>();
-		await game.restartGame(sessionID, cb, connected);
+		await game.restartGame(sessionID, cb, connected && (() => connected));
 		return cb;
 	};
 
@@ -837,6 +837,29 @@ describe('Game - play again', () => {
 		expect(Object.values(game.players).map((p: any) => [p.name, p.pID])).toEqual([['Alice', 0], ['Cath', 1], ['Dan', 2]]);
 		expect(game.getPlayer('s2')).toBeNull();
 		expect(game.getLatestRound()!.roundJudge!.name).toBe('Cath');
+	});
+
+	it('builds the roster from who is here once the decks have loaded', async () => {
+		// Dan joins after the game ends; the first look at the room happens before his socket is in it.
+		const game = await finishedGame();
+		game.addNewPlayer('Dan', 's4');
+		const snapshots = [new Set(['s1', 's2', 's3']), new Set(['s1', 's2', 's3', 's4'])];
+		const cb = vi.fn<CallbackType>();
+		await game.restartGame('s1', cb, () => snapshots.shift() ?? new Set());
+
+		expect(cb).toHaveBeenCalledWith(true, 'New game started');
+		expect(Object.values(game.players).map((p: any) => p.name)).toEqual(['Alice', 'Bob', 'Cath', 'Dan']);
+	});
+
+	it('stops if players leave while the decks load and too few are left', async () => {
+		const game = await finishedGame();
+		const snapshots = [new Set(['s1', 's2', 's3']), new Set(['s1', 's2'])];
+		const cb = vi.fn<CallbackType>();
+		await game.restartGame('s1', cb, () => snapshots.shift() ?? new Set());
+
+		expect(cb).toHaveBeenCalledWith(false, 'A new game needs at least 3 players');
+		expect(game.gameNum).toBe(1);
+		expect(game.getGameWinners()).toEqual(['Bob']);
 	});
 
 	it('needs at least 3 players still here', async () => {
