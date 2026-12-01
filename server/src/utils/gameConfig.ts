@@ -36,5 +36,19 @@ export const normalizeGameConfig = (config: GameConfig | undefined, partyCode?: 
 		logger.warn('House rules turned off', { partyCode, turnedOff: changed });
 	}
 
-	return { ...config, enabledRules: rules };
+	return {
+		...config,
+		winningScore: wholeNumberIn(config.winningScore, 1, 50, DEFAULT_GAME_CONFIG.winningScore),
+		handSize: wholeNumberIn(config.handSize, 5, 20, DEFAULT_GAME_CONFIG.handSize),
+		// null is an explicit "No Timer"; anything else that isn't a sane length gets the server default.
+		roundTimer: config.roundTimer === null ? null : wholeNumberIn(config.roundTimer, 10, 600, undefined),
+		enabledRules: rules,
+	};
 };
+
+// The same limits the settings screen uses. Out-of-range numbers are clamped; anything
+// that isn't a number (a string, NaN, Infinity) falls back.
+function wholeNumberIn<T extends number | undefined>(value: unknown, min: number, max: number, fallback: T): number | T {
+	if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+	return Math.min(max, Math.max(min, Math.round(value)));
+}

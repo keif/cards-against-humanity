@@ -27,7 +27,7 @@ describe('DropCardSpace Component', () => {
 		it('renders with placeholder when player has no choice', () => {
 			renderWithDnd(
 				<DropCardSpace
-					cardsIn={0}
+					playersIn={0}
 					roundRole={PLAYER}
 					roundState={PLAYER_SELECTING}
 					QCard={mockQCard}
@@ -42,7 +42,7 @@ describe('DropCardSpace Component', () => {
 		it('renders with player choice when card is selected', () => {
 			renderWithDnd(
 				<DropCardSpace
-					cardsIn={2}
+					playersIn={2}
 					roundRole={PLAYER}
 					roundState={PLAYER_SELECTING}
 					QCard={mockQCard}
@@ -58,7 +58,7 @@ describe('DropCardSpace Component', () => {
 		it('uses the singular for one card', () => {
 			renderWithDnd(
 				<DropCardSpace
-					cardsIn={1}
+					playersIn={1}
 					roundRole={PLAYER}
 					roundState={PLAYER_SELECTING}
 					QCard={mockQCard}
@@ -66,13 +66,13 @@ describe('DropCardSpace Component', () => {
 					dropHandler={vi.fn()}
 				/>
 			);
-			expect(screen.getByText('1 Card In')).toBeInTheDocument();
+			expect(screen.getByText('1 Player In')).toBeInTheDocument();
 		});
 
 		it('shows status with cards in count', () => {
 			renderWithDnd(
 				<DropCardSpace
-					cardsIn={3}
+					playersIn={3}
 					roundRole={PLAYER}
 					roundState={PLAYER_SELECTING}
 					QCard={mockQCard}
@@ -80,7 +80,7 @@ describe('DropCardSpace Component', () => {
 					dropHandler={vi.fn()}
 				/>
 			);
-			expect(screen.getByText(/3 Cards In/)).toBeInTheDocument();
+			expect(screen.getByText(/3 Players In/)).toBeInTheDocument();
 		});
 	});
 
@@ -88,7 +88,7 @@ describe('DropCardSpace Component', () => {
 		it('renders with placeholder for judge', () => {
 			renderWithDnd(
 				<DropCardSpace
-					cardsIn={4}
+					playersIn={4}
 					roundRole={JUDGE}
 					roundState={JUDGE_SELECTING}
 					QCard={mockQCard}
@@ -103,7 +103,7 @@ describe('DropCardSpace Component', () => {
 		it('does not show status when judge is selecting', () => {
 			renderWithDnd(
 				<DropCardSpace
-					cardsIn={4}
+					playersIn={4}
 					roundRole={JUDGE}
 					roundState={JUDGE_SELECTING}
 					QCard={mockQCard}
@@ -111,13 +111,13 @@ describe('DropCardSpace Component', () => {
 					dropHandler={vi.fn()}
 				/>
 			);
-			expect(screen.queryByText(/4 Cards In/)).not.toBeInTheDocument();
+			expect(screen.queryByText(/4 Players In/)).not.toBeInTheDocument();
 		});
 
 		it('shows only question card for player during judge selecting', () => {
 			renderWithDnd(
 				<DropCardSpace
-					cardsIn={4}
+					playersIn={4}
 					roundRole={PLAYER}
 					roundState={JUDGE_SELECTING}
 					QCard={mockQCard}
@@ -134,7 +134,7 @@ describe('DropCardSpace Component', () => {
 		it('shows only question card for player waiting', () => {
 			renderWithDnd(
 				<DropCardSpace
-					cardsIn={3}
+					playersIn={3}
 					roundRole={PLAYER}
 					roundState={PLAYER_WAITING}
 					QCard={mockQCard}
@@ -144,13 +144,13 @@ describe('DropCardSpace Component', () => {
 			);
 			expect(screen.getByText(/What is the best thing in life/)).toBeInTheDocument();
 			expect(screen.queryByText(/Crushing your enemies/)).not.toBeInTheDocument();
-			expect(screen.getByText(/3 Cards In/)).toBeInTheDocument();
+			expect(screen.getByText(/3 Players In/)).toBeInTheDocument();
 		});
 
 		it('shows only question card for judge waiting', () => {
 			renderWithDnd(
 				<DropCardSpace
-					cardsIn={2}
+					playersIn={2}
 					roundRole={JUDGE}
 					roundState={JUDGE_WAITING}
 					QCard={mockQCard}
@@ -160,7 +160,7 @@ describe('DropCardSpace Component', () => {
 			);
 			expect(screen.getByText(/What is the best thing in life/)).toBeInTheDocument();
 			expect(screen.queryByText(/Drop Card Here/i)).not.toBeInTheDocument();
-			expect(screen.getByText(/2 Cards In/)).toBeInTheDocument();
+			expect(screen.getByText(/2 Players In/)).toBeInTheDocument();
 		});
 	});
 
@@ -168,7 +168,7 @@ describe('DropCardSpace Component', () => {
 		it('renders with player choice during winner view', () => {
 			renderWithDnd(
 				<DropCardSpace
-					cardsIn={5}
+					playersIn={5}
 					roundRole={PLAYER}
 					roundState={VIEWING_WINNER}
 					QCard={mockQCard}
@@ -183,7 +183,7 @@ describe('DropCardSpace Component', () => {
 		it('does not show cards in status during winner view', () => {
 			renderWithDnd(
 				<DropCardSpace
-					cardsIn={5}
+					playersIn={5}
 					roundRole={PLAYER}
 					roundState={VIEWING_WINNER}
 					QCard={mockQCard}
@@ -191,7 +191,7 @@ describe('DropCardSpace Component', () => {
 					dropHandler={vi.fn()}
 				/>
 			);
-			expect(screen.queryByText(/5 Cards In/)).not.toBeInTheDocument();
+			expect(screen.queryByText(/5 Players In/)).not.toBeInTheDocument();
 		});
 	});
 
@@ -199,7 +199,7 @@ describe('DropCardSpace Component', () => {
 		it('renders error message for invalid state combination', () => {
 			const { container } = renderWithDnd(
 				<DropCardSpace
-					cardsIn={0}
+					playersIn={0}
 					roundRole="invalid-role"
 					roundState="invalid-state"
 					QCard={mockQCard}

@@ -18,7 +18,8 @@ export const plainText = (html?: string): string =>
 	html ? new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '' : '';
 
 // Card print number shown in the footer ("Nº 0412"), per DESIGN.md.
-const printNumber = (id?: number) => (id === undefined ? '' : `Nº ${String(id).padStart(4, '0')}`);
+// Negative ids are internal cards (the Happy Ending haiku) with no print number.
+const printNumber = (id?: number) => (id === undefined || id < 0 ? '' : `Nº ${String(id).padStart(4, '0')}`);
 
 /**
  * Tailwind text-size classes for an answer card, based on how long its text is.
@@ -33,6 +34,18 @@ export const answerTextSize = (text?: string): string => {
 	const length = text?.length ?? 0;
 	if (length > 105) return 'text-[17px] leading-[1.15] max-[380px]:text-[12px]';
 	if (length > 57) return 'text-[20px] leading-[1.15] max-[380px]:text-[14px]';
+	return 'text-[20px] leading-[1.18] max-[380px]:text-[17px] max-[380px]:leading-[1.15]';
+};
+
+/**
+ * Tailwind text-size classes for a prompt card. Measured against every prompt in the deck
+ * (blanks expanded, Bricolage, 4px clear of the footer): on phones 17px overflows from 79
+ * chars, 15px from 103, 14px from 131; on desktop 20px overflows from 131.
+ */
+export const questionTextSize = (text: string): string => {
+	if (text.length > 130) return 'text-[18px] leading-[1.15] max-[380px]:text-[13px]';
+	if (text.length > 102) return 'text-[20px] leading-[1.15] max-[380px]:text-[14px]';
+	if (text.length > 78) return 'text-[20px] leading-[1.15] max-[380px]:text-[15px]';
 	return 'text-[20px] leading-[1.18] max-[380px]:text-[17px] max-[380px]:leading-[1.15]';
 };
 
@@ -105,7 +118,7 @@ const Card = ({ cardType, className, disableDrag, id, isSelected, link, numAnswe
 						PICK {numAnswers}
 					</div>
 				)}
-				<div className={`w-[200px] h-[275px] max-[380px]:w-[144px] max-[380px]:h-[198px] card-text text-[20px] leading-[1.18] max-[380px]:text-[17px] max-[380px]:leading-[1.15] rounded-lg p-4 max-[380px]:p-[11px] break-words relative z-[1] select-none bg-pink text-ink shadow-card flex flex-col justify-between ${className}`}>
+				<div className={`w-[200px] h-[275px] max-[380px]:w-[144px] max-[380px]:h-[198px] card-text ${questionTextSize(formattedText)} hyphens-auto [hyphenate-limit-chars:10_4_4] rounded-lg p-4 max-[380px]:p-[11px] break-words relative z-[1] select-none bg-pink text-ink shadow-card flex flex-col justify-between ${className}`}>
 					<p className="m-0" dangerouslySetInnerHTML={{ __html: formattedText }} />
 					<CardFoot id={id} label="PHUCKING CARDS" shortLabel="PC" />
 				</div>
@@ -190,7 +203,7 @@ const Card = ({ cardType, className, disableDrag, id, isSelected, link, numAnswe
 
 		return (
 			<div
-				className={`w-44 h-[220px] max-[380px]:w-32 max-[380px]:h-[154px] card-text ${answerTextSize(text)} rounded-lg p-3 max-[380px]:p-2.5 break-words relative z-[1] select-none bg-paper text-ink shadow-card flex flex-col justify-between transition-transform duration-[180ms] ease-out-expo ${isSelected ? 'outline outline-[3px] outline-pink outline-offset-[3px] -translate-y-3.5' : ''} ${className}`}
+				className={`w-44 h-[220px] max-[380px]:w-32 max-[380px]:h-[154px] card-text ${answerTextSize(text)} hyphens-auto [hyphenate-limit-chars:10_4_4] rounded-lg p-3 max-[380px]:p-2.5 break-words relative z-[1] select-none bg-paper text-ink shadow-card flex flex-col justify-between transition-transform duration-[180ms] ease-out-expo ${isSelected ? 'outline outline-[3px] outline-pink outline-offset-[3px] -translate-y-3.5' : ''} ${className}`}
 				ref={disableDrag ? undefined : drag}
 				onClick={handleClick}
 				data-qa="card"
@@ -203,7 +216,7 @@ const Card = ({ cardType, className, disableDrag, id, isSelected, link, numAnswe
 				{onDiscard && (
 					<button
 						onClick={handleDiscard}
-						// Hangs off the corner so it never covers answer text; the hand's 20px top padding fits it.
+						// Hangs off the corner (the hand's 20px top padding fits it); a float in the text keeps the first line clear of it.
 						className="absolute -top-1.5 -right-1.5 w-8 h-8 bg-error text-ink rounded-full shadow-card flex items-center justify-center text-base font-bold cursor-pointer border-0 z-10"
 						title="Discard this card (Never Have I Ever)"
 						// Name the card so screen-reader users can tell ten identical buttons apart.
@@ -212,7 +225,11 @@ const Card = ({ cardType, className, disableDrag, id, isSelected, link, numAnswe
 						×
 					</button>
 				)}
-				<p className="m-0" dangerouslySetInnerHTML={{ __html: text || '' }} />
+				<div>
+					{/* The discard button reaches 14px into the text area; this keeps the first line out from under it. */}
+					{onDiscard && <span className="float-right w-4 h-4" aria-hidden="true" />}
+					<p className="m-0" dangerouslySetInnerHTML={{ __html: text || '' }} />
+				</div>
 				<CardFoot id={id} />
 			</div>
 		);

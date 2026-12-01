@@ -61,3 +61,29 @@ describe('GameConfigModal winner mode', () => {
 		expect(onSave.mock.calls[0][0].enabledRules.neverHaveIEver).toBe(true);
 	});
 });
+
+describe('GameConfigModal basic settings', () => {
+	it('labels the sliders and the timer so screen readers can name them', () => {
+		renderModal();
+		expect(screen.getByRole('slider', { name: /Winning Score/ })).toBeInTheDocument();
+		expect(screen.getByRole('slider', { name: /Hand Size/ })).toBeInTheDocument();
+		expect(screen.getByRole('combobox', { name: 'Round Timer' })).toBeInTheDocument();
+	});
+
+	it('shows the 60-second default the server actually uses', () => {
+		renderModal();
+		expect(screen.getByRole('combobox', { name: 'Round Timer' })).toHaveValue('60');
+	});
+
+	it('saves No Timer as null so the server can tell it from a missing setting', async () => {
+		const onSave = renderModal();
+		await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Round Timer' }), 'none');
+		await save();
+		expect(onSave.mock.calls[0][0].roundTimer).toBeNull();
+	});
+
+	it('shows No Timer for a saved null timer', () => {
+		renderModal({ ...DEFAULT_GAME_CONFIG, roundTimer: null });
+		expect(screen.getByRole('combobox', { name: 'Round Timer' })).toHaveValue('none');
+	});
+});
