@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GAME_CONFIG, GameConfig } from '@/models/types';
 import logger from '@/utils/logger';
-import { normalizeGameConfig, normalizePacks } from './gameConfig';
+import fs from 'fs';
+import path from 'path';
+import cards from '@/data/cards';
+import { ADD_ON_PACKS, BASE_PACK, normalizeGameConfig, normalizePacks } from './gameConfig';
 
 const withRules = (rules: Partial<GameConfig['enabledRules']>): GameConfig => ({
 	...DEFAULT_GAME_CONFIG,
@@ -120,5 +123,27 @@ describe('normalizePacks', () => {
 	it('is applied by normalizeGameConfig', () => {
 		expect(normalizeGameConfig({ ...DEFAULT_GAME_CONFIG, packs: ['CAHxmas', 'bogus'] }).packs).toEqual(['Base', 'CAHxmas']);
 		expect(normalizeGameConfig({ ...DEFAULT_GAME_CONFIG }).packs).toEqual(['Base']);
+	});
+});
+
+describe('client CARD_PACKS', () => {
+	// The picker's list and card counts are written into the client by hand; keep them honest.
+	const source = fs.readFileSync(path.join(__dirname, '../../../client/src/constants/constants.ts'), 'utf8');
+	const entries = [...source.matchAll(/\{ id: '([^']+)', name: '[^']+', answers: (\d+), prompts: (\d+) \}/g)]
+		.map(([, id, answers, prompts]) => ({ id, answers: Number(answers), prompts: Number(prompts) }));
+
+	it('lists the same packs as the server, in the same order', () => {
+		expect(entries.map(e => e.id)).toEqual([BASE_PACK, ...ADD_ON_PACKS]);
+	});
+
+	it('shows the real number of answers and prompts in each pack', () => {
+		for (const entry of entries) {
+			const inPack = cards.filter(c => c.expansion === entry.id);
+			expect({ id: entry.id, answers: entry.answers, prompts: entry.prompts }).toEqual({
+				id: entry.id,
+				answers: inPack.filter(c => c.cardType === 'A').length,
+				prompts: inPack.filter(c => c.cardType === 'Q').length,
+			});
+		}
 	});
 });

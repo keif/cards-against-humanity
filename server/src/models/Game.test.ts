@@ -975,3 +975,94 @@ describe('Game - card packs', () => {
 		expect(dealt.map(c => c.id).sort()).toEqual(ofPacks(['Base', 'CAHe3'], 'A').map(c => c.id).sort());
 	});
 });
+
+describe('Game - judge-less votes on Pick 2 prompts', () => {
+	const pick2Round = async (rule: 'godIsDead' | 'survivalOfTheFittest') => {
+		const game = new Game('VOTE2', 60, vi.fn<CallbackType>(), {
+			...DEFAULT_GAME_CONFIG,
+			enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, [rule]: true },
+		});
+		await game.initialize();
+		game.addNewPlayer('Alice', 's1');
+		game.addNewPlayer('Bob', 's2');
+		game.addNewPlayer('Cath', 's3');
+		const round = game.getLatestRound()!;
+		round.QCard = { id: 9001, cardType: 'Q', text: '_ and _.', numAnswers: 2, expansion: 'Base' } as any;
+		for (const session of ['s1', 's2', 's3']) {
+			game.playCard(game.players[session].cards.slice(0, 2).map((c: any) => c.id), session, vi.fn());
+		}
+		// Each player's two played cards, by name.
+		const answer = (name: string) => round.otherPlayerCards!.filter(c => c.owner?.name === name).map(c => c.id);
+		return { game, round, answer };
+	};
+
+	afterEach(() => vi.useRealTimers());
+
+	it('God is Dead counts votes for any card of an answer toward that answer', async () => {
+		// Five players on a Pick 3 prompt. Bob's three cards get one vote each (3 for his answer);
+		// one of Cath's cards gets two. Counting per card would hand Cath the round.
+		const game = new Game('VOTE3', 60, vi.fn<CallbackType>(), {
+			...DEFAULT_GAME_CONFIG,
+			enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, godIsDead: true },
+		});
+		await game.initialize();
+		const names = ['Alice', 'Bob', 'Cath', 'Dan', 'Eve'];
+		names.forEach((name, i) => game.addNewPlayer(name, `s${i + 1}`));
+		const round = game.getLatestRound()!;
+		round.QCard = { id: 9003, cardType: 'Q', text: '_, _ and _.', numAnswers: 3, expansion: 'Base' } as any;
+		names.forEach((_, i) => game.playCard(game.players[`s${i + 1}`].cards.slice(0, 3).map((c: any) => c.id), `s${i + 1}`, vi.fn()));
+		const answer = (name: string) => round.otherPlayerCards!.filter(c => c.owner?.name === name).map(c => c.id);
+		expect(round.roundState).toBe(JUDGE_SELECTING);
+
+		game.judgeSelectCard('s1', answer('Bob')[0], vi.fn());
+		game.judgeSelectCard('s3', answer('Bob')[1], vi.fn());
+		game.judgeSelectCard('s4', answer('Bob')[2], vi.fn());
+		game.judgeSelectCard('s2', answer('Cath')[0], vi.fn());
+		game.judgeSelectCard('s5', answer('Cath')[0], vi.fn());
+
+		expect(round.roundState).toBe(VIEWING_WINNER);
+		expect(round.winner).toBe('Bob');
+		expect(round.winningCards!.map(c => c.id)).toEqual(answer('Bob'));
+		expect(game.players.s2.roundsWon).toHaveLength(1);
+	});
+
+	it('Survival of the Fittest knocks out a whole answer and ends when one answer is left', async () => {
+		vi.useFakeTimers();
+		const { game, round, answer } = await pick2Round('survivalOfTheFittest');
+		expect(round.roundState).toBe(ELIMINATION_VOTING);
+
+		for (const session of ['s1', 's2', 's3']) game.judgeSelectCard(session, answer('Alice')[1], vi.fn());
+		expect(round.eliminatedCards!.sort()).toEqual(answer('Alice').sort());
+		expect(round.roundState).toBe(ELIMINATION_VOTING);
+		expect(round.eliminationRound).toBe(2);
+
+		const cb = vi.fn();
+		for (const session of ['s1', 's2', 's3']) game.judgeSelectCard(session, answer('Bob')[0], cb);
+		expect(round.roundState).toBe(VIEWING_WINNER);
+		expect(round.winner).toBe('Cath');
+		expect(round.winningCards!.map(c => c.id)).toEqual(answer('Cath'));
+		expect(cb).toHaveBeenLastCalledWith(true, 'Cath won! Last answer standing!');
+	});
+
+	it('Survival of the Fittest still ends on the last card in a Pick 1 round', async () => {
+		vi.useFakeTimers();
+		const game = new Game('VOTE1', 60, vi.fn<CallbackType>(), {
+			...DEFAULT_GAME_CONFIG,
+			enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, survivalOfTheFittest: true },
+		});
+		await game.initialize();
+		game.addNewPlayer('Alice', 's1');
+		game.addNewPlayer('Bob', 's2');
+		game.addNewPlayer('Cath', 's3');
+		const round = game.getLatestRound()!;
+		round.QCard = { id: 9002, cardType: 'Q', text: 'Why _?', numAnswers: 1, expansion: 'Base' } as any;
+		for (const session of ['s1', 's2', 's3']) game.playCard(game.players[session].cards[0].id, session, vi.fn());
+		const cardOf = (name: string) => round.otherPlayerCards!.find(c => c.owner?.name === name)!.id;
+
+		for (const session of ['s1', 's2', 's3']) game.judgeSelectCard(session, cardOf('Cath'), vi.fn());
+		for (const session of ['s1', 's2', 's3']) game.judgeSelectCard(session, cardOf('Alice'), vi.fn());
+
+		expect(round.roundState).toBe(VIEWING_WINNER);
+		expect(round.winner).toBe('Bob');
+	});
+});
