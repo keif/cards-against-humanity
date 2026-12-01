@@ -16,7 +16,7 @@ import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { RoundInterface } from '@/models/types';
-import game, { checkAllGamesForAdvancement } from '@/schema';
+import game, { checkAllGamesForAdvancement, checkGameForAdvancement } from '@/schema';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
 import morgan from 'morgan';
@@ -396,6 +396,7 @@ io.on('connection', (socket) => {
 			(success, message) => {
 				if (success) {
 					io.to(partyCodeValidation.sanitizedValue!).emit('newGameState');
+					checkGameForAdvancement(partyCodeValidation.sanitizedValue!, new Set(socketToSession.values()));
 				} else {
 					socket.emit('error', { message });
 				}

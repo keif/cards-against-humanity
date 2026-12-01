@@ -134,6 +134,12 @@ export const endGameWithHaiku = async (partyCode: string, sessionID: string, cb:
     game.endGameWithHaiku(sessionID, cb);
 };
 
+// After a play: if everyone still connected has now played, start judging without waiting
+// for players who left. Without this, an untimed round with a disconnected player never ends.
+export const checkGameForAdvancement = (partyCode: string, connectedSessionIDs: Set<string>): void => {
+    games[partyCode]?.checkAndAdvanceIfAllConnectedPlayersSubmitted(connectedSessionIDs);
+};
+
 export const checkAllGamesForAdvancement = async (connectedSessionIDs: Set<string>): Promise<void> => {
     // Iterate through all active games
     for (const partyCode in games) {

@@ -717,3 +717,26 @@ describe('Game - Survival of the Fittest when the round stops early', () => {
 		expect(round.roundState).toBe(ELIMINATION_VOTING);
 	});
 });
+
+describe('Game - untimed rounds with a disconnected player', () => {
+	it('starts judging once everyone still connected has played', async () => {
+		const notifier = vi.fn<CallbackType>();
+		const game = new Game('NOTIME1', 60, notifier, { ...DEFAULT_GAME_CONFIG, roundTimer: null });
+		await game.initialize();
+		game.addNewPlayer('Alice', 's1');
+		game.addNewPlayer('Bob', 's2');
+		game.addNewPlayer('Cath', 's3');
+		const round = game.getLatestRound()!; // Alice judges
+
+		// Cath leaves before playing: nobody has played yet, so her disconnect changes nothing.
+		game.checkAndAdvanceIfAllConnectedPlayersSubmitted(new Set(['s1', 's2']));
+		expect(round.roundState).toBe('players-selecting');
+
+		// Bob plays; the check that now runs after every play moves the round on without Cath.
+		game.playCard(game.players.s2.cards[0].id, 's2', vi.fn());
+		expect(round.roundState).toBe('players-selecting');
+		game.checkAndAdvanceIfAllConnectedPlayersSubmitted(new Set(['s1', 's2']));
+		expect(round.roundState).toBe(JUDGE_SELECTING);
+		expect(notifier).toHaveBeenCalled();
+	});
+});
