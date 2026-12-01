@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { GameConfig, DEFAULT_GAME_CONFIG } from '../../types';
 import { getWinnerMode, setWinnerMode, WinnerMode } from '@/utils/gameConfig';
+import { CARD_PACKS } from '@/constants/constants';
 
 interface GameConfigModalProps {
 	isOpen: boolean;
@@ -49,6 +50,17 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 	const updateRoundTimer = (value: number | null) => {
 		setConfig({ ...config, roundTimer: value });
 	};
+
+	// Base is always dealt; add-ons keep the CARD_PACKS order so the server sees a stable list.
+	const chosenPacks = new Set(config.packs ?? ['Base']);
+	const togglePack = (pack: string) => {
+		const next = new Set(chosenPacks);
+		if (next.has(pack)) next.delete(pack); else next.add(pack);
+		setConfig({ ...config, packs: CARD_PACKS.map(p => p.id).filter(id => id === 'Base' || next.has(id)) });
+	};
+	const dealt = CARD_PACKS.filter(p => p.id === 'Base' || chosenPacks.has(p.id));
+	const dealtAnswers = dealt.reduce((sum, p) => sum + p.answers, 0);
+	const dealtPrompts = dealt.reduce((sum, p) => sum + p.prompts, 0);
 
 	// Only one of these can decide a round, so they're a single choice rather than checkboxes.
 	const winnerModes: { mode: WinnerMode; label: string; description: string }[] = [
@@ -168,6 +180,36 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 									</select>
 								</div>
 							</div>
+						</div>
+					</section>
+
+					{/* Card Packs */}
+					<section className="mb-6">
+						<h3 className="font-display font-bold text-[22px] mb-1">Card Packs</h3>
+						<p className="text-sm text-ink-muted mb-4" aria-live="polite">
+							The base game is always in. Dealing {dealtAnswers} answers and {dealtPrompts} prompts.
+						</p>
+						<div role="group" aria-label="Card packs" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+							{CARD_PACKS.map((pack) => {
+								const isBase = pack.id === 'Base';
+								const checked = isBase || chosenPacks.has(pack.id);
+								return (
+									<label
+										key={pack.id}
+										className={`flex items-center gap-3 border-2 rounded-lg px-3 min-h-[52px] transition-colors ${checked ? 'border-pink' : 'border-paper-shade hover:border-ink-muted'} ${isBase ? 'cursor-default' : 'cursor-pointer'}`}
+									>
+										<input
+											type="checkbox"
+											checked={checked}
+											disabled={isBase}
+											onChange={() => togglePack(pack.id)}
+											className="w-5 h-5 accent-pink shrink-0"
+										/>
+										<span className="flex-1 min-w-0 font-bold leading-tight">{pack.name}</span>
+										<span className="font-mono text-xs text-ink-muted shrink-0">{pack.answers + pack.prompts} cards</span>
+									</label>
+								);
+							})}
 						</div>
 					</section>
 

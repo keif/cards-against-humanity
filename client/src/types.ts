@@ -91,6 +91,7 @@ export interface GameConfig {
 	winningScore: number; // Points needed to win (default: 10)
 	handSize: number; // Cards per player (default: 10)
 	roundTimer?: number | null; // seconds; null = no timer
+	packs?: string[]; // card packs dealt; Base is always included (see CARD_PACKS)
 	enabledRules: {
 		rebootingTheUniverse: boolean; // Discard hand and draw new cards
 		packingHeat: boolean; // Draw extra card before multi-choice cards
@@ -106,6 +107,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
 	winningScore: 10,
 	handSize: 10,
 	roundTimer: 60,
+	packs: ['Base'],
 	enabledRules: {
 		rebootingTheUniverse: false,
 		packingHeat: false,

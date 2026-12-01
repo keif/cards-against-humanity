@@ -75,32 +75,39 @@ class Game implements GameInterface {
 	 * Initialize the game with cards from Redis
 	 * Must be called after constructor to load cards
 	 */
-	async initialize(expansion: string = 'Base'): Promise<void> {
-		const { QCardDeck, ACardDeck } = await this.loadDecks(expansion);
+	async initialize(): Promise<void> {
+		const { QCardDeck, ACardDeck } = await this.loadDecks();
 		this.QCardDeck = QCardDeck;
 		this.ACardDeck = ACardDeck;
 	}
 
-	// Fetch freshly shuffled decks without touching the game's own, so a caller can decide whether to use them.
-	private async loadDecks(expansion: string = 'Base'): Promise<{ QCardDeck: Card[]; ACardDeck: Card[] }> {
-		logger.info('Initializing game cards', { partyCode: this.partyCode, expansion });
+	// Fetch freshly shuffled decks from the party's packs without touching the game's own,
+	// so a caller can decide whether to use them.
+	private async loadDecks(): Promise<{ QCardDeck: Card[]; ACardDeck: Card[] }> {
+		const packs = this.gameConfig.packs ?? ['Base'];
+		logger.info('Initializing game cards', { partyCode: this.partyCode, packs });
 
-		// Check for testing mode - filter to only multi-answer questions
+		// Testing mode: only multi-answer prompts. Otherwise every prompt, Pick 2 and Pick 3 included.
 		const testMultiAnswerOnly = process.env.TEST_MULTI_ANSWER_ONLY === 'true';
-		const numAnswersFilter = testMultiAnswerOnly ? 0 : 1;
+		const numAnswersFilter = testMultiAnswerOnly ? 0 : undefined;
 
 		if (testMultiAnswerOnly) {
 			logger.warn('TEST MODE: Filtering deck to multi-answer questions only', {
 				partyCode: this.partyCode,
-				expansion
+				packs
 			});
 		}
 
-		const QCardDeck = await getShuffledQCard(expansion, numAnswersFilter);
-		const ACardDeck = await getShuffledACard(expansion);
+		const [QCards, ACards] = await Promise.all([
+			Promise.all(packs.map(pack => getShuffledQCard(pack, numAnswersFilter))),
+			Promise.all(packs.map(pack => getShuffledACard(pack))),
+		]);
+		const QCardDeck = shuffle(QCards.flat());
+		const ACardDeck = shuffle(ACards.flat());
 
 		logger.info('Game cards initialized', {
 			partyCode: this.partyCode,
+			packs,
 			qCards: QCardDeck.length,
 			aCards: ACardDeck.length,
 			testMode: testMultiAnswerOnly
@@ -327,6 +334,29 @@ class Game implements GameInterface {
 
 		logger.info('Game restarted', { partyCode: this.partyCode, gameNum: this.gameNum });
 		cb(true, 'New game started');
+	}
+
+	/**
+	 * Count votes per answer rather than per card: in a Pick 2 or Pick 3 round each player's
+	 * answer is several cards, and a vote for any of them is a vote for that answer. Returns the
+	 * answer with the most votes (the earliest played wins a tie) as its first card, plus the count.
+	 */
+	private topVotedAnswer(votes: { [sessionID: string]: number }, cards: Card[]): { card: Card | undefined; votes: number; counts: { [owner: string]: number } } {
+		const counts: { [owner: string]: number } = {};
+		for (const votedCardID of Object.values(votes)) {
+			const owner = cards.find(card => card.id === votedCardID)?.owner?.pID;
+			if (owner !== undefined) counts[owner] = (counts[owner] || 0) + 1;
+		}
+		let best: Card | undefined;
+		let bestVotes = 0;
+		for (const card of cards) {
+			const count = counts[card.owner?.pID ?? -1] || 0;
+			if (count > bestVotes) {
+				best = card;
+				bestVotes = count;
+			}
+		}
+		return { card: best, votes: bestVotes, counts };
 	}
 
 	/**
@@ -693,24 +723,9 @@ class Game implements GameInterface {
   			const allPlayersVoted = Object.keys(latestRound.votes).length >= activePlayers.length;
 
   			if (allPlayersVoted) {
-  				// Count votes for each card
-  				const voteCounts: { [cardID: number]: number } = {};
-  				for (const votedCardID of Object.values(latestRound.votes)) {
-  					voteCounts[votedCardID] = (voteCounts[votedCardID] || 0) + 1;
-  				}
-
-  				// Find card(s) with most votes
-  				let maxVotes = 0;
-  				let winningCardID = -1;
-  				for (const [cardIDStr, voteCount] of Object.entries(voteCounts)) {
-  					if (voteCount > maxVotes) {
-  						maxVotes = voteCount;
-  						winningCardID = parseInt(cardIDStr);
-  					}
-  				}
-
-  				// Get the winning card
-  				let winningCard = find(latestRound.otherPlayerCards, card => card.id === winningCardID);
+  				// Votes count toward the voted card's whole answer (all of its owner's cards).
+  				const { card: topCard, votes: maxVotes, counts: voteCounts } = this.topVotedAnswer(latestRound.votes, latestRound.otherPlayerCards || []);
+  				const winningCard = topCard;
   				if (!winningCard) {
   					cb(false, 'Failed to determine winner');
   					return;
@@ -828,33 +843,17 @@ class Game implements GameInterface {
 			const allPlayersVoted = Object.keys(latestRound.eliminationVotes).length >= activePlayers.length;
 
 			if (allPlayersVoted) {
-				// Count votes for each card
-				const voteCounts: { [cardID: number]: number } = {};
-				for (const votedCardID of Object.values(latestRound.eliminationVotes)) {
-					voteCounts[votedCardID] = (voteCounts[votedCardID] || 0) + 1;
-				}
-
-				// Find card(s) with most elimination votes
-				let maxVotes = 0;
-				let eliminatedCardID = -1;
-				for (const [cardIDStr, voteCount] of Object.entries(voteCounts)) {
-					if (voteCount > maxVotes) {
-						maxVotes = voteCount;
-						eliminatedCardID = parseInt(cardIDStr);
-					}
-				}
-
-				// Add card to eliminated list
+				// The answer with the most votes goes out whole: every card its owner played.
+				const stillIn = (latestRound.otherPlayerCards || []).filter(card => !latestRound.eliminatedCards?.includes(card.id));
+				const { card: eliminatedCard, votes: maxVotes, counts: voteCounts } = this.topVotedAnswer(latestRound.eliminationVotes, stillIn);
 				if (!latestRound.eliminatedCards) {
 					latestRound.eliminatedCards = [];
 				}
-				latestRound.eliminatedCards.push(eliminatedCardID);
+				const eliminatedIDs = stillIn.filter(card => card.owner?.pID === eliminatedCard?.owner?.pID).map(card => card.id);
+				latestRound.eliminatedCards.push(...eliminatedIDs);
 
-				// Get eliminated card for logging
-				let eliminatedCard = find(latestRound.otherPlayerCards, card => card.id === eliminatedCardID);
-
-				logger.info('Card eliminated', {
-					eliminatedCardID,
+				logger.info('Answer eliminated', {
+					eliminatedCardIDs: eliminatedIDs,
 					eliminatedCardText: eliminatedCard?.text,
 					voteCounts,
 					maxVotes,
@@ -868,8 +867,9 @@ class Game implements GameInterface {
 					card => !latestRound.eliminatedCards?.includes(card.id)
 				) || [];
 
-				// Check if only 1 card remains (winner!)
-				if (updatedRemainingCards.length === 1) {
+				// One answer left (one owner, however many cards): that's the winner.
+				const remainingAnswers = new Set(updatedRemainingCards.map(card => card.owner?.pID ?? card.id)).size;
+				if (remainingAnswers === 1) {
 					const winningCard = updatedRemainingCards[0];
 					const winningPlayerPID = winningCard.owner?.pID;
 					const allWinningCards = latestRound.otherPlayerCards?.filter(
@@ -901,7 +901,7 @@ class Game implements GameInterface {
 						partyCode: this.partyCode
 					});
 
-					cb(true, `${latestRound.winner} won! Last card standing!`);
+					cb(true, `${latestRound.winner} won! Last answer standing!`);
 				} else {
 					// More cards remain - start next elimination round
 					latestRound.eliminationVotes = {}; // Clear votes for next round
@@ -909,11 +909,11 @@ class Game implements GameInterface {
 
 					logger.info('Starting next elimination round', {
 						eliminationRound: latestRound.eliminationRound,
-						remainingCards: updatedRemainingCards.length,
+						remainingAnswers,
 						partyCode: this.partyCode
 					});
 
-					cb(true, `Card eliminated! ${updatedRemainingCards.length} cards remaining. Vote again!`);
+					cb(true, `Answer eliminated! ${remainingAnswers} answer${remainingAnswers !== 1 ? 's' : ''} remaining. Vote again!`);
 				}
 			} else {
 				// Not all players have voted yet

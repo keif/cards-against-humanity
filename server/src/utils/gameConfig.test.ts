@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GAME_CONFIG, GameConfig } from '@/models/types';
 import logger from '@/utils/logger';
-import { normalizeGameConfig } from './gameConfig';
+import fs from 'fs';
+import path from 'path';
+import cards from '@/data/cards';
+import { ADD_ON_PACKS, BASE_PACK, normalizeGameConfig, normalizePacks } from './gameConfig';
 
 const withRules = (rules: Partial<GameConfig['enabledRules']>): GameConfig => ({
 	...DEFAULT_GAME_CONFIG,
@@ -12,7 +15,7 @@ describe('normalizeGameConfig', () => {
 	afterEach(() => vi.restoreAllMocks());
 
 	it('returns the defaults when no config is sent', () => {
-		expect(normalizeGameConfig(undefined)).toEqual(DEFAULT_GAME_CONFIG);
+		expect(normalizeGameConfig(undefined)).toEqual({ ...DEFAULT_GAME_CONFIG, packs: ['Base'] });
 	});
 
 	it('keeps God is Dead and drops Survival of the Fittest when both are on', () => {
@@ -96,5 +99,51 @@ describe('normalizeGameConfig numeric settings', () => {
 		expect(normalize({ roundTimer: null }).roundTimer).toBeNull();
 		expect(normalize({ roundTimer: '30; DROP TABLE' }).roundTimer).toBeUndefined();
 		expect(normalize({ roundTimer: undefined }).roundTimer).toBeUndefined();
+	});
+});
+
+describe('normalizePacks', () => {
+	it('always deals Base, even when nothing is chosen', () => {
+		expect(normalizePacks(undefined)).toEqual(['Base']);
+		expect(normalizePacks(null)).toEqual(['Base']);
+		expect(normalizePacks([])).toEqual(['Base']);
+	});
+
+	it('keeps chosen add-ons once each, in a fixed order after Base', () => {
+		expect(normalizePacks(['NSFH', 'CAHe1', 'NSFH', 'Base'])).toEqual(['Base', 'CAHe1', 'NSFH']);
+	});
+
+	it('drops anything that is not a known pack, so client input never becomes a Redis key', () => {
+		expect(normalizePacks(['CAHe1', 'Base:A', '*', '../Base', 'cards:official:Base:Q', 'nsfh', '', 42, { pack: 'NSFH' }, null]))
+			.toEqual(['Base', 'CAHe1']);
+		expect(normalizePacks('NSFH')).toEqual(['Base']);
+		expect(normalizePacks({ 0: 'NSFH', length: 1 })).toEqual(['Base']);
+	});
+
+	it('is applied by normalizeGameConfig', () => {
+		expect(normalizeGameConfig({ ...DEFAULT_GAME_CONFIG, packs: ['CAHxmas', 'bogus'] }).packs).toEqual(['Base', 'CAHxmas']);
+		expect(normalizeGameConfig({ ...DEFAULT_GAME_CONFIG }).packs).toEqual(['Base']);
+	});
+});
+
+describe('client CARD_PACKS', () => {
+	// The picker's list and card counts are written into the client by hand; keep them honest.
+	const source = fs.readFileSync(path.join(__dirname, '../../../client/src/constants/constants.ts'), 'utf8');
+	const entries = [...source.matchAll(/\{ id: '([^']+)', name: '[^']+', answers: (\d+), prompts: (\d+) \}/g)]
+		.map(([, id, answers, prompts]) => ({ id, answers: Number(answers), prompts: Number(prompts) }));
+
+	it('lists the same packs as the server, in the same order', () => {
+		expect(entries.map(e => e.id)).toEqual([BASE_PACK, ...ADD_ON_PACKS]);
+	});
+
+	it('shows the real number of answers and prompts in each pack', () => {
+		for (const entry of entries) {
+			const inPack = cards.filter(c => c.expansion === entry.id);
+			expect({ id: entry.id, answers: entry.answers, prompts: entry.prompts }).toEqual({
+				id: entry.id,
+				answers: inPack.filter(c => c.cardType === 'A').length,
+				prompts: inPack.filter(c => c.cardType === 'Q').length,
+			});
+		}
 	});
 });
