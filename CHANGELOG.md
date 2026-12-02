@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.4.2](https://github.com/keif/cards-against-humanity/compare/v1.4.1...v1.4.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* end the game when the judge leaves the Happy Ending haiku ([5dc88f1](https://github.com/keif/cards-against-humanity/commit/5dc88f160552f2866d3e4eb0eb65bf6f24b551eb))
+* give dropped players a 15-second grace period before skipping them ([147cf78](https://github.com/keif/cards-against-humanity/commit/147cf78405575784b04ee33e75eb36ff7c0a61c6))
+* give dropped players a 15-second grace period before skipping them ([01c0289](https://github.com/keif/cards-against-humanity/commit/01c02892d1840698519e78039aeb59aac234b6b0))
+* log a failed round check when a grace period ends ([f3487b4](https://github.com/keif/cards-against-humanity/commit/f3487b4451cafb4df5b4dd93a19e7226b3133daf))
+* move rounds on when the judge or a voter has left ([42ed98a](https://github.com/keif/cards-against-humanity/commit/42ed98a38879a7d0132a8b6b6f33954931d32414))
+* move rounds on when the judge or a voter has left ([d3c4dd2](https://github.com/keif/cards-against-humanity/commit/d3c4dd218b4dc9522189b6cdaa2ce9c411f219d4))
+* skip a round as soon as its judge is gone ([6ed0b6a](https://github.com/keif/cards-against-humanity/commit/6ed0b6a3897626ea2b927400123219fa3012199e))
+
 ## [1.4.1](https://github.com/keif/cards-against-humanity/compare/v1.4.0...v1.4.1) (2026-12-02)
 
 
