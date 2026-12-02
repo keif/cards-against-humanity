@@ -19,6 +19,7 @@ import { RoundInterface } from '@/models/types';
 import game, { checkAllGamesForAdvancement, checkGameForAdvancement, startGameAsHost } from '@/schema';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
+import { createPresence } from '@/utils/presence';
 import morgan from 'morgan';
 import { API_PATHS, checkSocketRateLimit, getSocketClientIP, mountHttpRateLimiter } from '@/middleware/rateLimiter';
 import { CardService } from '@/services/cardService';
@@ -255,15 +256,21 @@ const getSessionID = (socket: any): string => {
 	return session.id; // Use the session.id directly
 };
 
-// Map to track socket.id -> sessionID mapping for reverse lookups
-const socketToSession = new Map<string, string>();
+// Which sessions are connected, and which dropped within the grace period. A round waits for a
+// player whose connection blipped; once the grace period ends without them, check again.
+const presence = createPresence({
+	onGraceExpired: (sessionID) => {
+		logger.info('Disconnect grace period ended', { sessionID });
+		void checkAllGamesForAdvancement(presence.present());
+	},
+});
 
 // Sessions with a socket in this party's room. Hosting and the rematch roster go by who is in
 // the party, not who has any tab open on the site. Games live in this process's memory, so the
 // local room is the whole party; reading it directly avoids a Redis round trip per state fetch.
 const partySessionIDs = (partyCode: string): Set<string> => {
 	const socketIDs = io.sockets.adapter.rooms.get(partyCode) ?? new Set<string>();
-	return new Set([...socketIDs].map(id => socketToSession.get(id)).filter((id): id is string => !!id));
+	return new Set([...socketIDs].map(id => presence.sessionFor(id)).filter((id): id is string => !!id));
 };
 
 app.get('/session', (req, res) => {
@@ -281,7 +288,7 @@ io.on('connection', (socket) => {
 	const sessionID = getSessionID(socket);
 
 	// Track this socket's session
-	socketToSession.set(socket.id, sessionID);
+	presence.connect(socket.id, sessionID);
 
 	logger.info('User connected', {
   		socketId: socket.id,
@@ -302,14 +309,10 @@ io.on('connection', (socket) => {
 
 	// Clean up on disconnect
 	socket.on('disconnect', async () => {
-		socketToSession.delete(socket.id);
+		// Rounds don't move on without this player yet: if it was their last connection they get
+		// the grace period, and presence checks again when it ends (see onGraceExpired).
+		presence.disconnect(socket.id);
 		logger.info('User disconnected', { socketId: socket.id, sessionID });
-
-		// Check all games to see if we should advance any rounds
-		// Get all currently connected session IDs
-		const connectedSessionIDs = new Set(socketToSession.values());
-
-		await checkAllGamesForAdvancement(connectedSessionIDs);
 	});
 
 	// StartGameScreen
@@ -433,7 +436,7 @@ io.on('connection', (socket) => {
 			(success, message) => {
 				if (success) {
 					io.to(partyCodeValidation.sanitizedValue!).emit('newGameState');
-					checkGameForAdvancement(partyCodeValidation.sanitizedValue!, new Set(socketToSession.values()));
+					checkGameForAdvancement(partyCodeValidation.sanitizedValue!, presence.present());
 				} else {
 					socket.emit('error', { message });
 				}
