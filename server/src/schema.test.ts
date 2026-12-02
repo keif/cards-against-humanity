@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import game, { startGameAsHost } from '@/schema';
+import game, { checkGameForAdvancement, startGameAsHost } from '@/schema';
 
 const noop = () => {};
 
@@ -44,5 +44,37 @@ describe('starting from the lobby', () => {
 	it('refuses a party with no game, and reports it as not started', async () => {
 		expect(startGameAsHost('no-such-party', 'sess-1', everyone)).toBe(false);
 		expect(await game.getLobbyState('no-such-party', 'sess-1', noop)).toEqual({ players: [], currentPlayer: null, started: false, hostName: null, isHost: false });
+	});
+});
+
+describe('advancing a round without a dropped player', () => {
+	const sessions = ['adv-1', 'adv-2', 'adv-3', 'adv-4'];
+
+	// Four players: the judge, two who play, and one whose connection drops before playing.
+	const setUp = async (code: string) => {
+		for (const [i, s] of sessions.entries()) await game.joinGame(code, s, `P${i}`);
+		const states = await Promise.all(sessions.map(s => game.getPlayerRoundState(code, s)));
+		const judge = sessions[states.findIndex(st => st?.roundRole === 'judge')];
+		const players = sessions.filter(s => s !== judge);
+		const [dropped, ...playing] = players;
+		for (const s of playing) {
+			const st = (await game.getPlayerRoundState(code, s))!;
+			await game.playCard(code, st.cards!.slice(0, st.QCard?.numAnswers || 1).map(c => c.id), s, noop);
+		}
+		const roundState = async () => (await game.getPlayerRoundState(code, judge))?.roundState;
+		return { judge, dropped, roundState };
+	};
+
+	it('waits while the dropped player is still within the grace period', async () => {
+		const { dropped, roundState } = await setUp('advWait');
+		checkGameForAdvancement('advWait', new Set(sessions)); // dropped player still counts as present
+		expect(await roundState()).toBe('judge-waiting'); // the judge's view while cards are still coming in
+		expect(dropped).toBeDefined();
+	});
+
+	it('moves to judging once the dropped player is no longer present', async () => {
+		const { dropped, roundState } = await setUp('advGone');
+		checkGameForAdvancement('advGone', new Set(sessions.filter(s => s !== dropped)));
+		expect(await roundState()).toBe('judge-selecting');
 	});
 });
