@@ -11,10 +11,11 @@ let lobbyCallback: ((response: LobbyStateResponse) => void) | undefined;
 const joinParty = vi.fn();
 let resyncHandler: (() => void) | undefined;
 const requestLobbyState = vi.fn();
+const stopLobbyUpdates = vi.fn();
 
 vi.mock('@/api', () => ({
-	getLobbyState: (_code: string, cb: (response: LobbyStateResponse) => void) => { lobbyCallback = cb; },
-	newLobbyState: vi.fn(),
+	getLobbyState: (_code: string, cb: (response: LobbyStateResponse) => void) => { lobbyCallback = cb; return () => { lobbyCallback = undefined; }; },
+	newLobbyState: () => stopLobbyUpdates,
 	joinParty: (...args: unknown[]) => joinParty(...args),
 	startGame: vi.fn(),
 	onGameStarted: vi.fn(),
@@ -85,10 +86,12 @@ describe('StartGameScreen after a reconnect', () => {
 		expect(requestLobbyState).toHaveBeenCalledWith('qaround1');
 	});
 
-	it('stops listening when the lobby closes', () => {
+	it('stops listening when the lobby closes, so a later reply cannot navigate', () => {
 		const { unmount } = renderLobby();
 		unmount();
 		expect(resyncHandler).toBeUndefined();
+		expect(lobbyCallback).toBeUndefined();
+		expect(stopLobbyUpdates).toHaveBeenCalled();
 	});
 
 	it('sends a joined player into a game that started while they were offline', async () => {

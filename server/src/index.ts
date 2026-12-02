@@ -16,7 +16,7 @@ import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { RoundInterface } from '@/models/types';
-import game, { checkAllGamesForAdvancement, checkGameForAdvancement, markGameStarted, partyCodesFor } from '@/schema';
+import game, { checkAllGamesForAdvancement, checkGameForAdvancement, startGameAsHost } from '@/schema';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
 import morgan from 'morgan';
@@ -283,12 +283,6 @@ io.on('connection', (socket) => {
 	// Track this socket's session
 	socketToSession.set(socket.id, sessionID);
 
-	// A reconnecting phone gets a new socket that isn't in any room, so it would miss every party
-	// broadcast until it asked for state again. Put it back in the room of each game it's playing.
-	for (const code of partyCodesFor(sessionID)) {
-		socket.join(code);
-	}
-
 	logger.info('User connected', {
   		socketId: socket.id,
 		sessionID,
@@ -377,8 +371,12 @@ io.on('connection', (socket) => {
 
 		const sanitizedPartyCode = partyCodeValidation.sanitizedValue!;
 
-		// Remember the start, so a player who was offline for it is sent on from the lobby
-		markGameStarted(sanitizedPartyCode);
+		// Only the host can start; the start is remembered for players who were offline for it.
+		if (!startGameAsHost(sanitizedPartyCode, sessionID, partySessionIDs(sanitizedPartyCode))) {
+			logger.warn('Start refused: not the host', { partyCode: sanitizedPartyCode, sessionID });
+			socket.emit('error', { message: 'Only the host can start the game' });
+			return;
+		}
 		// Notify all clients in the party to navigate to game view
 		logger.info('Game started', { partyCode: sanitizedPartyCode, startedBy: sessionID });
 		io.to(sanitizedPartyCode).emit('gameStarted', { partyCode: sanitizedPartyCode });

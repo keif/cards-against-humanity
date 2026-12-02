@@ -1,33 +1,38 @@
 import { describe, expect, it } from 'vitest';
-import game, { markGameStarted, partyCodesFor } from '@/schema';
+import game, { startGameAsHost } from '@/schema';
 
 const noop = () => {};
 
-describe('partyCodesFor', () => {
-	it("lists only the parties a session has joined, so a reconnect rejoins just those rooms", async () => {
-		await game.joinGame('pcfA', 'sess-alice', 'Alice');
-		await game.joinGame('pcfB', 'sess-alice', 'Alice');
-		await game.joinGame('pcfB', 'sess-bob', 'Bob');
-		await game.joinGame('pcfC', 'sess-cath', 'Cath');
+describe('starting from the lobby', () => {
+	const everyone = new Set(['sess-1', 'sess-2', 'sess-3']);
 
-		expect(partyCodesFor('sess-alice').sort()).toEqual(['pcfA', 'pcfB']);
-		expect(partyCodesFor('sess-bob')).toEqual(['pcfB']);
-		expect(partyCodesFor('sess-nobody')).toEqual([]);
-		expect(partyCodesFor('')).toEqual([]);
-	});
-});
-
-describe('lobby started flag', () => {
-	it('tells the lobby once the host has started the game', async () => {
+	it('lets the host start, and tells the lobby it has started', async () => {
 		await game.joinGame('startA', 'sess-1', 'Alice');
-		expect((await game.getLobbyState('startA', 'sess-1', noop)).started).toBe(false);
-		markGameStarted('startA');
-		expect((await game.getLobbyState('startA', 'sess-1', noop)).started).toBe(true);
+		await game.joinGame('startA', 'sess-2', 'Bob');
+		expect((await game.getLobbyState('startA', 'sess-2', noop)).started).toBe(false);
+		expect(startGameAsHost('startA', 'sess-1', everyone)).toBe(true);
+		expect((await game.getLobbyState('startA', 'sess-2', noop)).started).toBe(true);
 	});
 
-	it('reports not started for a party with no game, and ignores starts for unknown parties', async () => {
-		markGameStarted('no-such-party');
+	it('refuses anyone but the host, including people outside the party', async () => {
+		await game.joinGame('startB', 'sess-1', 'Alice');
+		await game.joinGame('startB', 'sess-2', 'Bob');
+		expect(startGameAsHost('startB', 'sess-2', everyone)).toBe(false);
+		expect(startGameAsHost('startB', 'sess-outsider', everyone)).toBe(false);
+		expect(startGameAsHost('startB', '', everyone)).toBe(false);
+		expect((await game.getLobbyState('startB', 'sess-1', noop)).started).toBe(false);
+	});
+
+	it('passes hosting to the next player when the first has left', async () => {
+		await game.joinGame('startC', 'sess-1', 'Alice');
+		await game.joinGame('startC', 'sess-2', 'Bob');
+		const aliceGone = new Set(['sess-2']);
+		expect(startGameAsHost('startC', 'sess-1', aliceGone)).toBe(false);
+		expect(startGameAsHost('startC', 'sess-2', aliceGone)).toBe(true);
+	});
+
+	it('refuses a party with no game, and reports it as not started', async () => {
+		expect(startGameAsHost('no-such-party', 'sess-1', everyone)).toBe(false);
 		expect(await game.getLobbyState('no-such-party', 'sess-1', noop)).toEqual({ players: [], currentPlayer: null, started: false });
-		expect(partyCodesFor('sess-1')).not.toContain('no-such-party');
 	});
 });

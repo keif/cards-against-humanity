@@ -34,8 +34,12 @@ const StartGameScreen = () => {
 	const [isHost, setIsHost] = useState(false);
 
 	useEffect(() => {
+		// Removed on unmount: a lobby left open in the socket would otherwise react to another
+		// party's replies, and could navigate back to this party.
+		let stopLobby: (() => void) | undefined;
+		let stopLobbyUpdates: (() => void) | undefined;
 		if (partyCode) {
-			getLobbyState(partyCode, (response: LobbyStateResponse) => {
+			stopLobby = getLobbyState(partyCode, (response: LobbyStateResponse) => {
 				const currentPlayerIndex = response?.players?.indexOf(response?.currentPlayer?.name || '') ?? -1;
 				const isFirstPlayer = currentPlayerIndex === 0;
 
@@ -53,7 +57,7 @@ const StartGameScreen = () => {
 					navigate(`/${partyCode}`);
 				}
 			});
-			newLobbyState(partyCode);
+			stopLobbyUpdates = newLobbyState(partyCode);
 
 			// Listen for game start event
 			onGameStarted((data) => {
@@ -68,6 +72,8 @@ const StartGameScreen = () => {
 		return () => {
 			offGameStarted();
 			stopResync?.();
+			stopLobby?.();
+			stopLobbyUpdates?.();
 		};
 	}, []);
 

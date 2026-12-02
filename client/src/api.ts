@@ -151,9 +151,12 @@ export function joinParty({ partyCode, name, gameConfig }: { partyCode: string; 
 	socket.emit('joinParty', { partyCode, name, gameConfig });
 }
 
-export function getLobbyState(partyCode: string, cb: (response: LobbyStateResponse) => void) {
+// Returns a function that removes the listener, so a closed lobby can't act on later replies.
+export function getLobbyState(partyCode: string, cb: (response: LobbyStateResponse) => void): () => void {
+	const handler = (response: LobbyStateResponse) => cb(response);
 	socket.emit('getLobbyState', partyCode);
-	socket.on('getLobbyState', (response: LobbyStateResponse) => cb(response));
+	socket.on('getLobbyState', handler);
+	return () => socket.off('getLobbyState', handler);
 }
 
 // Ask again without adding another listener (getLobbyState's listener gets the reply).
@@ -161,10 +164,10 @@ export function requestLobbyState(partyCode: string) {
 	socket.emit('getLobbyState', partyCode);
 }
 
-export function newLobbyState(partyCode: string) {
-	socket.on('newLobbyState', () => {
-		socket.emit('getLobbyState', partyCode);
-	});
+export function newLobbyState(partyCode: string): () => void {
+	const handler = () => socket.emit('getLobbyState', partyCode);
+	socket.on('newLobbyState', handler);
+	return () => socket.off('newLobbyState', handler);
 }
 
 export function startGame(partyCode: string) {

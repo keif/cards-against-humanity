@@ -77,4 +77,15 @@ describe('reconnect handling', () => {
 		expect(fakeSocket.emit).toHaveBeenCalledWith('getPlayerRoundState', 'party1');
 		expect(fakeSocket.on).not.toHaveBeenCalled();
 	});
+
+	it('removes the lobby listeners it adds', () => {
+		const stop = api.getLobbyState('party1', vi.fn());
+		const stopUpdates = api.newLobbyState('party1');
+		const lobbyHandler = fakeSocket.on.mock.calls.find(([event]) => event === 'getLobbyState')?.[1];
+		const updateHandler = fakeSocket.on.mock.calls.find(([event]) => event === 'newLobbyState')?.[1];
+		stop();
+		stopUpdates();
+		expect(fakeSocket.off).toHaveBeenCalledWith('getLobbyState', lobbyHandler);
+		expect(fakeSocket.off).toHaveBeenCalledWith('newLobbyState', updateHandler);
+	});
 });

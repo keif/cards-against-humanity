@@ -146,15 +146,15 @@ export const restartGame = async (partyCode: string, sessionID: string, getConne
     await existingGame.restartGame(sessionID, cb, getConnectedSessionIDs);
 };
 
-// The lobby's Start button only broadcasts; this records it so getLobbyState can send a player
-// who missed the broadcast (offline at the time) on to the game.
-export const markGameStarted = (partyCode: string): void => {
-    if (games[partyCode]) games[partyCode].started = true;
+// Start from the lobby. Only the host (the earliest-seated player still in the party) may start.
+// The start is recorded so getLobbyState can send a player who missed the broadcast (offline at
+// the time) on to the game. Returns false, changing nothing, for anyone else or an unknown party.
+export const startGameAsHost = (partyCode: string, sessionID: string, connectedSessionIDs: Set<string>): boolean => {
+    const existingGame = games[partyCode];
+    if (!existingGame || existingGame.getHostSessionID(connectedSessionIDs) !== sessionID) return false;
+    existingGame.started = true;
+    return true;
 };
-
-// Parties a session has joined, so a reconnected socket can be put back in their rooms.
-export const partyCodesFor = (sessionID: string): string[] =>
-    Object.keys(games).filter(code => games[code]?.getPlayer(sessionID));
 
 // After a play: if everyone still connected has now played, start judging without waiting
 // for players who left. Without this, an untimed round with a disconnected player never ends.
