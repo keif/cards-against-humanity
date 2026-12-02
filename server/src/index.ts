@@ -261,7 +261,14 @@ const getSessionID = (socket: any): string => {
 const presence = createPresence({
 	onGraceExpired: (sessionID) => {
 		logger.info('Disconnect grace period ended', { sessionID });
-		void checkAllGamesForAdvancement(presence.present());
+		// Runs from a timer, so nothing upstream would catch a failure: log it rather than let
+		// an unhandled rejection take the process (and every party) down.
+		checkAllGamesForAdvancement(presence.present()).catch(error => {
+			logger.error('Round check after grace period failed', {
+				sessionID,
+				error: error instanceof Error ? error.message : String(error)
+			});
+		});
 	},
 });
 
