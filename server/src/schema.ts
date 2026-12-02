@@ -60,7 +60,7 @@ export const joinGame = async (partyCode: string, sessionID: string, name: strin
 };
 
 // returns the players in the game []
-export const getLobbyState = async (partyCode: string, sessionID: string, cb: CallbackType, gameConfig?: GameConfig): Promise<LobbyInterface> => {
+export const getLobbyState = async (partyCode: string, sessionID: string, cb: CallbackType, gameConfig?: GameConfig, connectedSessionIDs?: Set<string>): Promise<LobbyInterface> => {
     console.log("getLobbyState", partyCode, sessionID, cb, gameConfig);
 
     // Check if game exists - don't create one if it doesn't
@@ -69,7 +69,10 @@ export const getLobbyState = async (partyCode: string, sessionID: string, cb: Ca
         console.log('📋 No game exists yet for lobby state');
         return {
             players: [],
-            currentPlayer: null
+            currentPlayer: null,
+            started: false,
+            hostName: null,
+            isHost: false
         };
     }
 
@@ -79,6 +82,7 @@ export const getLobbyState = async (partyCode: string, sessionID: string, cb: Ca
     existingGame.setRoundFinishedNotifier(cb);
 
     const currentPlayer = existingGame.getPlayer(sessionID);
+    const hostSessionID: string | null = existingGame.getHostSessionID(connectedSessionIDs);
     let players: string[] = [];
     for (let [key, value] of Object.entries(existingGame.players)) {
         players.push((value as any)?.name);
@@ -86,7 +90,11 @@ export const getLobbyState = async (partyCode: string, sessionID: string, cb: Ca
 
     return {
         players,
-        currentPlayer: currentPlayer || null
+        currentPlayer: currentPlayer || null,
+        started: existingGame.started === true,
+        // Same rule startGameAsHost enforces, so only the player who can start sees the button.
+        hostName: hostSessionID ? existingGame.players[hostSessionID]?.name ?? null : null,
+        isHost: hostSessionID !== null && hostSessionID === sessionID
     };
 };
 
@@ -142,6 +150,16 @@ export const restartGame = async (partyCode: string, sessionID: string, getConne
         return;
     }
     await existingGame.restartGame(sessionID, cb, getConnectedSessionIDs);
+};
+
+// Start from the lobby. Only the host (the earliest-seated player still in the party) may start.
+// The start is recorded so getLobbyState can send a player who missed the broadcast (offline at
+// the time) on to the game. Returns false, changing nothing, for anyone else or an unknown party.
+export const startGameAsHost = (partyCode: string, sessionID: string, connectedSessionIDs: Set<string>): boolean => {
+    const existingGame = games[partyCode];
+    if (!existingGame || existingGame.getHostSessionID(connectedSessionIDs) !== sessionID) return false;
+    existingGame.started = true;
+    return true;
 };
 
 // After a play: if everyone still connected has now played, start judging without waiting

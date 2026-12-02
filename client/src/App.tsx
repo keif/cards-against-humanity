@@ -1,6 +1,7 @@
 import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import RouteErrorBoundary from "./components/RouteErrorBoundary/RouteErrorBoundary";
+import ConnectionBanner from "./components/ConnectionBanner/ConnectionBanner";
 
 // Lazy load screens for code splitting
 const HomeScreen = lazy(() => import("./Screens/HomeScreen/HomeScreen"));
@@ -51,6 +52,7 @@ const App = () => {
 			}}
 		>
 			<div className="flex flex-col flex-1">
+				<ConnectionBanner />
 				<RouteErrorBoundary>
 				<Suspense fallback={<div>Loading...</div>}>
 					<Routes>

@@ -11,7 +11,7 @@ import Top from '@/components/Top/Top';
 import FooterSection from '../HomeScreen/FooterSection';
 import GameConfigModal from '@/components/GameConfigModal/GameConfigModal';
 
-import { getLobbyState, joinParty, newLobbyState, startGame, onGameStarted, offGameStarted } from '@/api';
+import { getLobbyState, joinParty, leaveParty, newLobbyState, startGame, onGameStarted, offGameStarted, onResync, requestLobbyState } from '@/api';
 import { useParams, useNavigate } from 'react-router-dom';
 import { LobbyStateResponse, GameConfig, DEFAULT_GAME_CONFIG } from '@/types';
 
@@ -32,12 +32,15 @@ const StartGameScreen = () => {
 	const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
 	const [gameConfig, setGameConfig] = useState<GameConfig>(DEFAULT_GAME_CONFIG);
 	const [isHost, setIsHost] = useState(false);
+	const [hostName, setHostName] = useState<string | null>(null);
 
 	useEffect(() => {
+		// Removed on unmount: a lobby left open in the socket would otherwise react to another
+		// party's replies, and could navigate back to this party.
+		let stopLobby: (() => void) | undefined;
+		let stopLobbyUpdates: (() => void) | undefined;
 		if (partyCode) {
-			getLobbyState(partyCode, (response: LobbyStateResponse) => {
-				const currentPlayerIndex = response?.players?.indexOf(response?.currentPlayer?.name || '') ?? -1;
-				const isFirstPlayer = currentPlayerIndex === 0;
+			stopLobby = getLobbyState(partyCode, (response: LobbyStateResponse) => {
 
 				// This fires on every lobby broadcast (e.g. another player joining), so read the
 				// latest state and keep a name the player is still typing until they've joined.
@@ -47,9 +50,15 @@ const StartGameScreen = () => {
 					joined: !!response?.currentPlayer,
 					players: response?.players || []
 				}));
-				setIsHost(isFirstPlayer);
+				// The server picks the host (earliest seat still here) and only accepts Start from them.
+				setIsHost(response?.isHost === true);
+				setHostName(response?.hostName ?? null);
+				// The game started while this player was offline, so they missed gameStarted.
+				if (response?.started && response?.currentPlayer) {
+					navigate(`/${partyCode}`);
+				}
 			});
-			newLobbyState(partyCode);
+			stopLobbyUpdates = newLobbyState(partyCode);
 
 			// Listen for game start event
 			onGameStarted((data) => {
@@ -57,9 +66,16 @@ const StartGameScreen = () => {
 			});
 		}
 
+		// After a reconnect or wake, fetch the lobby again (this also puts the socket back in the room).
+		const stopResync = partyCode ? onResync(() => requestLobbyState(partyCode)) : undefined;
+
 		// Cleanup listener on unmount
 		return () => {
 			offGameStarted();
+			stopResync?.();
+			stopLobby?.();
+			stopLobbyUpdates?.();
+			if (partyCode) leaveParty(partyCode);
 		};
 	}, []);
 
@@ -176,12 +192,18 @@ const StartGameScreen = () => {
 					House rules
 				</button>
 			)}
-			<Button
-				className="center"
-				disabled={state.players?.length < 3}
-				onClick={handleStartGame}
-				text={'Start the game'}
-			/>
+			{isHost ? (
+				<Button
+					className="center"
+					disabled={state.players?.length < 3}
+					onClick={handleStartGame}
+					text={'Start the game'}
+				/>
+			) : (
+				<p className="m-0 text-center font-bold text-paper" role="status">
+					{hostName ? `Waiting for ${hostName} to start the game.` : 'Waiting for the host to start the game.'}
+				</p>
+			)}
 		</div>
 	)
 

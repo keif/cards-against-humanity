@@ -16,7 +16,7 @@ import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { RoundInterface } from '@/models/types';
-import game, { checkAllGamesForAdvancement, checkGameForAdvancement } from '@/schema';
+import game, { checkAllGamesForAdvancement, checkGameForAdvancement, startGameAsHost } from '@/schema';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
 import morgan from 'morgan';
@@ -216,7 +216,6 @@ io.use((socket, next) => {
 	logger.info('Socket handshake attempt', {
 		socketId: socket.id,
 		hasCookies: !!req.headers.cookie,
-		cookies: req.headers.cookie,
 		hasSession: !!session,
 		sessionID: session?.id,
 		initialized: session?.initialized
@@ -270,8 +269,7 @@ const partySessionIDs = (partyCode: string): Set<string> => {
 app.get('/session', (req, res) => {
 	logger.info('Session endpoint accessed', {
 		sessionID: req.session.id,
-		hasCookie: !!req.headers.cookie,
-		cookieHeader: req.headers.cookie
+		hasCookie: !!req.headers.cookie
 	});
 	res.json({
 		sessionID: req.session.id,
@@ -293,10 +291,12 @@ io.on('connection', (socket) => {
   		ip: socket.handshake.address
   	});
 
-	// Let the rest of the party refetch, so the game-over screen can hand hosting to someone still here.
+	// Let the rest of the party refetch, so the game-over screen and the lobby can hand hosting to someone still here.
 	socket.on('disconnecting', () => {
 		for (const room of socket.rooms) {
 			if (room !== socket.id) socket.to(room).emit('newGameState');
+			// The lobby may need to hand the Start button to the next player.
+			if (room !== socket.id) socket.to(room).emit('newLobbyState');
 		}
 	});
 
@@ -316,15 +316,31 @@ io.on('connection', (socket) => {
 	socket.on('getLobbyState', async (partyCode) => {
 		console.group(`${sessionID} | getLobbyState`);
 		console.log("partyCode:", partyCode);
+		// A socket arriving in the room (first visit or after a reconnect) can change who is host,
+		// so the rest of the lobby refetches once. Fetches from sockets already here don't broadcast.
+		const arriving = !socket.rooms.has(partyCode);
 		socket.join(partyCode);
+		if (arriving) socket.to(partyCode).emit('newLobbyState');
 
 		let response = await game.getLobbyState(partyCode, sessionID, (success, message) => {
 			console.log(`Round ended, going to judge-selecting ${success} | ${message}`)
 			io.to(partyCode).emit('newGameState');
-		});
+		}, undefined, partySessionIDs(partyCode));
 		console.log('response:', response);
 		console.groupEnd();
 		socket.emit('getLobbyState', response);
+	});
+
+	// The lobby screen closed (the player went elsewhere in the app, or on to the game, whose
+	// screen rejoins the room when it asks for round state). Leave the room so this tab no longer
+	// counts as present: otherwise an absent host would keep everyone else from starting.
+	socket.on('leaveParty', (partyCode) => {
+		const partyCodeValidation = InputValidator.validatePartyCode(partyCode);
+		if (!partyCodeValidation.isValid) return;
+		const code = partyCodeValidation.sanitizedValue!;
+		if (!socket.rooms.has(code)) return;
+		socket.leave(code);
+		socket.to(code).emit('newLobbyState');
 	});
 
 	socket.on('joinParty', async ({ partyCode, name, gameConfig }) => {
@@ -373,6 +389,12 @@ io.on('connection', (socket) => {
 
 		const sanitizedPartyCode = partyCodeValidation.sanitizedValue!;
 
+		// Only the host can start; the start is remembered for players who were offline for it.
+		if (!startGameAsHost(sanitizedPartyCode, sessionID, partySessionIDs(sanitizedPartyCode))) {
+			logger.warn('Start refused: not the host', { partyCode: sanitizedPartyCode, sessionID });
+			socket.emit('error', { message: 'Only the host can start the game' });
+			return;
+		}
 		// Notify all clients in the party to navigate to game view
 		logger.info('Game started', { partyCode: sanitizedPartyCode, startedBy: sessionID });
 		io.to(sanitizedPartyCode).emit('gameStarted', { partyCode: sanitizedPartyCode });

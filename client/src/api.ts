@@ -90,8 +90,13 @@ async function initializeSocketConnection() {
 	});
 
 	// Set up event listeners
+	let hasConnected = false;
 	realSocket.on("connect", () => {
 		console.log('✅ Connected to server with socket ID:', realSocket?.id);
+		setConnected(true);
+		// Updates sent while we were offline are gone; have the open screen fetch fresh state.
+		if (hasConnected) resync();
+		hasConnected = true;
 	});
 
 	realSocket.on("connect_error", (err: Error) => {
@@ -100,6 +105,7 @@ async function initializeSocketConnection() {
 
 	realSocket.on("disconnect", (reason: string) => {
 		console.log('🔌 Disconnected:', reason);
+		setConnected(false);
 	});
 
 	realSocket.on("error", (error: { message: string }) => {
@@ -107,20 +113,66 @@ async function initializeSocketConnection() {
 	});
 }
 
+// Reconnect handling. A screen registers how to refetch its state; that runs after the socket
+// reconnects, and when the page becomes visible again, since a phone that slept can still look
+// connected until the ping timeout (pingInterval + pingTimeout, about 85s) runs out.
+const resyncHandlers = new Set<() => void>();
+const resync = () => resyncHandlers.forEach(handler => handler());
+
+export function onResync(handler: () => void): () => void {
+	resyncHandlers.add(handler);
+	return () => { resyncHandlers.delete(handler); };
+}
+
+if (typeof document !== 'undefined') {
+	document.addEventListener('visibilitychange', () => {
+		if (document.visibilityState === 'visible' && realSocket?.connected) resync();
+	});
+}
+
+// Connection status for the "Reconnecting" banner. Starts true so nothing shows before the
+// first connection; it only turns false after a connection drops.
+let connected = true;
+const connectionListeners = new Set<(connected: boolean) => void>();
+const setConnected = (value: boolean) => {
+	if (value === connected) return;
+	connected = value;
+	connectionListeners.forEach(listener => listener(value));
+};
+
+export function onConnectionChange(listener: (connected: boolean) => void): () => void {
+	connectionListeners.add(listener);
+	listener(connected);
+	return () => { connectionListeners.delete(listener); };
+}
+
 // StartGameScreen
 export function joinParty({ partyCode, name, gameConfig }: { partyCode: string; name: string; gameConfig?: import('./types').GameConfig }) {
 	socket.emit('joinParty', { partyCode, name, gameConfig });
 }
 
-export function getLobbyState(partyCode: string, cb: (response: LobbyStateResponse) => void) {
+// Returns a function that removes the listener, so a closed lobby can't act on later replies.
+export function getLobbyState(partyCode: string, cb: (response: LobbyStateResponse) => void): () => void {
+	const handler = (response: LobbyStateResponse) => cb(response);
 	socket.emit('getLobbyState', partyCode);
-	socket.on('getLobbyState', (response: LobbyStateResponse) => cb(response));
+	socket.on('getLobbyState', handler);
+	return () => socket.off('getLobbyState', handler);
 }
 
-export function newLobbyState(partyCode: string) {
-	socket.on('newLobbyState', () => {
-		socket.emit('getLobbyState', partyCode);
-	});
+// Ask again without adding another listener (getLobbyState's listener gets the reply).
+export function requestLobbyState(partyCode: string) {
+	socket.emit('getLobbyState', partyCode);
+}
+
+// The lobby closed: stop counting this tab as present in the party (see the server's leaveParty).
+export function leaveParty(partyCode: string) {
+	socket.emit('leaveParty', partyCode);
+}
+
+export function newLobbyState(partyCode: string): () => void {
+	const handler = () => socket.emit('getLobbyState', partyCode);
+	socket.on('newLobbyState', handler);
+	return () => socket.off('newLobbyState', handler);
 }
 
 export function startGame(partyCode: string) {
@@ -140,6 +192,11 @@ export function offGameStarted() {
 export function getPlayerRoundState(partyCode: string, cb: (roundState: RoundInterface | null) => void) {
 	socket.emit('getPlayerRoundState', partyCode);
 	socket.on('getPlayerRoundState', (roundState: RoundInterface | null) => cb(roundState));
+}
+
+// Ask again without adding another listener (getPlayerRoundState's listener gets the reply).
+export function requestPlayerRoundState(partyCode: string) {
+	socket.emit('getPlayerRoundState', partyCode);
 }
 
 export function newGameState(partyCode: string) {

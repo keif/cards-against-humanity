@@ -15,7 +15,7 @@ import Top from '@/components/Top/Top';
 
 // Import Helper Libraries
 import { ROUTE_PARAM } from '@/App';
-import { discardCard, endGameWithHaiku, endRound, restartGame, getPlayerRoundState, judgeSelectCard, newGameState, offCardDiscarded, onCardDiscarded, playCard, rebootHand } from '@/api';
+import { discardCard, endGameWithHaiku, endRound, restartGame, getPlayerRoundState, judgeSelectCard, newGameState, offCardDiscarded, onCardDiscarded, onResync, playCard, rebootHand, requestPlayerRoundState } from '@/api';
 import { A, CardProps, Q, plainText } from '@/components/Card/Card';
 import { ELIMINATION_VOTING, HAIKU_CARD_ID, JUDGE_SELECTING, JUDGE_WAITING, PLAYER_SELECTING, VIEWING_WINNER } from '@/constants/constants';
 import { DndProvider } from 'react-dnd';
@@ -319,6 +319,8 @@ const PlayerSelectionScreen = () => {
 			getPlayerRoundState(partyCode, newState);
 			// subscribe to newGameState events
 			newGameState(partyCode);
+			// After a reconnect or wake, fetch the round again: updates sent while offline are gone.
+			return onResync(() => requestPlayerRoundState(partyCode));
 		}
 	}, []);
 

@@ -9,14 +9,21 @@ import type { LobbyStateResponse } from '@/types';
 // Capture the lobby callback so tests can replay server broadcasts.
 let lobbyCallback: ((response: LobbyStateResponse) => void) | undefined;
 const joinParty = vi.fn();
+let resyncHandler: (() => void) | undefined;
+const requestLobbyState = vi.fn();
+const stopLobbyUpdates = vi.fn();
+const leaveParty = vi.fn();
 
 vi.mock('@/api', () => ({
-	getLobbyState: (_code: string, cb: (response: LobbyStateResponse) => void) => { lobbyCallback = cb; },
-	newLobbyState: vi.fn(),
+	getLobbyState: (_code: string, cb: (response: LobbyStateResponse) => void) => { lobbyCallback = cb; return () => { lobbyCallback = undefined; }; },
+	newLobbyState: () => stopLobbyUpdates,
+	leaveParty: (...args: unknown[]) => leaveParty(...args),
 	joinParty: (...args: unknown[]) => joinParty(...args),
 	startGame: vi.fn(),
 	onGameStarted: vi.fn(),
 	offGameStarted: vi.fn(),
+	onResync: (handler: () => void) => { resyncHandler = handler; return () => { resyncHandler = undefined; }; },
+	requestLobbyState: (...args: unknown[]) => requestLobbyState(...args),
 }));
 
 const { default: StartGameScreen } = await import('./StartGameScreen');
@@ -26,6 +33,7 @@ const renderLobby = () => render(
 		<MemoryRouter initialEntries={['/join/qaround1']}>
 			<Routes>
 				<Route path="/join/:partyCode" element={<StartGameScreen />} />
+				<Route path="/:partyCode" element={<p>In the game</p>} />
 			</Routes>
 		</MemoryRouter>
 	</DndProvider>
@@ -63,5 +71,76 @@ describe('StartGameScreen lobby', () => {
 		broadcast({ currentPlayer: { name: 'Cat', pID: 3 }, players: ['Alice', 'Bob', 'Cat'] });
 		expect(screen.getByText('Cat')).toBeInTheDocument();
 		expect(screen.queryByPlaceholderText('Enter Name Here')).toBeNull();
+	});
+});
+
+describe('StartGameScreen after a reconnect', () => {
+	beforeEach(() => {
+		lobbyCallback = undefined;
+		resyncHandler = undefined;
+		requestLobbyState.mockClear();
+	});
+
+	it('asks for the lobby again when the connection comes back', () => {
+		renderLobby();
+		expect(resyncHandler).toBeDefined();
+		act(() => resyncHandler?.());
+		expect(requestLobbyState).toHaveBeenCalledWith('qaround1');
+	});
+
+	it('stops listening when the lobby closes, so a later reply cannot navigate', () => {
+		const { unmount } = renderLobby();
+		unmount();
+		expect(resyncHandler).toBeUndefined();
+		expect(lobbyCallback).toBeUndefined();
+		expect(stopLobbyUpdates).toHaveBeenCalled();
+		// The tab no longer counts as present, so an absent host can't block the start.
+		expect(leaveParty).toHaveBeenCalledWith('qaround1');
+	});
+
+	it('sends a joined player into a game that started while they were offline', async () => {
+		renderLobby();
+		await broadcast({ players: ['Alice', 'Bob', 'Cath'], currentPlayer: { name: 'Cath', pID: 2 }, started: true });
+		expect(screen.getByText('In the game')).toBeInTheDocument();
+	});
+
+	it('keeps someone who has not joined in the lobby, even once the game has started', async () => {
+		renderLobby();
+		await broadcast({ players: ['Alice', 'Bob', 'Cath'], currentPlayer: null, started: true });
+		expect(screen.queryByText('In the game')).toBeNull();
+	});
+});
+
+describe('StartGameScreen host controls', () => {
+	beforeEach(() => {
+		lobbyCallback = undefined;
+	});
+
+	it('shows Start only to the host the server names', async () => {
+		renderLobby();
+		await broadcast({ players: ['Alice', 'Bob', 'Cath'], currentPlayer: { name: 'Alice', pID: 0 }, isHost: true, hostName: 'Alice' });
+		expect(screen.getByRole('button', { name: 'Start the game' })).toBeEnabled();
+		expect(screen.queryByText(/Waiting for/)).toBeNull();
+	});
+
+	it('tells everyone else who will start the game', async () => {
+		renderLobby();
+		await broadcast({ players: ['Alice', 'Bob', 'Cath'], currentPlayer: { name: 'Bob', pID: 1 }, isHost: false, hostName: 'Alice' });
+		expect(screen.queryByRole('button', { name: 'Start the game' })).toBeNull();
+		expect(screen.getByRole('status')).toHaveTextContent('Waiting for Alice to start the game.');
+	});
+
+	it('hands the Start button over when the host leaves', async () => {
+		renderLobby();
+		await broadcast({ players: ['Alice', 'Bob', 'Cath'], currentPlayer: { name: 'Bob', pID: 1 }, isHost: false, hostName: 'Alice' });
+		await broadcast({ players: ['Alice', 'Bob', 'Cath'], currentPlayer: { name: 'Bob', pID: 1 }, isHost: true, hostName: 'Bob' });
+		expect(screen.getByRole('button', { name: 'Start the game' })).toBeInTheDocument();
+	});
+
+	it('shows a host name as text, not markup', async () => {
+		renderLobby();
+		await broadcast({ players: ['<b>x</b>', 'Bob', 'Cath'], currentPlayer: { name: 'Bob', pID: 1 }, isHost: false, hostName: '<img src=x onerror=alert(1)>' });
+		expect(screen.getByRole('status')).toHaveTextContent('Waiting for <img src=x onerror=alert(1)> to start the game.');
+		expect(document.querySelector('img[src="x"]')).toBeNull();
 	});
 });
