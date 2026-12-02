@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GAME_CONFIG, GameConfig } from '@/types';
 import GameConfigModal from './GameConfigModal';
+import { getCommunityPackCount } from '@/api';
+
+vi.mock('@/api', () => ({ getCommunityPackCount: vi.fn(() => Promise.resolve({ answers: 0, prompts: 0 })) }));
 
 const renderModal = (initialConfig: GameConfig = DEFAULT_GAME_CONFIG) => {
 	const onSave = vi.fn();
@@ -97,7 +100,7 @@ describe('GameConfigModal card packs', () => {
 		const base = within(packs()).getByRole('checkbox', { name: /Base game/ });
 		expect(base).toBeChecked();
 		expect(base).toBeDisabled();
-		expect(within(packs()).getAllByRole('checkbox')).toHaveLength(10);
+		expect(within(packs()).getAllByRole('checkbox')).toHaveLength(11);
 		expect(screen.getByText('The base game is always in. Dealing 458 answers and 90 prompts.')).toBeInTheDocument();
 	});
 
@@ -130,5 +133,35 @@ describe('GameConfigModal card packs', () => {
 		const { packs: _omit, ...withoutPacks } = DEFAULT_GAME_CONFIG;
 		renderModal(withoutPacks as GameConfig);
 		expect(within(packs()).getAllByRole('checkbox').filter(box => (box as HTMLInputElement).checked)).toHaveLength(1);
+	});
+
+	describe('Community', () => {
+		it('shows the live count and adds its cards to the deal', async () => {
+			vi.mocked(getCommunityPackCount).mockResolvedValueOnce({ answers: 6, prompts: 3 });
+			const onSave = renderModal();
+			expect(await within(packs()).findByText('9 cards')).toBeInTheDocument();
+			const community = within(packs()).getByRole('checkbox', { name: /Community/ });
+			expect(community).toBeEnabled();
+			await userEvent.click(community);
+			expect(screen.getByText('The base game is always in. Dealing 464 answers and 93 prompts.')).toBeInTheDocument();
+			await userEvent.click(within(packs()).getByRole('checkbox', { name: /First Expansion/ }));
+			await save();
+			expect((onSave.mock.calls[0][0] as GameConfig).packs).toEqual(['Base', 'CAHe1', 'Community']);
+		});
+
+		it('is disabled when no cards are approved yet', async () => {
+			renderModal();
+			expect(await within(packs()).findByText('No approved cards yet')).toBeInTheDocument();
+			expect(within(packs()).getByRole('checkbox', { name: /Community/ })).toBeDisabled();
+		});
+
+		it('is disabled, and says so, when the count fails to load', async () => {
+			vi.mocked(getCommunityPackCount).mockRejectedValueOnce(new Error('offline'));
+			renderModal({ ...DEFAULT_GAME_CONFIG, packs: ['Base', 'Community'] });
+			expect(await within(packs()).findByText("Couldn't load community cards")).toBeInTheDocument();
+			const community = within(packs()).getByRole('checkbox', { name: /Community/ });
+			expect(community).toBeDisabled();
+			expect(community).not.toBeChecked();
+		});
 	});
 });

@@ -3,8 +3,9 @@ import logger from '@/utils/logger';
 
 // Every pack a party can deal. Base is always in; the rest are optional add-ons. Pack names
 // become Redis keys (cards:official:{pack}:{type}), so only names on this list are accepted.
+// Community deals approved player cards (see CardService.getCommunityCards).
 export const BASE_PACK = 'Base';
-export const ADD_ON_PACKS = ['CAHe1', 'CAHe2', 'CAHe3', 'CAHgrognards', 'CAHweeaboo', 'CAHxmas', 'NSFH', 'NEIndy', 'Image1'] as const;
+export const ADD_ON_PACKS = ['CAHe1', 'CAHe2', 'CAHe3', 'CAHgrognards', 'CAHweeaboo', 'CAHxmas', 'NSFH', 'NEIndy', 'Image1', 'Community'] as const;
 
 // Base first, then the chosen add-ons in a fixed order, each once. Anything else is dropped.
 export const normalizePacks = (packs: unknown): string[] => {

@@ -1,6 +1,6 @@
 // external imports
 import { useState } from "react";
-import { SITE_NAME } from "@/constants/constants";
+import { COMMUNITY_PACK, SITE_NAME } from "@/constants/constants";
 import { ItemTypes } from "@/types";
 import { useDrag } from "react-dnd";
 
@@ -96,7 +96,7 @@ export interface CardProps {
 	text?: string;
 }
 
-const Card = ({ cardType, className, disableDrag, id, isSelected, link, numAnswers, onClick, onDiscard, status, style, text }: CardProps) => {
+const Card = ({ cardType, className, disableDrag, expansion, id, isSelected, link, numAnswers, onClick, onDiscard, status, style, text }: CardProps) => {
 	const [copied, setCopied] = useState(false);
 
 	const handleCopyLink = async () => {
@@ -120,7 +120,9 @@ const Card = ({ cardType, className, disableDrag, id, isSelected, link, numAnswe
 				)}
 				<div className={`w-[200px] h-[275px] max-[380px]:w-[144px] max-[380px]:h-[198px] card-text ${questionTextSize(formattedText)} hyphens-auto [hyphenate-limit-chars:10_4_4] rounded-lg p-4 max-[380px]:p-[11px] break-words relative z-[1] select-none bg-pink text-ink shadow-card flex flex-col justify-between ${className}`}>
 					<p className="m-0" dangerouslySetInnerHTML={{ __html: formattedText }} />
-					<CardFoot id={id} label="PHUCKING CARDS" shortLabel="PC" />
+					{expansion === COMMUNITY_PACK
+						? <CardFoot id={id} label="COMMUNITY" />
+						: <CardFoot id={id} label="PHUCKING CARDS" shortLabel="PC" />}
 				</div>
 				{
 					status &&
@@ -230,7 +232,8 @@ const Card = ({ cardType, className, disableDrag, id, isSelected, link, numAnswe
 					{onDiscard && <span className="float-right w-4 h-4" aria-hidden="true" />}
 					<p className="m-0" dangerouslySetInnerHTML={{ __html: text || '' }} />
 				</div>
-				<CardFoot id={id} />
+				{/* Below 380px the answer card can't fit "COMMUNITY" beside a six-digit number. */}
+				{expansion === COMMUNITY_PACK ? <CardFoot id={id} label="COMMUNITY" shortLabel="CMTY" /> : <CardFoot id={id} />}
 			</div>
 		);
 	}

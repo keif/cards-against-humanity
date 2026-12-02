@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { GameConfig, DEFAULT_GAME_CONFIG } from '../../types';
 import { getWinnerMode, setWinnerMode, WinnerMode } from '@/utils/gameConfig';
-import { CARD_PACKS } from '@/constants/constants';
+import { CARD_PACKS, COMMUNITY_PACK } from '@/constants/constants';
+import { getCommunityPackCount } from '@/api';
 
 interface GameConfigModalProps {
 	isOpen: boolean;
@@ -17,6 +18,18 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 	initialConfig = DEFAULT_GAME_CONFIG
 }) => {
 	const [config, setConfig] = useState<GameConfig>(() => setWinnerMode(initialConfig, getWinnerMode(initialConfig.enabledRules)));
+	// Approved player cards change as moderators work, so the Community count is fetched live.
+	// null while loading; 'error' if the count couldn't be loaded.
+	const [community, setCommunity] = useState<{ answers: number; prompts: number } | 'error' | null>(null);
+
+	useEffect(() => {
+		if (!isOpen) return;
+		let cancelled = false;
+		getCommunityPackCount()
+			.then(count => { if (!cancelled) setCommunity(count); })
+			.catch(() => { if (!cancelled) setCommunity('error'); });
+		return () => { cancelled = true; };
+	}, [isOpen]);
 
 	if (!isOpen) return null;
 
@@ -56,11 +69,15 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 	const togglePack = (pack: string) => {
 		const next = new Set(chosenPacks);
 		if (next.has(pack)) next.delete(pack); else next.add(pack);
-		setConfig({ ...config, packs: CARD_PACKS.map(p => p.id).filter(id => id === 'Base' || next.has(id)) });
+		setConfig({ ...config, packs: [...CARD_PACKS.map(p => p.id), COMMUNITY_PACK].filter(id => id === 'Base' || next.has(id)) });
 	};
-	const dealt = CARD_PACKS.filter(p => p.id === 'Base' || chosenPacks.has(p.id));
+	const communityCount = community && community !== 'error' ? community : { answers: 0, prompts: 0 };
+	const communityTotal = communityCount.answers + communityCount.prompts;
+	const communityOn = chosenPacks.has(COMMUNITY_PACK) && communityTotal > 0;
+	const dealt = [...CARD_PACKS.filter(p => p.id === 'Base' || chosenPacks.has(p.id)), ...(communityOn ? [communityCount] : [])];
 	const dealtAnswers = dealt.reduce((sum, p) => sum + p.answers, 0);
 	const dealtPrompts = dealt.reduce((sum, p) => sum + p.prompts, 0);
+	const communityNote = community === null ? 'Loading…' : community === 'error' ? "Couldn't load community cards" : communityTotal === 0 ? 'No approved cards yet' : `${communityTotal} cards`;
 
 	// Only one of these can decide a round, so they're a single choice rather than checkboxes.
 	const winnerModes: { mode: WinnerMode; label: string; description: string }[] = [
@@ -210,6 +227,19 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 									</label>
 								);
 							})}
+							<label
+								className={`flex items-center gap-3 border-2 rounded-lg px-3 min-h-[52px] transition-colors ${communityOn ? 'border-pink' : 'border-paper-shade'} ${communityTotal > 0 ? 'cursor-pointer hover:border-ink-muted' : 'cursor-not-allowed opacity-60'}`}
+							>
+								<input
+									type="checkbox"
+									checked={communityOn}
+									disabled={communityTotal === 0}
+									onChange={() => togglePack(COMMUNITY_PACK)}
+									className="w-5 h-5 accent-pink shrink-0"
+								/>
+								<span className="flex-1 min-w-0 font-bold leading-tight">Community</span>
+								<span className="font-mono text-xs text-ink-muted shrink-0">{communityNote}</span>
+							</label>
 						</div>
 					</section>
 

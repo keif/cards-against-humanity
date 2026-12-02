@@ -29,6 +29,19 @@ export interface DuplicateInfo {
 	duplicateExpansion?: string;
 }
 
+// Pack name for approved player-submitted cards. They're dealt from cards:user:approved:*, not the
+// official sets, and their text is escaped because the game renders card text as HTML.
+export const COMMUNITY_PACK = 'Community';
+
+const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+export const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, ch => HTML_ESCAPES[ch]);
+
+// Prompts ask for 1 to 3 answers; anything else a client sends becomes Pick 1 or is capped at 3.
+const pickCount = (n: unknown): number => {
+	const picks = Math.trunc(Number(n));
+	return Number.isFinite(picks) ? Math.min(Math.max(picks, 1), 3) : 1;
+};
+
 // First id handed to a user-submitted card; official cards use ids below it.
 export const USER_CARD_ID_START = 100000;
 
@@ -93,6 +106,7 @@ export class CardService {
 	 */
 	async getShuffledAnswerCards(expansion: string = 'Base'): Promise<Card[]> {
 		try {
+			if (expansion === COMMUNITY_PACK) return shuffle(await this.getCommunityCards('A'));
 			const cardIds = await this.redis.smembers(`cards:official:${expansion}:A`);
 
 			if (cardIds.length === 0) {
@@ -121,14 +135,17 @@ export class CardService {
 	 */
 	async getShuffledQuestionCards(expansion: string = 'Base', numAnswers?: number): Promise<Card[]> {
 		try {
-			const cardIds = await this.redis.smembers(`cards:official:${expansion}:Q`);
-
-			if (cardIds.length === 0) {
-				logger.warn('No question cards found for expansion', { expansion });
-				return [];
+			let cards: Card[];
+			if (expansion === COMMUNITY_PACK) {
+				cards = await this.getCommunityCards('Q');
+			} else {
+				const cardIds = await this.redis.smembers(`cards:official:${expansion}:Q`);
+				if (cardIds.length === 0) {
+					logger.warn('No question cards found for expansion', { expansion });
+					return [];
+				}
+				cards = await this.getCardsByIds(cardIds.map(Number));
 			}
-
-			const cards = await this.getCardsByIds(cardIds.map(Number));
 
 			const filteredCards = cards.filter(card => numAnswers === undefined
 				|| (numAnswers === 0 ? card.numAnswers > 1 : card.numAnswers === numAnswers));
@@ -303,7 +320,7 @@ export class CardService {
 			id: cardId,
 			cardType: card.cardType,
 			text: card.text,
-			numAnswers: card.numAnswers,
+			numAnswers: card.cardType === 'Q' ? pickCount(card.numAnswers) : 0,
 			expansion: 'user-generated',
 			source: 'user',
 			userId: card.userId,
@@ -391,6 +408,48 @@ export class CardService {
 	async getApprovedUserCards(cardType: 'A' | 'Q'): Promise<Card[]> {
 		const cardIds = await this.redis.zrange(`cards:user:approved:${cardType}`, 0, -1);
 		return this.getCardsByIds(cardIds.map(Number));
+	}
+
+	/**
+	 * Approved player cards ready to deal, as the Community pack. Only entries that really are
+	 * approved user cards count: a stale list entry pointing at an official card (from before
+	 * user ids started at USER_CARD_ID_START) or at a card no longer approved is skipped.
+	 * Prompts must ask for 1 to 3 answers. Text is HTML-escaped for the game's card renderer.
+	 */
+	async getCommunityCards(cardType: 'A' | 'Q'): Promise<Card[]> {
+		const ids = (await this.redis.zrange(`cards:user:approved:${cardType}`, 0, -1))
+			.map(Number)
+			.filter(id => Number.isInteger(id) && id >= USER_CARD_ID_START);
+		if (ids.length === 0) return [];
+
+		const pipeline = this.redis.pipeline();
+		ids.forEach(id => pipeline.hgetall(`card:${id}`));
+		const results = (await pipeline.exec()) ?? [];
+
+		const cards: Card[] = [];
+		for (const [err, raw] of results) {
+			const data = raw as Record<string, string> | null;
+			if (err || !data || data.source !== 'user' || data.status !== 'approved' || data.cardType !== cardType || !data.text) continue;
+			const numAnswers = cardType === 'Q' ? Number(data.numAnswers) : 0;
+			if (cardType === 'Q' && !(Number.isInteger(numAnswers) && numAnswers >= 1 && numAnswers <= 3)) continue;
+			cards.push({
+				id: Number(data.id),
+				cardType,
+				text: escapeHtml(data.text),
+				numAnswers,
+				expansion: COMMUNITY_PACK,
+				createdAt: data.createdAt,
+			});
+		}
+		return cards;
+	}
+
+	/**
+	 * How many Community cards a game would deal, for the pack picker.
+	 */
+	async getCommunityCardCounts(): Promise<{ answers: number; prompts: number }> {
+		const [answers, prompts] = await Promise.all([this.getCommunityCards('A'), this.getCommunityCards('Q')]);
+		return { answers: answers.length, prompts: prompts.length };
 	}
 
 	/**

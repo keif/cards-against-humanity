@@ -113,6 +113,11 @@ describe('normalizePacks', () => {
 		expect(normalizePacks(['NSFH', 'CAHe1', 'NSFH', 'Base'])).toEqual(['Base', 'CAHe1', 'NSFH']);
 	});
 
+	it('accepts the Community pack, last', () => {
+		expect(normalizePacks(['Community', 'CAHe1'])).toEqual(['Base', 'CAHe1', 'Community']);
+		expect(normalizePacks(['community', 'Community:A'])).toEqual(['Base']);
+	});
+
 	it('drops anything that is not a known pack, so client input never becomes a Redis key', () => {
 		expect(normalizePacks(['CAHe1', 'Base:A', '*', '../Base', 'cards:official:Base:Q', 'nsfh', '', 42, { pack: 'NSFH' }, null]))
 			.toEqual(['Base', 'CAHe1']);
@@ -133,7 +138,8 @@ describe('client CARD_PACKS', () => {
 		.map(([, id, answers, prompts]) => ({ id, answers: Number(answers), prompts: Number(prompts) }));
 
 	it('lists the same packs as the server, in the same order', () => {
-		expect(entries.map(e => e.id)).toEqual([BASE_PACK, ...ADD_ON_PACKS]);
+		// Community has a live count instead of a CARD_PACKS entry.
+		expect(entries.map(e => e.id)).toEqual([BASE_PACK, ...ADD_ON_PACKS.filter(p => p !== 'Community')]);
 	});
 
 	it('shows the real number of answers and prompts in each pack', () => {

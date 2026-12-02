@@ -224,6 +224,20 @@ export async function getCommunityCards(options: {
 }
 
 /**
+ * How many approved player cards the Community pack would deal right now
+ */
+export async function getCommunityPackCount(): Promise<{ answers: number; prompts: number }> {
+	const response = await fetch(`${SERVER_URL}/api/cards/community/count`, {
+		credentials: 'include',
+		headers: { 'Accept': 'application/json' }
+	});
+	if (!response.ok) {
+		throw new Error('Failed to count community cards');
+	}
+	return response.json();
+}
+
+/**
  * Cast a vote on a card
  * @param cardId - Card ID to vote on
  * @param voteType - Type of vote ('up', 'down', 'duplicate')

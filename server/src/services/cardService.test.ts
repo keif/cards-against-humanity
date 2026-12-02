@@ -37,3 +37,74 @@ describe('CardService user card ids', () => {
 		expect(await service.submitUserCard({ cardType: 'Q', text: 'Why _?', numAnswers: 1, expansion: 'user-generated', userId: 'u1' } as any)).toBe(USER_CARD_ID_START + 42);
 	});
 });
+
+describe('Community pack', () => {
+	const service = new CardService(redis as any);
+	// Adds a card hash and, when listed, its id to the approved list for its type.
+	const addCard = async (id: number, fields: Record<string, string | number>, listed = true) => {
+		await redis.hset(`card:${id}`, { id, source: 'user', status: 'approved', cardType: 'A', numAnswers: 0, text: `Card ${id}`, ...fields });
+		if (listed) await redis.zadd(`cards:user:approved:${fields.cardType ?? 'A'}`, 1, id);
+	};
+
+	beforeEach(async () => {
+		await redis.flushdb();
+	});
+
+	it('deals only approved player cards', async () => {
+		await addCard(USER_CARD_ID_START, {});
+		await addCard(USER_CARD_ID_START + 1, { status: 'pending' });
+		await addCard(USER_CARD_ID_START + 2, { status: 'rejected' });
+		await addCard(USER_CARD_ID_START + 3, { source: 'official' });
+		await addCard(USER_CARD_ID_START + 4, { cardType: 'Q', numAnswers: 1 }, false);
+		await redis.zadd('cards:user:approved:A', 1, USER_CARD_ID_START + 4); // listed under the wrong type
+		await addCard(12, {}); // an old id that collided with an official card
+		await redis.zadd('cards:user:approved:A', 1, USER_CARD_ID_START + 99); // hash gone
+
+		const cards = await service.getShuffledAnswerCards('Community');
+		expect(cards.map(c => c.id)).toEqual([USER_CARD_ID_START]);
+		expect(cards[0]).toMatchObject({ cardType: 'A', numAnswers: 0, expansion: 'Community' });
+	});
+
+	it('escapes card text so it renders as text, not HTML', async () => {
+		await addCard(USER_CARD_ID_START, { text: '<img src=x onerror=alert(1)>' });
+		await addCard(USER_CARD_ID_START + 1, { text: `Tom & Jerry's "<3"` });
+		await addCard(USER_CARD_ID_START + 2, { text: '<script>alert(1)</script>' });
+
+		const texts = (await service.getCommunityCards('A')).map(c => c.text).sort();
+		expect(texts).toEqual([
+			'&lt;img src=x onerror=alert(1)&gt;',
+			'&lt;script&gt;alert(1)&lt;/script&gt;',
+			'Tom &amp; Jerry&#39;s &quot;&lt;3&quot;',
+		]);
+	});
+
+	it('deals prompts asking for 1 to 3 answers and skips the rest', async () => {
+		for (const [offset, numAnswers] of [[0, 1], [1, 2], [2, 3], [3, 0], [4, 4], [5, 50], [6, 'two'], [7, 1.5]] as const) {
+			await addCard(USER_CARD_ID_START + offset, { cardType: 'Q', numAnswers, text: 'Why _?' });
+		}
+		const prompts = await service.getShuffledQuestionCards('Community');
+		expect(prompts.map(c => c.numAnswers).sort()).toEqual([1, 2, 3]);
+		// The multi-answer filter applies to Community prompts too.
+		expect((await service.getShuffledQuestionCards('Community', 0)).map(c => c.numAnswers).sort()).toEqual([2, 3]);
+	});
+
+	it('counts what a game would deal', async () => {
+		expect(await service.getCommunityCardCounts()).toEqual({ answers: 0, prompts: 0 });
+		await addCard(USER_CARD_ID_START, {});
+		await addCard(USER_CARD_ID_START + 1, { status: 'pending' });
+		await addCard(USER_CARD_ID_START + 2, { cardType: 'Q', numAnswers: 2 });
+		await addCard(USER_CARD_ID_START + 3, { cardType: 'Q', numAnswers: 9 });
+		expect(await service.getCommunityCardCounts()).toEqual({ answers: 1, prompts: 1 });
+	});
+
+	it('stores submitted prompts as Pick 1 to Pick 3', async () => {
+		const submit = (numAnswers: unknown, cardType = 'Q') =>
+			service.submitUserCard({ cardType, text: 'Why _?', numAnswers, expansion: 'user-generated', userId: 'u1' } as any);
+		const picks = [];
+		for (const n of [2, 3, 50, 0, -4, 'abc', null, 2.9]) {
+			picks.push(Number(await redis.hget(`card:${await submit(n)}`, 'numAnswers')));
+		}
+		expect(picks).toEqual([2, 3, 3, 1, 1, 1, 1, 2]);
+		expect(await redis.hget(`card:${await submit(3, 'A')}`, 'numAnswers')).toBe('0');
+	});
+});

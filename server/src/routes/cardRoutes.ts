@@ -666,6 +666,23 @@ router.post('/reject/:id', requireModerator, async (req: Request, res: Response)
 });
 
 /**
+ * How many Community pack cards a game would deal right now, for the pack picker
+ * GET /api/cards/community/count -> { answers, prompts }
+ */
+router.get('/community/count', async (_req: Request, res: Response) => {
+	try {
+		const cardService = getCardService();
+		if (!cardService) {
+			return res.status(503).json({ error: 'Card service unavailable' });
+		}
+		res.json(await cardService.getCommunityCardCounts());
+	} catch (error) {
+		logger.error('Error counting community cards', { error: error instanceof Error ? error.message : String(error) });
+		res.status(500).json({ error: 'Failed to count community cards' });
+	}
+});
+
+/**
  * Get approved user cards
  * GET /api/cards/approved?type=A
  */
