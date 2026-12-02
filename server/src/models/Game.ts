@@ -1217,6 +1217,18 @@ class Game implements GameInterface {
 	// were refilled when they were played) and the next round starts with the next judge.
 	private skipRoundWithoutJudge(round: RoundInterface): void {
 		const judgeName = round.roundJudge?.name ?? 'The judge';
+		if (round.QCard?.id === HAIKU_CARD_ID) {
+			// The Happy Ending haiku is the last round: there's no next round to skip to, so the
+			// game ends here, as it does when the timer runs out with no haikus played. Going
+			// through endRound would return the haiku to the deck and resume normal play.
+			clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
+			this.roundTimer = null;
+			round.roundState = VIEWING_WINNER;
+			round.roundEndTime = new Date();
+			logger.info('Judge left the haiku round - game over', { partyCode: this.partyCode, judgeName });
+			this.roundFinishedNotifier(true, 'Judge left - game over');
+			return;
+		}
 		logger.info('Judge left - skipping round', { partyCode: this.partyCode, roundNum: round.roundNum, judgeName });
 		this.nextRoundNotice = `${judgeName} left, so this round was skipped.`;
 		this.endRound(success => this.roundFinishedNotifier(success, 'Judge left - round skipped'));

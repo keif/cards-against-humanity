@@ -1187,6 +1187,27 @@ describe('Game - players, voters and judges who have left', () => {
 			}
 		});
 
+		it('ends the game when the judge leaves the Happy Ending haiku, instead of resuming play', async () => {
+			const game = await makeGame({ happyEnding: true });
+			await flush();
+			const ended = vi.fn();
+			game.endGameWithHaiku(sessions[0], ended);
+			expect(ended).toHaveBeenCalledWith(true, expect.any(String));
+			const haiku = game.rounds.slice(-1)[0];
+			const judge = sessions.find(s => game.players[s].pID === haiku.roundJudge?.pID)!;
+			const roundsBefore = game.rounds.length;
+			const decksBefore = game.QCardDeck.length;
+
+			present.delete(judge);
+			game.checkPresence();
+
+			expect(haiku.roundState).toBe(VIEWING_WINNER);
+			expect(game.rounds).toHaveLength(roundsBefore);
+			expect(game.QCardDeck).toHaveLength(decksBefore); // the haiku prompt didn't go back in the deck
+			expect(game.active).toBe(false);
+			expect(notifier).toHaveBeenCalledWith(true, 'Judge left - game over');
+		});
+
 		it('shows the notice on the next round only', async () => {
 			const game = await makeGame();
 			const judge = judgeOf(game);
