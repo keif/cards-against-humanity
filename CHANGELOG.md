@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.4.0](https://github.com/keif/cards-against-humanity/compare/v1.3.0...v1.4.0) (2026-12-02)
+
+
+### Features
+
+* Community pack of approved player cards ([963fa50](https://github.com/keif/cards-against-humanity/commit/963fa505ec6415c280f5d8a2c879eb9e4e6693d0))
+* Community pack of approved player cards ([680ecea](https://github.com/keif/cards-against-humanity/commit/680ecea2a55ac698a35a3b75b8bc5831a01f4816))
+
+
+### Bug Fixes
+
+* review follow-ups for the Community pack ([db52ff2](https://github.com/keif/cards-against-humanity/commit/db52ff26a66618bae0c19e3228fb3440c91153a0))
+
 ## [1.3.0](https://github.com/keif/cards-against-humanity/compare/v1.2.0...v1.3.0) (2026-12-01)
 
 
