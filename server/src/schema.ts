@@ -3,6 +3,14 @@ import { CallbackType, GameInterface, LobbyInterface, RoundInterface, GameConfig
 
 let games: { [index: string]: any } = {};
 
+// Who is still here (connected, or dropped within the grace period), from the server's
+// presence tracker. Every game uses it to stop waiting on players and judges who have gone.
+let presentSessions: (() => Set<string>) | undefined;
+export const setPresenceProvider = (provider: () => Set<string>): void => {
+    presentSessions = provider;
+    Object.values(games).forEach(existing => existing?.setPresenceProvider(provider));
+};
+
 const createGame = async (partyCode: string, roundLength: number, cb: CallbackType, gameConfig: GameConfig = DEFAULT_GAME_CONFIG): Promise<GameInterface> => {
     console.log('🎲 Creating game with config:', {
         partyCode,
@@ -11,6 +19,7 @@ const createGame = async (partyCode: string, roundLength: number, cb: CallbackTy
     });
 
     games[partyCode] = new Game(partyCode, roundLength, cb, gameConfig);
+    if (presentSessions) games[partyCode].setPresenceProvider(presentSessions);
 
     // Initialize game with cards from Redis
     await games[partyCode].initialize();
@@ -162,10 +171,10 @@ export const startGameAsHost = (partyCode: string, sessionID: string, connectedS
     return true;
 };
 
-// After a play: if everyone still connected has now played, start judging without waiting
-// for players who left. Without this, an untimed round with a disconnected player never ends.
+// After a play or vote: stop waiting on players, voters or a judge who have gone (see
+// Game.checkPresence). Without this, an untimed round with a departed player never ends.
 export const checkGameForAdvancement = (partyCode: string, connectedSessionIDs: Set<string>): void => {
-    games[partyCode]?.checkAndAdvanceIfAllConnectedPlayersSubmitted(connectedSessionIDs);
+    games[partyCode]?.checkPresence(connectedSessionIDs);
 };
 
 export const checkAllGamesForAdvancement = async (connectedSessionIDs: Set<string>): Promise<void> => {
@@ -173,7 +182,7 @@ export const checkAllGamesForAdvancement = async (connectedSessionIDs: Set<strin
     for (const partyCode in games) {
         const game = games[partyCode];
         if (game) {
-            game.checkAndAdvanceIfAllConnectedPlayersSubmitted(connectedSessionIDs);
+            game.checkPresence(connectedSessionIDs);
         }
     }
 };

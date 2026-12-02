@@ -1066,3 +1066,185 @@ describe('Game - judge-less votes on Pick 2 prompts', () => {
 		expect(round.winner).toBe('Bob');
 	});
 });
+
+describe('Game - players, voters and judges who have left', () => {
+	const sessions = ['s1', 's2', 's3', 's4'];
+	let present: Set<string>;
+	let notifier: ReturnType<typeof vi.fn<CallbackType>>;
+
+	// Four players, everyone present, untimed unless a round length is given.
+	const makeGame = async (rules: Partial<typeof DEFAULT_GAME_CONFIG.enabledRules> = {}, roundTimer: number | null = null) => {
+		notifier = vi.fn<CallbackType>();
+		const game = new Game('LEFT1', 60, notifier, {
+			...DEFAULT_GAME_CONFIG,
+			roundTimer,
+			enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, ...rules },
+		});
+		await game.initialize();
+		sessions.forEach((s, i) => game.addNewPlayer(`P${i + 1}`, s));
+		present = new Set(sessions);
+		game.setPresenceProvider(() => present);
+		return game;
+	};
+	const judgeOf = (game: Game) => sessions.find(s => game.players[s].pID === game.getLatestRound()!.roundJudge?.pID)!;
+	const playAll = (game: Game, except?: string) => {
+		for (const s of sessions) if (s !== except) game.playCard(cardsForPrompt(game, game.players[s]), s, vi.fn());
+	};
+	// checkPresence runs from a microtask once a round reaches judging.
+	const flush = () => new Promise<void>(resolve => queueMicrotask(resolve));
+	const score = (game: Game) => sessions.map(s => game.players[s].roundsWon.length).reduce((a, b) => a + b, 0);
+
+	describe('Card Czar', () => {
+		it('skips the round once the judge has gone, with nobody scoring', async () => {
+			const game = await makeGame();
+			const judge = judgeOf(game);
+			playAll(game, judge);
+			await flush();
+			expect(game.getLatestRound()!.roundState).toBe(JUDGE_SELECTING);
+
+			present.delete(judge);
+			game.checkPresence();
+
+			expect(game.rounds[0].active).toBe(false);
+			expect(score(game)).toBe(0);
+			expect(notifier).toHaveBeenCalledWith(true, 'Judge left - round skipped');
+			const next = game.getLatestRound()!;
+			expect(next.roundNum).toBe(2);
+			expect(judgeOf(game)).not.toBe(judge);
+			expect(next.notice).toBe(`${game.players[judge].name} left, so this round was skipped.`);
+		});
+
+		it('waits for a judge who is still here, and lets them pick', async () => {
+			const game = await makeGame();
+			const judge = judgeOf(game);
+			playAll(game, judge);
+			await flush();
+			game.checkPresence();
+			expect(game.getLatestRound()!.roundState).toBe(JUDGE_SELECTING);
+
+			const cb = vi.fn();
+			game.judgeSelectCard(judge, game.getLatestRound()!.otherPlayerCards![0].id, cb);
+			expect(cb).toHaveBeenCalledWith(true, expect.stringContaining('won this round'));
+			expect(score(game)).toBe(1);
+		});
+
+		it('skips as soon as judging starts when the judge left earlier in the round', async () => {
+			const game = await makeGame();
+			const judge = judgeOf(game);
+			present.delete(judge);
+			playAll(game, judge);
+			await flush();
+			expect(game.rounds[0].active).toBe(false);
+			expect(game.getLatestRound()!.notice).toContain('left, so this round was skipped.');
+		});
+
+		it('skips when the round timer starts judging without the judge', async () => {
+			vi.useFakeTimers();
+			try {
+				const game = await makeGame({}, 10);
+				const judge = judgeOf(game);
+				const [first] = sessions.filter(s => s !== judge);
+				game.playCard(cardsForPrompt(game, game.players[first]), first, vi.fn());
+				present.delete(judge);
+				vi.advanceTimersByTime(10_000);
+				await flush();
+				expect(game.rounds[0].active).toBe(false);
+				expect(score(game)).toBe(0);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('shows the notice on the next round only', async () => {
+			const game = await makeGame();
+			const judge = judgeOf(game);
+			playAll(game, judge);
+			present.delete(judge);
+			await flush();
+			const anyone = sessions.find(s => s !== judge)!;
+			expect(game.getPlayerRoundState(anyone)!.notice).toContain('left, so this round was skipped.');
+
+			present.add(judge);
+			game.endRound(vi.fn());
+			expect(game.getPlayerRoundState(anyone)!.notice).toBeUndefined();
+		});
+
+		it('does nothing without a presence provider', async () => {
+			const game = new Game('LEFT2', 60, vi.fn<CallbackType>(), { ...DEFAULT_GAME_CONFIG, roundTimer: null });
+			await game.initialize();
+			sessions.forEach((s, i) => game.addNewPlayer(`P${i + 1}`, s));
+			const judge = sessions.find(s => game.players[s].pID === game.getLatestRound()!.roundJudge?.pID)!;
+			for (const s of sessions) if (s !== judge) game.playCard(cardsForPrompt(game, game.players[s]), s, vi.fn());
+			await flush();
+			game.checkPresence();
+			expect(game.getLatestRound()!.roundState).toBe(JUDGE_SELECTING);
+		});
+	});
+
+	describe('God is Dead', () => {
+		// Each voter picks a card that isn't their own.
+		const voteFor = (game: Game, voter: string) =>
+			game.getLatestRound()!.otherPlayerCards!.find(c => c.owner?.pID !== game.players[voter].pID)!.id;
+
+		it('resolves once everyone still here has voted, without the voter who left', async () => {
+			const game = await makeGame({ godIsDead: true });
+			playAll(game);
+			await flush();
+			present.delete('s4');
+			const results: string[] = [];
+			for (const s of ['s1', 's2', 's3']) game.judgeSelectCard(s, voteFor(game, s), (_ok, msg) => results.push(msg));
+			expect(results[1]).toBe('Vote recorded. 2/3 players have voted.');
+			expect(results[2]).toMatch(/won with \d+ votes?!/);
+			expect(game.getLatestRound()!.roundState).toBe(VIEWING_WINNER);
+		});
+
+		it('resolves when the last missing voter leaves after everyone else voted', async () => {
+			const game = await makeGame({ godIsDead: true });
+			playAll(game);
+			await flush();
+			for (const s of ['s1', 's2', 's3']) game.judgeSelectCard(s, voteFor(game, s), vi.fn());
+			expect(game.getLatestRound()!.roundState).toBe(JUDGE_SELECTING);
+
+			present.delete('s4');
+			game.checkPresence();
+			expect(game.getLatestRound()!.roundState).toBe(VIEWING_WINNER);
+			expect(notifier).toHaveBeenCalledWith(true, expect.stringMatching(/won with/));
+			expect(score(game)).toBe(1);
+		});
+
+		it('keeps a vote cast by someone who later left', async () => {
+			const game = await makeGame({ godIsDead: true });
+			playAll(game);
+			await flush();
+			game.judgeSelectCard('s4', voteFor(game, 's4'), vi.fn());
+			present.delete('s4');
+			for (const s of ['s1', 's2', 's3']) game.judgeSelectCard(s, voteFor(game, s), vi.fn());
+			expect(Object.keys(game.rounds[0].votes!)).toHaveLength(4);
+			expect(game.getLatestRound()!.roundState).toBe(VIEWING_WINNER);
+		});
+
+		it('waits when nobody has voted yet, even if everyone has gone', async () => {
+			const game = await makeGame({ godIsDead: true });
+			playAll(game);
+			await flush();
+			present.clear();
+			game.checkPresence();
+			expect(game.getLatestRound()!.roundState).toBe(JUDGE_SELECTING);
+		});
+	});
+
+	describe('Survival of the Fittest', () => {
+		it('runs elimination votes without the voter who left', async () => {
+			const game = await makeGame({ survivalOfTheFittest: true });
+			playAll(game);
+			await flush();
+			expect(game.getLatestRound()!.roundState).toBe(ELIMINATION_VOTING);
+			present.delete('s4');
+			const remaining = () => game.getLatestRound()!.otherPlayerCards!.filter(c => !game.getLatestRound()!.eliminatedCards!.includes(c.id));
+			const results: string[] = [];
+			for (const s of ['s1', 's2', 's3']) game.judgeSelectCard(s, remaining()[0].id, (_ok, msg) => results.push(msg));
+			expect(results[2]).toMatch(/Answer eliminated|Last answer standing/);
+			expect(game.getLatestRound()!.eliminationRound).toBeGreaterThanOrEqual(2);
+		});
+	});
+});

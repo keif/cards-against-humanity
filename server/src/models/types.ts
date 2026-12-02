@@ -96,6 +96,7 @@ export interface RoundInterface {
     roundTimer?: number;
     timeLeft?: number;
     votes?: { [sessionID: string]: number }; // God is Dead: map of sessionID -> cardID votes
+    notice?: string; // shown with this round, e.g. why the last one was skipped
     eliminationVotes?: { [sessionID: string]: number }; // Survival of the Fittest: votes to eliminate
     eliminatedCards?: number[]; // Survival of the Fittest: eliminated card IDs
     eliminationRound?: number; // Survival of the Fittest: current elimination round number

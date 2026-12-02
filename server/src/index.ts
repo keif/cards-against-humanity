@@ -16,7 +16,7 @@ import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { RoundInterface } from '@/models/types';
-import game, { checkAllGamesForAdvancement, checkGameForAdvancement, startGameAsHost } from '@/schema';
+import game, { checkAllGamesForAdvancement, checkGameForAdvancement, setPresenceProvider, startGameAsHost } from '@/schema';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
 import { createPresence } from '@/utils/presence';
@@ -271,6 +271,8 @@ const presence = createPresence({
 		});
 	},
 });
+// Every game asks this who is still here, so it stops waiting on players and judges who have gone.
+setPresenceProvider(() => presence.present());
 
 // Sessions with a socket in this party's room. Hosting and the rematch roster go by who is in
 // the party, not who has any tab open on the site. Games live in this process's memory, so the
