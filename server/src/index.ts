@@ -331,6 +331,18 @@ io.on('connection', (socket) => {
 		socket.emit('getLobbyState', response);
 	});
 
+	// The lobby screen closed (the player went elsewhere in the app, or on to the game, whose
+	// screen rejoins the room when it asks for round state). Leave the room so this tab no longer
+	// counts as present: otherwise an absent host would keep everyone else from starting.
+	socket.on('leaveParty', (partyCode) => {
+		const partyCodeValidation = InputValidator.validatePartyCode(partyCode);
+		if (!partyCodeValidation.isValid) return;
+		const code = partyCodeValidation.sanitizedValue!;
+		if (!socket.rooms.has(code)) return;
+		socket.leave(code);
+		socket.to(code).emit('newLobbyState');
+	});
+
 	socket.on('joinParty', async ({ partyCode, name, gameConfig }) => {
 		console.group(`${sessionID} | joinParty`);
 		console.log('sessionID:', sessionID);

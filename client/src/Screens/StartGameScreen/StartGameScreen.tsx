@@ -11,7 +11,7 @@ import Top from '@/components/Top/Top';
 import FooterSection from '../HomeScreen/FooterSection';
 import GameConfigModal from '@/components/GameConfigModal/GameConfigModal';
 
-import { getLobbyState, joinParty, newLobbyState, startGame, onGameStarted, offGameStarted, onResync, requestLobbyState } from '@/api';
+import { getLobbyState, joinParty, leaveParty, newLobbyState, startGame, onGameStarted, offGameStarted, onResync, requestLobbyState } from '@/api';
 import { useParams, useNavigate } from 'react-router-dom';
 import { LobbyStateResponse, GameConfig, DEFAULT_GAME_CONFIG } from '@/types';
 
@@ -75,6 +75,7 @@ const StartGameScreen = () => {
 			stopResync?.();
 			stopLobby?.();
 			stopLobbyUpdates?.();
+			if (partyCode) leaveParty(partyCode);
 		};
 	}, []);
 

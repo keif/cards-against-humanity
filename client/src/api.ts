@@ -164,6 +164,11 @@ export function requestLobbyState(partyCode: string) {
 	socket.emit('getLobbyState', partyCode);
 }
 
+// The lobby closed: stop counting this tab as present in the party (see the server's leaveParty).
+export function leaveParty(partyCode: string) {
+	socket.emit('leaveParty', partyCode);
+}
+
 export function newLobbyState(partyCode: string): () => void {
 	const handler = () => socket.emit('getLobbyState', partyCode);
 	socket.on('newLobbyState', handler);

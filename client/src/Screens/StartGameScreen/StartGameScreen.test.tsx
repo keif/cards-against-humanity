@@ -12,10 +12,12 @@ const joinParty = vi.fn();
 let resyncHandler: (() => void) | undefined;
 const requestLobbyState = vi.fn();
 const stopLobbyUpdates = vi.fn();
+const leaveParty = vi.fn();
 
 vi.mock('@/api', () => ({
 	getLobbyState: (_code: string, cb: (response: LobbyStateResponse) => void) => { lobbyCallback = cb; return () => { lobbyCallback = undefined; }; },
 	newLobbyState: () => stopLobbyUpdates,
+	leaveParty: (...args: unknown[]) => leaveParty(...args),
 	joinParty: (...args: unknown[]) => joinParty(...args),
 	startGame: vi.fn(),
 	onGameStarted: vi.fn(),
@@ -92,6 +94,8 @@ describe('StartGameScreen after a reconnect', () => {
 		expect(resyncHandler).toBeUndefined();
 		expect(lobbyCallback).toBeUndefined();
 		expect(stopLobbyUpdates).toHaveBeenCalled();
+		// The tab no longer counts as present, so an absent host can't block the start.
+		expect(leaveParty).toHaveBeenCalledWith('qaround1');
 	});
 
 	it('sends a joined player into a game that started while they were offline', async () => {
