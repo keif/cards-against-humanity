@@ -316,7 +316,11 @@ io.on('connection', (socket) => {
 	socket.on('getLobbyState', async (partyCode) => {
 		console.group(`${sessionID} | getLobbyState`);
 		console.log("partyCode:", partyCode);
+		// A socket arriving in the room (first visit or after a reconnect) can change who is host,
+		// so the rest of the lobby refetches once. Fetches from sockets already here don't broadcast.
+		const arriving = !socket.rooms.has(partyCode);
 		socket.join(partyCode);
+		if (arriving) socket.to(partyCode).emit('newLobbyState');
 
 		let response = await game.getLobbyState(partyCode, sessionID, (success, message) => {
 			console.log(`Round ended, going to judge-selecting ${success} | ${message}`)
