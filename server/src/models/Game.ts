@@ -192,6 +192,8 @@ class Game implements GameInterface {
 			this.startRoundTimer(round);
 
 			this.rounds.push(round);
+			// If this round's judge has already gone, skip it before anyone plays into it.
+			queueMicrotask(() => this.checkPresence());
 			return round;
 		} else {
 			console.log(`returning latest active round`);
@@ -1173,14 +1175,25 @@ class Game implements GameInterface {
 
 	/**
 	 * Move a round on when someone it's waiting for has gone (disconnected past the grace
-	 * period): cards stop waiting for absent players, a vote resolves once everyone present has
-	 * voted, and a round whose judge has gone is skipped. Runs when a grace period ends, after
-	 * plays and votes, and when a round reaches judging.
+	 * period): a round whose judge has gone is skipped (as soon as it starts, if they were
+	 * already gone), cards stop waiting for absent players, and a vote resolves once everyone
+	 * present has voted. Runs when a round starts or reaches judging, when a grace period ends,
+	 * and after plays and votes.
 	 */
 	checkPresence(present: Set<string> | undefined = this.presentSessions?.()): void {
 		if (!present) return;
 		const round = this.rounds.slice(-1)[0];
 		if (!round?.active || this.getGameWinners()) return;
+
+		// A round whose judge has gone can never be decided, so don't let anyone play into it.
+		const judgeLess = this.gameConfig.enabledRules.godIsDead || this.gameConfig.enabledRules.survivalOfTheFittest;
+		if (!judgeLess && (round.roundState === 'players-selecting' || round.roundState === JUDGE_SELECTING)) {
+			const judgeSessionID = Object.keys(this.players).find(s => this.players[s].pID === round.roundJudge?.pID);
+			if (judgeSessionID && !present.has(judgeSessionID)) {
+				this.skipRoundWithoutJudge(round);
+				return;
+			}
+		}
 
 		if (round.roundState === 'players-selecting') {
 			this.checkAndAdvanceIfAllConnectedPlayersSubmitted(present);
@@ -1194,18 +1207,9 @@ class Game implements GameInterface {
 			: round.roundState === JUDGE_SELECTING && this.gameConfig.enabledRules.godIsDead
 				? { votes: round.votes, resolve: () => this.resolveGodIsDeadVote(round) }
 				: null;
-		if (voting) {
-			if (Object.keys(voting.votes ?? {}).length > 0 && this.votersStillToVote(voting.votes, present) === 0) {
-				const result = voting.resolve();
-				this.roundFinishedNotifier(result.ok, result.message);
-			}
-			return;
-		}
-
-		if (round.roundState === JUDGE_SELECTING) {
-			const judgeSessionID = Object.keys(this.players).find(s => this.players[s].pID === round.roundJudge?.pID);
-			if (judgeSessionID && present.has(judgeSessionID)) return;
-			this.skipRoundWithoutJudge(round);
+		if (voting && Object.keys(voting.votes ?? {}).length > 0 && this.votersStillToVote(voting.votes, present) === 0) {
+			const result = voting.resolve();
+			this.roundFinishedNotifier(result.ok, result.message);
 		}
 	}
 

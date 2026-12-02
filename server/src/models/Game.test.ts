@@ -1138,6 +1138,38 @@ describe('Game - players, voters and judges who have left', () => {
 			expect(game.getLatestRound()!.notice).toContain('left, so this round was skipped.');
 		});
 
+		it('skips a new round straight away when its judge has already gone, before anyone plays', async () => {
+			const game = await makeGame();
+			const firstJudge = judgeOf(game);
+			// Round 1 is played and decided normally; the round 2 judge leaves before it starts.
+			playAll(game, firstJudge);
+			await flush();
+			game.judgeSelectCard(firstJudge, game.getLatestRound()!.otherPlayerCards![0].id, vi.fn());
+			const nextJudge = sessions.find(s => game.players[s].pID === (game.players[firstJudge].pID + 1) % sessions.length)!;
+			present.delete(nextJudge);
+			game.endRound(vi.fn());
+
+			const round2 = game.getLatestRound()!;
+			await flush();
+			expect(round2.active).toBe(false);
+			expect(round2.otherPlayerCards).toEqual([]);
+			const round3 = game.getLatestRound()!;
+			expect(round3.roundNum).toBe(3);
+			expect(judgeOf(game)).not.toBe(nextJudge);
+			expect(round3.notice).toBe(`${game.players[nextJudge].name} left, so this round was skipped.`);
+		});
+
+		it('skips while cards are being played once the judge has gone', async () => {
+			const game = await makeGame();
+			const judge = judgeOf(game);
+			const [first] = sessions.filter(s => s !== judge);
+			game.playCard(cardsForPrompt(game, game.players[first]), first, vi.fn());
+			present.delete(judge);
+			game.checkPresence(); // e.g. the judge's grace period ended
+			expect(game.rounds[0].active).toBe(false);
+			expect(score(game)).toBe(0);
+		});
+
 		it('skips when the round timer starts judging without the judge', async () => {
 			vi.useFakeTimers();
 			try {
