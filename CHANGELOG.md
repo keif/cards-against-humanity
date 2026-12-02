@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.4.1](https://github.com/keif/cards-against-humanity/compare/v1.4.0...v1.4.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* leave the party room when the lobby closes ([2443935](https://github.com/keif/cards-against-humanity/commit/24439350ab862f2379a889a249f7b067dd10f056))
+* refresh the lobby when a player returns, and style the banner as a panel ([ea676ac](https://github.com/keif/cards-against-humanity/commit/ea676ac76892f94b01c187ee19a53c3337d3ef46))
+* rejoin party rooms and refetch state after a reconnect ([9ce4d1c](https://github.com/keif/cards-against-humanity/commit/9ce4d1c8454a8d3ec88582ba8276612cbb652de5))
+* rejoin party rooms and refetch state after a reconnect ([da81099](https://github.com/keif/cards-against-humanity/commit/da81099226eb8bd8af2a9438f5af6684d9ad0c43))
+* review follow-ups for reconnect handling ([bec2f90](https://github.com/keif/cards-against-humanity/commit/bec2f905c9fbcaf87bfc5069c76ebac880c60192))
+* show Start only to the lobby host ([acafe01](https://github.com/keif/cards-against-humanity/commit/acafe01781e35782736a9484b9d678aebf208cbf))
+
 ## [1.4.0](https://github.com/keif/cards-against-humanity/compare/v1.3.0...v1.4.0) (2026-12-02)
 
 
