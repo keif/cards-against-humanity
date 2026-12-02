@@ -236,3 +236,26 @@ describe('PlayerSelectionScreen after a reconnect', () => {
 		expect(resyncHandler).toBeUndefined();
 	});
 });
+
+describe('PlayerSelectionScreen skipped-round notice', () => {
+	it('says why the last round was skipped', async () => {
+		mountScreen();
+		await broadcast(round({ notice: 'Bob left, so this round was skipped.' }));
+		expect(screen.getByText('Bob left, so this round was skipped.')).toBeInTheDocument();
+	});
+
+	it('hides it once the round is decided, and shows nothing without one', async () => {
+		mountScreen();
+		await broadcast(round({ notice: 'Bob left, so this round was skipped.', roundState: 'viewing-winner', winner: 'Alice' }));
+		expect(screen.queryByText('Bob left, so this round was skipped.')).toBeNull();
+		await broadcast(round());
+		expect(screen.queryByText(/so this round was skipped/)).toBeNull();
+	});
+
+	it('shows the notice as text, not markup', async () => {
+		mountScreen();
+		await broadcast(round({ notice: '<img src=x onerror=alert(1)> left, so this round was skipped.' }));
+		expect(screen.getByText('<img src=x onerror=alert(1)> left, so this round was skipped.')).toBeInTheDocument();
+		expect(document.querySelector('img[src="x"]')).toBeNull();
+	});
+});

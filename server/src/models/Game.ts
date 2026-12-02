@@ -12,6 +12,11 @@ class Game implements GameInterface {
 	ACardDeck: Card[];
 	active: boolean;
 	started = false; // set when the host presses Start in the lobby (see startGameAsHost)
+	// Who is still here: connected, or dropped within the grace period. Set by schema from the
+	// server's presence tracker; without it (tests, scripts) nobody counts as gone.
+	private presentSessions?: () => Set<string>;
+	// Shown with the next round, e.g. why the last one was skipped.
+	private nextRoundNotice?: string;
 	partyCode: string;
 	gameConfig: GameConfig;
 	gameNum: number; // 1 for the first game, +1 for each rematch
@@ -180,11 +185,15 @@ class Game implements GameInterface {
 				eliminationRound: this.gameConfig.enabledRules.survivalOfTheFittest ? 1 : undefined,
 				winner: '',
 				winningCard: null,
+				notice: this.nextRoundNotice,
 			};
+			this.nextRoundNotice = undefined;
 
 			this.startRoundTimer(round);
 
 			this.rounds.push(round);
+			// If this round's judge has already gone, skip it before anyone plays into it.
+			queueMicrotask(() => this.checkPresence());
 			return round;
 		} else {
 			console.log(`returning latest active round`);
@@ -227,6 +236,9 @@ class Game implements GameInterface {
 	 * simply wins the round. Every other mode goes to the judge (or, in God is Dead, the vote).
 	 */
 	private startJudging(round: RoundInterface): void {
+		// Once the caller has finished moving the round on, check the judge (or the voters) are
+		// still here: a judge who left earlier in the round would otherwise be waited on forever.
+		queueMicrotask(() => this.checkPresence());
 		if (!this.gameConfig.enabledRules.survivalOfTheFittest) {
 			round.roundState = JUDGE_SELECTING;
 			return;
@@ -451,6 +463,7 @@ class Game implements GameInterface {
 			eliminationVotes: latestRound?.eliminationVotes,
 			eliminatedCards: latestRound?.eliminatedCards,
 			eliminationRound: latestRound?.eliminationRound,
+			notice: latestRound?.notice,
 			winner,
 			winningCard,
 			winningCards,
@@ -619,7 +632,7 @@ class Game implements GameInterface {
 					this.roundFinishedNotifier(true, 'All players have played - elimination voting begins');
 					cb(true, 'Cards played - elimination voting begins!');
 				} else {
-					latestRound.roundState = JUDGE_SELECTING;
+					this.startJudging(latestRound);
 					clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
 					this.roundFinishedNotifier(true, 'All players have played - judge selection phase');
 					cb(true, 'Cards played - all players ready, judge is selecting');
@@ -719,68 +732,13 @@ class Game implements GameInterface {
   				partyCode: this.partyCode
   			});
 
-  			// Check if all players have voted
-  			const activePlayers = Object.values(this.players).filter(p => p.roundState !== 'inactive');
-  			const allPlayersVoted = Object.keys(latestRound.votes).length >= activePlayers.length;
-
-  			if (allPlayersVoted) {
-  				// Votes count toward the voted card's whole answer (all of its owner's cards).
-  				const { card: topCard, votes: maxVotes, counts: voteCounts } = this.topVotedAnswer(latestRound.votes, latestRound.otherPlayerCards || []);
-  				const winningCard = topCard;
-  				if (!winningCard) {
-  					cb(false, 'Failed to determine winner');
-  					return;
-  				}
-
-  				try {
-  					// Find ALL cards from the winning player (for multi-card submissions)
-  					const winningPlayerPID = winningCard.owner?.pID;
-  					const allWinningCards = latestRound.otherPlayerCards?.filter(
-  						card => card.owner?.pID === winningPlayerPID
-  					) || [];
-
-  					latestRound.roundState = VIEWING_WINNER;
-  					latestRound.winningCard = winningCard;
-  					latestRound.winningCards = allWinningCards;
-  					latestRound.winner = winningCard.owner?.name;
-  					latestRound.roundEndTime = new Date();
-
-  					let winningPlayer = find(this.players, p => p.pID === winningCard?.owner?.pID);
-  					if (winningPlayer) {
-  						winningPlayer.roundsWon.push({
-  							roundNum: latestRound.roundNum,
-  							ACard: winningCard,
-  							QCard: latestRound.QCard
-  						});
-  					}
-
-  					this.roundsIdle = 0;
-
-  					logger.info('Voting complete - winner determined', {
-  						winnerName: latestRound.winner,
-  						winningCardText: winningCard.text,
-  						totalWinningCards: allWinningCards.length,
-  						voteCounts,
-  						maxVotes,
-  						roundNum: latestRound.roundNum,
-  						partyCode: this.partyCode
-  					});
-
-  					cb(true, `${latestRound.winner} won with ${maxVotes} vote${maxVotes !== 1 ? 's' : ''}!`);
-  				} catch (error) {
-  					let errorMessage = 'Unknown error';
-  					if (error instanceof Error) {
-  						errorMessage = error.message;
-  					}
-  					logger.error('Error determining voting winner', {
-  						error: errorMessage,
-  						partyCode: this.partyCode
-  					});
-  					cb(false, 'Failed to determine winner');
-  				}
+  			const stillToVote = this.votersStillToVote(latestRound.votes);
+  			if (stillToVote === 0) {
+  				const result = this.resolveGodIsDeadVote(latestRound);
+  				cb(result.ok, result.message);
   			} else {
-  				// Not all players have voted yet
-  				cb(true, `Vote recorded. ${Object.keys(latestRound.votes).length}/${activePlayers.length} players have voted.`);
+  				const cast = Object.keys(latestRound.votes).length;
+  				cb(true, `Vote recorded. ${cast}/${cast + stillToVote} players have voted.`);
   			}
   			return;
   		}
@@ -839,86 +797,13 @@ class Game implements GameInterface {
 				partyCode: this.partyCode
 			});
 
-			// Check if all players have voted
-			const activePlayers = Object.values(this.players).filter(p => p.roundState !== 'inactive');
-			const allPlayersVoted = Object.keys(latestRound.eliminationVotes).length >= activePlayers.length;
-
-			if (allPlayersVoted) {
-				// The answer with the most votes goes out whole: every card its owner played.
-				const stillIn = (latestRound.otherPlayerCards || []).filter(card => !latestRound.eliminatedCards?.includes(card.id));
-				const { card: eliminatedCard, votes: maxVotes, counts: voteCounts } = this.topVotedAnswer(latestRound.eliminationVotes, stillIn);
-				if (!latestRound.eliminatedCards) {
-					latestRound.eliminatedCards = [];
-				}
-				const eliminatedIDs = stillIn.filter(card => card.owner?.pID === eliminatedCard?.owner?.pID).map(card => card.id);
-				latestRound.eliminatedCards.push(...eliminatedIDs);
-
-				logger.info('Answer eliminated', {
-					eliminatedCardIDs: eliminatedIDs,
-					eliminatedCardText: eliminatedCard?.text,
-					voteCounts,
-					maxVotes,
-					eliminationRound: latestRound.eliminationRound,
-					totalEliminated: latestRound.eliminatedCards.length,
-					partyCode: this.partyCode
-				});
-
-				// Update remaining cards
-				const updatedRemainingCards = latestRound.otherPlayerCards?.filter(
-					card => !latestRound.eliminatedCards?.includes(card.id)
-				) || [];
-
-				// One answer left (one owner, however many cards): that's the winner.
-				const remainingAnswers = new Set(updatedRemainingCards.map(card => card.owner?.pID ?? card.id)).size;
-				if (remainingAnswers === 1) {
-					const winningCard = updatedRemainingCards[0];
-					const winningPlayerPID = winningCard.owner?.pID;
-					const allWinningCards = latestRound.otherPlayerCards?.filter(
-						card => card.owner?.pID === winningPlayerPID
-					) || [];
-
-					latestRound.roundState = VIEWING_WINNER;
-					latestRound.winningCard = winningCard;
-					latestRound.winningCards = allWinningCards;
-					latestRound.winner = winningCard.owner?.name;
-					latestRound.roundEndTime = new Date();
-
-					let winningPlayer = find(this.players, p => p.pID === winningPlayerPID);
-					if (winningPlayer) {
-						winningPlayer.roundsWon.push({
-							roundNum: latestRound.roundNum,
-							ACard: winningCard,
-							QCard: latestRound.QCard
-						});
-					}
-
-					this.roundsIdle = 0;
-
-					logger.info('Survival of the Fittest complete - winner determined', {
-						winnerName: latestRound.winner,
-						winningCardText: winningCard.text,
-						totalEliminationRounds: latestRound.eliminationRound,
-						roundNum: latestRound.roundNum,
-						partyCode: this.partyCode
-					});
-
-					cb(true, `${latestRound.winner} won! Last answer standing!`);
-				} else {
-					// More cards remain - start next elimination round
-					latestRound.eliminationVotes = {}; // Clear votes for next round
-					latestRound.eliminationRound = (latestRound.eliminationRound || 0) + 1;
-
-					logger.info('Starting next elimination round', {
-						eliminationRound: latestRound.eliminationRound,
-						remainingAnswers,
-						partyCode: this.partyCode
-					});
-
-					cb(true, `Answer eliminated! ${remainingAnswers} answer${remainingAnswers !== 1 ? 's' : ''} remaining. Vote again!`);
-				}
+			const stillToVote = this.votersStillToVote(latestRound.eliminationVotes);
+			if (stillToVote === 0) {
+				const result = this.resolveEliminationVote(latestRound);
+				cb(result.ok, result.message);
 			} else {
-				// Not all players have voted yet
-				cb(true, `Elimination vote recorded. ${Object.keys(latestRound.eliminationVotes).length}/${activePlayers.length} players have voted.`);
+				const cast = Object.keys(latestRound.eliminationVotes).length;
+				cb(true, `Elimination vote recorded. ${cast}/${cast + stillToVote} players have voted.`);
 			}
 			return;
 		}
@@ -1281,6 +1166,214 @@ class Game implements GameInterface {
 		// Notify all players through the round finished notifier
 		if (this.roundFinishedNotifier) {
 			this.roundFinishedNotifier(true, 'Haiku round started');
+		}
+	}
+
+	setPresenceProvider(presentSessions: () => Set<string>): void {
+		this.presentSessions = presentSessions;
+	}
+
+	/**
+	 * Move a round on when someone it's waiting for has gone (disconnected past the grace
+	 * period): a round whose judge has gone is skipped (as soon as it starts, if they were
+	 * already gone), cards stop waiting for absent players, and a vote resolves once everyone
+	 * present has voted. Runs when a round starts or reaches judging, when a grace period ends,
+	 * and after plays and votes.
+	 */
+	checkPresence(present: Set<string> | undefined = this.presentSessions?.()): void {
+		if (!present) return;
+		const round = this.rounds.slice(-1)[0];
+		if (!round?.active || this.getGameWinners()) return;
+
+		// A round whose judge has gone can never be decided, so don't let anyone play into it.
+		const judgeLess = this.gameConfig.enabledRules.godIsDead || this.gameConfig.enabledRules.survivalOfTheFittest;
+		if (!judgeLess && (round.roundState === 'players-selecting' || round.roundState === JUDGE_SELECTING)) {
+			const judgeSessionID = Object.keys(this.players).find(s => this.players[s].pID === round.roundJudge?.pID);
+			if (judgeSessionID && !present.has(judgeSessionID)) {
+				this.skipRoundWithoutJudge(round);
+				return;
+			}
+		}
+
+		if (round.roundState === 'players-selecting') {
+			this.checkAndAdvanceIfAllConnectedPlayersSubmitted(present);
+			return;
+		}
+
+		// God is Dead decides in JUDGE_SELECTING by vote, Survival in ELIMINATION_VOTING. Wait for at
+		// least one vote: with nobody present to vote there is nothing to resolve yet.
+		const voting = round.roundState === ELIMINATION_VOTING
+			? { votes: round.eliminationVotes, resolve: () => this.resolveEliminationVote(round) }
+			: round.roundState === JUDGE_SELECTING && this.gameConfig.enabledRules.godIsDead
+				? { votes: round.votes, resolve: () => this.resolveGodIsDeadVote(round) }
+				: null;
+		if (voting && Object.keys(voting.votes ?? {}).length > 0 && this.votersStillToVote(voting.votes, present) === 0) {
+			const result = voting.resolve();
+			this.roundFinishedNotifier(result.ok, result.message);
+		}
+	}
+
+	// Nobody can pick a winner, so nobody scores: the played cards go back into the deck (hands
+	// were refilled when they were played) and the next round starts with the next judge.
+	private skipRoundWithoutJudge(round: RoundInterface): void {
+		const judgeName = round.roundJudge?.name ?? 'The judge';
+		if (round.QCard?.id === HAIKU_CARD_ID) {
+			// The Happy Ending haiku is the last round: there's no next round to skip to, so the
+			// game ends here, as it does when the timer runs out with no haikus played. Going
+			// through endRound would return the haiku to the deck and resume normal play.
+			clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
+			this.roundTimer = null;
+			round.roundState = VIEWING_WINNER;
+			round.roundEndTime = new Date();
+			logger.info('Judge left the haiku round - game over', { partyCode: this.partyCode, judgeName });
+			this.roundFinishedNotifier(true, 'Judge left - game over');
+			return;
+		}
+		logger.info('Judge left - skipping round', { partyCode: this.partyCode, roundNum: round.roundNum, judgeName });
+		this.nextRoundNotice = `${judgeName} left, so this round was skipped.`;
+		this.endRound(success => this.roundFinishedNotifier(success, 'Judge left - round skipped'));
+	}
+
+	// Players still to vote: everyone active who is here and hasn't voted. Votes already cast by
+	// someone who has since left still count.
+	private votersStillToVote(votes: { [sessionID: string]: number } = {}, present: Set<string> | undefined = this.presentSessions?.()): number {
+		return Object.keys(this.players)
+			.filter(s => this.players[s].roundState !== 'inactive' && (!present || present.has(s)))
+			.filter(s => votes[s] === undefined)
+			.length;
+	}
+
+	// God is Dead: everyone has voted, so the answer with the most votes wins.
+	private resolveGodIsDeadVote(latestRound: RoundInterface): { ok: boolean; message: string } {
+		// Votes count toward the voted card's whole answer (all of its owner's cards).
+		const { card: topCard, votes: maxVotes, counts: voteCounts } = this.topVotedAnswer(latestRound.votes ?? {}, latestRound.otherPlayerCards || []);
+		const winningCard = topCard;
+		if (!winningCard) {
+			return { ok: false, message: 'Failed to determine winner' };
+		}
+
+		try {
+			// Find ALL cards from the winning player (for multi-card submissions)
+			const winningPlayerPID = winningCard.owner?.pID;
+			const allWinningCards = latestRound.otherPlayerCards?.filter(
+				card => card.owner?.pID === winningPlayerPID
+			) || [];
+
+			latestRound.roundState = VIEWING_WINNER;
+			latestRound.winningCard = winningCard;
+			latestRound.winningCards = allWinningCards;
+			latestRound.winner = winningCard.owner?.name;
+			latestRound.roundEndTime = new Date();
+
+			let winningPlayer = find(this.players, p => p.pID === winningCard?.owner?.pID);
+			if (winningPlayer) {
+				winningPlayer.roundsWon.push({
+					roundNum: latestRound.roundNum,
+					ACard: winningCard,
+					QCard: latestRound.QCard
+				});
+			}
+
+			this.roundsIdle = 0;
+
+			logger.info('Voting complete - winner determined', {
+				winnerName: latestRound.winner,
+				winningCardText: winningCard.text,
+				totalWinningCards: allWinningCards.length,
+				voteCounts,
+				maxVotes,
+				roundNum: latestRound.roundNum,
+				partyCode: this.partyCode
+			});
+
+			return { ok: true, message: `${latestRound.winner} won with ${maxVotes} vote${maxVotes !== 1 ? 's' : ''}!` };
+		} catch (error) {
+			let errorMessage = 'Unknown error';
+			if (error instanceof Error) {
+				errorMessage = error.message;
+			}
+			logger.error('Error determining voting winner', {
+				error: errorMessage,
+				partyCode: this.partyCode
+			});
+			return { ok: false, message: 'Failed to determine winner' };
+		}
+	}
+
+	// Survival of the Fittest: everyone has voted, so the most-voted answer goes out; the last
+	// answer standing wins.
+	private resolveEliminationVote(latestRound: RoundInterface): { ok: boolean; message: string } {
+		// The answer with the most votes goes out whole: every card its owner played.
+		const stillIn = (latestRound.otherPlayerCards || []).filter(card => !latestRound.eliminatedCards?.includes(card.id));
+		const { card: eliminatedCard, votes: maxVotes, counts: voteCounts } = this.topVotedAnswer(latestRound.eliminationVotes ?? {}, stillIn);
+		if (!latestRound.eliminatedCards) {
+			latestRound.eliminatedCards = [];
+		}
+		const eliminatedIDs = stillIn.filter(card => card.owner?.pID === eliminatedCard?.owner?.pID).map(card => card.id);
+		latestRound.eliminatedCards.push(...eliminatedIDs);
+
+		logger.info('Answer eliminated', {
+			eliminatedCardIDs: eliminatedIDs,
+			eliminatedCardText: eliminatedCard?.text,
+			voteCounts,
+			maxVotes,
+			eliminationRound: latestRound.eliminationRound,
+			totalEliminated: latestRound.eliminatedCards.length,
+			partyCode: this.partyCode
+		});
+
+		// Update remaining cards
+		const updatedRemainingCards = latestRound.otherPlayerCards?.filter(
+			card => !latestRound.eliminatedCards?.includes(card.id)
+		) || [];
+
+		// One answer left (one owner, however many cards): that's the winner.
+		const remainingAnswers = new Set(updatedRemainingCards.map(card => card.owner?.pID ?? card.id)).size;
+		if (remainingAnswers === 1) {
+			const winningCard = updatedRemainingCards[0];
+			const winningPlayerPID = winningCard.owner?.pID;
+			const allWinningCards = latestRound.otherPlayerCards?.filter(
+				card => card.owner?.pID === winningPlayerPID
+			) || [];
+
+			latestRound.roundState = VIEWING_WINNER;
+			latestRound.winningCard = winningCard;
+			latestRound.winningCards = allWinningCards;
+			latestRound.winner = winningCard.owner?.name;
+			latestRound.roundEndTime = new Date();
+
+			let winningPlayer = find(this.players, p => p.pID === winningPlayerPID);
+			if (winningPlayer) {
+				winningPlayer.roundsWon.push({
+					roundNum: latestRound.roundNum,
+					ACard: winningCard,
+					QCard: latestRound.QCard
+				});
+			}
+
+			this.roundsIdle = 0;
+
+			logger.info('Survival of the Fittest complete - winner determined', {
+				winnerName: latestRound.winner,
+				winningCardText: winningCard.text,
+				totalEliminationRounds: latestRound.eliminationRound,
+				roundNum: latestRound.roundNum,
+				partyCode: this.partyCode
+			});
+
+			return { ok: true, message: `${latestRound.winner} won! Last answer standing!` };
+		} else {
+			// More cards remain - start next elimination round
+			latestRound.eliminationVotes = {}; // Clear votes for next round
+			latestRound.eliminationRound = (latestRound.eliminationRound || 0) + 1;
+
+			logger.info('Starting next elimination round', {
+				eliminationRound: latestRound.eliminationRound,
+				remainingAnswers,
+				partyCode: this.partyCode
+			});
+
+			return { ok: true, message: `Answer eliminated! ${remainingAnswers} answer${remainingAnswers !== 1 ? 's' : ''} remaining. Vote again!` };
 		}
 	}
 

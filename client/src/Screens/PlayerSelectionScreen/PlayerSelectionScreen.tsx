@@ -29,6 +29,7 @@ type RoleTypes = 'player' | 'judge';
 
 export interface RoundInterface {
 	cards: CardProps[];
+	notice?: string; // why the last round ended early, e.g. the judge left
 	currentPlayerName?: string;
 	directions: string;
 	gameConfig?: GameConfig;
@@ -275,6 +276,7 @@ const PlayerSelectionScreen = () => {
 				eliminatedCards: roundState.eliminatedCards,
 				eliminationRound: roundState.eliminationRound,
 				eliminationVotes: roundState.eliminationVotes,
+				notice: roundState.notice,
 				directions
 			});
 
@@ -635,6 +637,15 @@ const PlayerSelectionScreen = () => {
 						</div>
 						<div className="text-xs mt-2 text-ink-muted">What a disgrace.</div>
 					</div>
+				</div>
+			)}
+
+			{/* Why the last round ended early (e.g. the judge left), shown until this round is decided */}
+			{state.notice && state.roundState !== VIEWING_WINNER && (
+				// A panel, so tint and border rather than a shadow (DESIGN.md "Elevation & Depth").
+				<div className="bg-table-raised border border-table-line text-paper px-5 py-4 rounded-lg w-full max-w-md" role="status">
+					<span className="inline-block font-mono font-bold text-xs tracking-[0.06em] px-2 py-0.5 rounded-sm text-ink mb-2 bg-riso-yellow">HEADS UP</span>
+					<div className="text-base font-bold">{state.notice}</div>
 				</div>
 			)}
 
