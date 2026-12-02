@@ -32,6 +32,7 @@ const StartGameScreen = () => {
 	const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
 	const [gameConfig, setGameConfig] = useState<GameConfig>(DEFAULT_GAME_CONFIG);
 	const [isHost, setIsHost] = useState(false);
+	const [hostName, setHostName] = useState<string | null>(null);
 
 	useEffect(() => {
 		// Removed on unmount: a lobby left open in the socket would otherwise react to another
@@ -40,8 +41,6 @@ const StartGameScreen = () => {
 		let stopLobbyUpdates: (() => void) | undefined;
 		if (partyCode) {
 			stopLobby = getLobbyState(partyCode, (response: LobbyStateResponse) => {
-				const currentPlayerIndex = response?.players?.indexOf(response?.currentPlayer?.name || '') ?? -1;
-				const isFirstPlayer = currentPlayerIndex === 0;
 
 				// This fires on every lobby broadcast (e.g. another player joining), so read the
 				// latest state and keep a name the player is still typing until they've joined.
@@ -51,7 +50,9 @@ const StartGameScreen = () => {
 					joined: !!response?.currentPlayer,
 					players: response?.players || []
 				}));
-				setIsHost(isFirstPlayer);
+				// The server picks the host (earliest seat still here) and only accepts Start from them.
+				setIsHost(response?.isHost === true);
+				setHostName(response?.hostName ?? null);
 				// The game started while this player was offline, so they missed gameStarted.
 				if (response?.started && response?.currentPlayer) {
 					navigate(`/${partyCode}`);
@@ -190,12 +191,18 @@ const StartGameScreen = () => {
 					House rules
 				</button>
 			)}
-			<Button
-				className="center"
-				disabled={state.players?.length < 3}
-				onClick={handleStartGame}
-				text={'Start the game'}
-			/>
+			{isHost ? (
+				<Button
+					className="center"
+					disabled={state.players?.length < 3}
+					onClick={handleStartGame}
+					text={'Start the game'}
+				/>
+			) : (
+				<p className="m-0 text-center font-bold text-paper" role="status">
+					{hostName ? `Waiting for ${hostName} to start the game.` : 'Waiting for the host to start the game.'}
+				</p>
+			)}
 		</div>
 	)
 

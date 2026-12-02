@@ -291,10 +291,12 @@ io.on('connection', (socket) => {
   		ip: socket.handshake.address
   	});
 
-	// Let the rest of the party refetch, so the game-over screen can hand hosting to someone still here.
+	// Let the rest of the party refetch, so the game-over screen and the lobby can hand hosting to someone still here.
 	socket.on('disconnecting', () => {
 		for (const room of socket.rooms) {
 			if (room !== socket.id) socket.to(room).emit('newGameState');
+			// The lobby may need to hand the Start button to the next player.
+			if (room !== socket.id) socket.to(room).emit('newLobbyState');
 		}
 	});
 
@@ -319,7 +321,7 @@ io.on('connection', (socket) => {
 		let response = await game.getLobbyState(partyCode, sessionID, (success, message) => {
 			console.log(`Round ended, going to judge-selecting ${success} | ${message}`)
 			io.to(partyCode).emit('newGameState');
-		});
+		}, undefined, partySessionIDs(partyCode));
 		console.log('response:', response);
 		console.groupEnd();
 		socket.emit('getLobbyState', response);

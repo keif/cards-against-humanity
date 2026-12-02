@@ -20,6 +20,8 @@ export interface LobbyStateResponse {
 	} | null;
 	players: string[];
 	started?: boolean; // the host has pressed Start
+	hostName?: string | null; // who can start the game
+	isHost?: boolean; // whether this player is that host
 }
 
 export interface PlayerInfo {

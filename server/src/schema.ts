@@ -60,7 +60,7 @@ export const joinGame = async (partyCode: string, sessionID: string, name: strin
 };
 
 // returns the players in the game []
-export const getLobbyState = async (partyCode: string, sessionID: string, cb: CallbackType, gameConfig?: GameConfig): Promise<LobbyInterface> => {
+export const getLobbyState = async (partyCode: string, sessionID: string, cb: CallbackType, gameConfig?: GameConfig, connectedSessionIDs?: Set<string>): Promise<LobbyInterface> => {
     console.log("getLobbyState", partyCode, sessionID, cb, gameConfig);
 
     // Check if game exists - don't create one if it doesn't
@@ -70,7 +70,9 @@ export const getLobbyState = async (partyCode: string, sessionID: string, cb: Ca
         return {
             players: [],
             currentPlayer: null,
-            started: false
+            started: false,
+            hostName: null,
+            isHost: false
         };
     }
 
@@ -80,6 +82,7 @@ export const getLobbyState = async (partyCode: string, sessionID: string, cb: Ca
     existingGame.setRoundFinishedNotifier(cb);
 
     const currentPlayer = existingGame.getPlayer(sessionID);
+    const hostSessionID: string | null = existingGame.getHostSessionID(connectedSessionIDs);
     let players: string[] = [];
     for (let [key, value] of Object.entries(existingGame.players)) {
         players.push((value as any)?.name);
@@ -88,7 +91,10 @@ export const getLobbyState = async (partyCode: string, sessionID: string, cb: Ca
     return {
         players,
         currentPlayer: currentPlayer || null,
-        started: existingGame.started === true
+        started: existingGame.started === true,
+        // Same rule startGameAsHost enforces, so only the player who can start sees the button.
+        hostName: hostSessionID ? existingGame.players[hostSessionID]?.name ?? null : null,
+        isHost: hostSessionID !== null && hostSessionID === sessionID
     };
 };
 

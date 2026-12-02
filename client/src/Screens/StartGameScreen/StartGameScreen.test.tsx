@@ -106,3 +106,37 @@ describe('StartGameScreen after a reconnect', () => {
 		expect(screen.queryByText('In the game')).toBeNull();
 	});
 });
+
+describe('StartGameScreen host controls', () => {
+	beforeEach(() => {
+		lobbyCallback = undefined;
+	});
+
+	it('shows Start only to the host the server names', async () => {
+		renderLobby();
+		await broadcast({ players: ['Alice', 'Bob', 'Cath'], currentPlayer: { name: 'Alice', pID: 0 }, isHost: true, hostName: 'Alice' });
+		expect(screen.getByRole('button', { name: 'Start the game' })).toBeEnabled();
+		expect(screen.queryByText(/Waiting for/)).toBeNull();
+	});
+
+	it('tells everyone else who will start the game', async () => {
+		renderLobby();
+		await broadcast({ players: ['Alice', 'Bob', 'Cath'], currentPlayer: { name: 'Bob', pID: 1 }, isHost: false, hostName: 'Alice' });
+		expect(screen.queryByRole('button', { name: 'Start the game' })).toBeNull();
+		expect(screen.getByRole('status')).toHaveTextContent('Waiting for Alice to start the game.');
+	});
+
+	it('hands the Start button over when the host leaves', async () => {
+		renderLobby();
+		await broadcast({ players: ['Alice', 'Bob', 'Cath'], currentPlayer: { name: 'Bob', pID: 1 }, isHost: false, hostName: 'Alice' });
+		await broadcast({ players: ['Alice', 'Bob', 'Cath'], currentPlayer: { name: 'Bob', pID: 1 }, isHost: true, hostName: 'Bob' });
+		expect(screen.getByRole('button', { name: 'Start the game' })).toBeInTheDocument();
+	});
+
+	it('shows a host name as text, not markup', async () => {
+		renderLobby();
+		await broadcast({ players: ['<b>x</b>', 'Bob', 'Cath'], currentPlayer: { name: 'Bob', pID: 1 }, isHost: false, hostName: '<img src=x onerror=alert(1)>' });
+		expect(screen.getByRole('status')).toHaveTextContent('Waiting for <img src=x onerror=alert(1)> to start the game.');
+		expect(document.querySelector('img[src="x"]')).toBeNull();
+	});
+});
