@@ -7,13 +7,14 @@ import type { RoundInterface } from './PlayerSelectionScreen';
 
 // Capture the round-state callback so tests can replay server broadcasts.
 let roundCallback: ((state: RoundInterface | null) => void) | undefined;
+let discardCallback: ((data: { playerName: string; cardText: string }) => void) | undefined;
 const rebootHand = vi.fn();
 const restartGame = vi.fn();
 
 vi.mock('@/api', () => ({
 	getPlayerRoundState: (_code: string, cb: (state: RoundInterface | null) => void) => { roundCallback = cb; },
 	newGameState: vi.fn(),
-	onCardDiscarded: vi.fn(),
+	onCardDiscarded: (cb: typeof discardCallback) => { discardCallback = cb; },
 	offCardDiscarded: vi.fn(),
 	discardCard: vi.fn(),
 	endGameWithHaiku: vi.fn(),
@@ -209,5 +210,14 @@ describe('gameOverHeadline', () => {
 		await broadcast(round({ roundState: 'viewing-winner', winner: '<img src=x onerror=alert(1)>', gameWinners: ['<img src=x onerror=alert(1)>'] }));
 		expect(await screen.findByText('<img src=x onerror=alert(1)> wins the game!')).toBeInTheDocument();
 		expect(document.querySelector('img[src="x"]')).toBeNull();
+	});
+});
+
+describe('PlayerSelectionScreen discard notice', () => {
+	it('shows the discarded card as text, not HTML entities', async () => {
+		mountScreen();
+		await broadcast(round());
+		await act(() => discardCallback?.({ playerName: 'Bob', cardText: 'Tom &amp; Jerry&#39;s &lt;3' }));
+		expect(await screen.findByText(`"Tom & Jerry's <3"`)).toBeInTheDocument();
 	});
 });

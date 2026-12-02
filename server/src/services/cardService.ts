@@ -33,6 +33,14 @@ export interface DuplicateInfo {
 // official sets, and their text is escaped because the game renders card text as HTML.
 export const COMMUNITY_PACK = 'Community';
 
+// The card renderer's text sizes were measured against the official deck, so player cards are
+// dealt only if they're no longer than the longest official card (prompts with each blank
+// drawn as ten underscores, as the client shows them). Kept in step by cardService.test.ts.
+export const MAX_COMMUNITY_ANSWER_LENGTH = 112;
+export const MAX_COMMUNITY_PROMPT_LENGTH = 138;
+export const displayLength = (cardType: string, text: string): number =>
+	cardType === 'Q' ? text.replaceAll('_', '__________').length : text.length;
+
 const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, ch => HTML_ESCAPES[ch]);
 
@@ -414,7 +422,8 @@ export class CardService {
 	 * Approved player cards ready to deal, as the Community pack. Only entries that really are
 	 * approved user cards count: a stale list entry pointing at an official card (from before
 	 * user ids started at USER_CARD_ID_START) or at a card no longer approved is skipped.
-	 * Prompts must ask for 1 to 3 answers. Text is HTML-escaped for the game's card renderer.
+	 * Prompts must ask for 1 to 3 answers, and cards longer than the longest official card are
+	 * skipped so they fit the card renderer. Text is HTML-escaped for the game's card renderer.
 	 */
 	async getCommunityCards(cardType: 'A' | 'Q'): Promise<Card[]> {
 		const ids = (await this.redis.zrange(`cards:user:approved:${cardType}`, 0, -1))
@@ -432,6 +441,7 @@ export class CardService {
 			if (err || !data || data.source !== 'user' || data.status !== 'approved' || data.cardType !== cardType || !data.text) continue;
 			const numAnswers = cardType === 'Q' ? Number(data.numAnswers) : 0;
 			if (cardType === 'Q' && !(Number.isInteger(numAnswers) && numAnswers >= 1 && numAnswers <= 3)) continue;
+			if (displayLength(cardType, data.text) > (cardType === 'Q' ? MAX_COMMUNITY_PROMPT_LENGTH : MAX_COMMUNITY_ANSWER_LENGTH)) continue;
 			cards.push({
 				id: Number(data.id),
 				cardType,

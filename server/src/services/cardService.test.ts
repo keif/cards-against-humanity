@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import Redis from 'ioredis';
-import { CardService, USER_CARD_ID_START } from './cardService';
+import cards from '@/data/cards';
+import { CardService, displayLength, MAX_COMMUNITY_ANSWER_LENGTH, MAX_COMMUNITY_PROMPT_LENGTH, USER_CARD_ID_START } from './cardService';
 
 // A database of its own (fixUserCardIds tests use 14); flushed before each test. Test files run in parallel.
 const redis = new Redis({
@@ -86,6 +87,24 @@ describe('Community pack', () => {
 		expect(prompts.map(c => c.numAnswers).sort()).toEqual([1, 2, 3]);
 		// The multi-answer filter applies to Community prompts too.
 		expect((await service.getShuffledQuestionCards('Community', 0)).map(c => c.numAnswers).sort()).toEqual([2, 3]);
+	});
+
+	it('caps card length at the longest official card', () => {
+		// Official text holds markup and entities; count it as the client sizes it (raw length errs long).
+		const longest = (type: 'A' | 'Q') => Math.max(...cards.filter(c => c.cardType === type).map(c => displayLength(type, c.text)));
+		expect(MAX_COMMUNITY_ANSWER_LENGTH).toBe(longest('A'));
+		expect(MAX_COMMUNITY_PROMPT_LENGTH).toBe(longest('Q'));
+	});
+
+	it('skips cards too long to fit on a card', async () => {
+		await addCard(USER_CARD_ID_START, { text: 'a'.repeat(MAX_COMMUNITY_ANSWER_LENGTH) });
+		await addCard(USER_CARD_ID_START + 1, { text: 'a'.repeat(MAX_COMMUNITY_ANSWER_LENGTH + 1) });
+		await addCard(USER_CARD_ID_START + 2, { text: 'a'.repeat(500) });
+		// A blank is drawn as ten underscores, so it counts as ten characters.
+		await addCard(USER_CARD_ID_START + 3, { cardType: 'Q', numAnswers: 1, text: 'q'.repeat(MAX_COMMUNITY_PROMPT_LENGTH - 10) + '_' });
+		await addCard(USER_CARD_ID_START + 4, { cardType: 'Q', numAnswers: 1, text: 'q'.repeat(MAX_COMMUNITY_PROMPT_LENGTH - 9) + '_' });
+		expect((await service.getCommunityCards('A')).map(c => c.id)).toEqual([USER_CARD_ID_START]);
+		expect((await service.getCommunityCards('Q')).map(c => c.id)).toEqual([USER_CARD_ID_START + 3]);
 	});
 
 	it('counts what a game would deal', async () => {

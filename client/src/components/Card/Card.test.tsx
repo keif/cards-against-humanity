@@ -48,7 +48,7 @@ describe('Card Component', () => {
 				<Card cardType={A} text="An answer" id={100005} index={0} expansion="Community" />
 			</>);
 			expect(screen.getAllByText('COMMUNITY')).toHaveLength(2);
-			expect(screen.getByText('CMTY')).toBeInTheDocument();
+			expect(screen.getAllByText('CMTY')).toHaveLength(2);
 			expect(screen.queryByText('PHUCKING CARDS')).toBeNull();
 			expect(screen.getByText('Nº 100004')).toBeInTheDocument();
 		});

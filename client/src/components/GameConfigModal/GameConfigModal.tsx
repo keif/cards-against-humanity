@@ -73,7 +73,10 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 	};
 	const communityCount = community && community !== 'error' ? community : { answers: 0, prompts: 0 };
 	const communityTotal = communityCount.answers + communityCount.prompts;
-	const communityOn = chosenPacks.has(COMMUNITY_PACK) && communityTotal > 0;
+	// Ticked whenever it's in the saved packs, so the box never hides a choice that will be sent.
+	// It can't be newly ticked until there are cards to deal, but it can always be unticked.
+	const communityOn = chosenPacks.has(COMMUNITY_PACK);
+	const communityLocked = !communityOn && communityTotal === 0;
 	const dealt = [...CARD_PACKS.filter(p => p.id === 'Base' || chosenPacks.has(p.id)), ...(communityOn ? [communityCount] : [])];
 	const dealtAnswers = dealt.reduce((sum, p) => sum + p.answers, 0);
 	const dealtPrompts = dealt.reduce((sum, p) => sum + p.prompts, 0);
@@ -228,12 +231,12 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 								);
 							})}
 							<label
-								className={`flex items-center gap-3 border-2 rounded-lg px-3 min-h-[52px] transition-colors ${communityOn ? 'border-pink' : 'border-paper-shade'} ${communityTotal > 0 ? 'cursor-pointer hover:border-ink-muted' : 'cursor-not-allowed opacity-60'}`}
+								className={`flex items-center gap-3 border-2 rounded-lg px-3 min-h-[52px] transition-colors ${communityOn ? 'border-pink' : 'border-paper-shade'} ${communityLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:border-ink-muted'}`}
 							>
 								<input
 									type="checkbox"
 									checked={communityOn}
-									disabled={communityTotal === 0}
+									disabled={communityLocked}
 									onChange={() => togglePack(COMMUNITY_PACK)}
 									className="w-5 h-5 accent-pink shrink-0"
 								/>

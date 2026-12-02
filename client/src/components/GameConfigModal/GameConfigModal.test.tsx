@@ -157,11 +157,21 @@ describe('GameConfigModal card packs', () => {
 
 		it('is disabled, and says so, when the count fails to load', async () => {
 			vi.mocked(getCommunityPackCount).mockRejectedValueOnce(new Error('offline'));
-			renderModal({ ...DEFAULT_GAME_CONFIG, packs: ['Base', 'Community'] });
+			renderModal();
+			expect(await within(packs()).findByText("Couldn't load community cards")).toBeInTheDocument();
+			expect(within(packs()).getByRole('checkbox', { name: /Community/ })).toBeDisabled();
+		});
+
+		it('shows a saved Community choice as ticked, and lets it be removed, even without a count', async () => {
+			vi.mocked(getCommunityPackCount).mockRejectedValueOnce(new Error('offline'));
+			const onSave = renderModal({ ...DEFAULT_GAME_CONFIG, packs: ['Base', 'Community'] });
 			expect(await within(packs()).findByText("Couldn't load community cards")).toBeInTheDocument();
 			const community = within(packs()).getByRole('checkbox', { name: /Community/ });
-			expect(community).toBeDisabled();
-			expect(community).not.toBeChecked();
+			expect(community).toBeChecked();
+			expect(community).toBeEnabled();
+			await userEvent.click(community);
+			await save();
+			expect((onSave.mock.calls[0][0] as GameConfig).packs).toEqual(['Base']);
 		});
 	});
 });
