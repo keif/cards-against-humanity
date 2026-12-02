@@ -41,6 +41,25 @@ describe('Card Component', () => {
 		expect(screen.getByText(/A hilarious answer/)).toBeInTheDocument();
 	});
 
+	describe('Community cards', () => {
+		it('label player-made prompts and answers COMMUNITY instead of the house wordmark', () => {
+			renderWithDnd(<>
+				<Card cardType={Q} text="Why _?" id={100004} expansion="Community" />
+				<Card cardType={A} text="An answer" id={100005} index={0} expansion="Community" />
+			</>);
+			expect(screen.getAllByText('COMMUNITY')).toHaveLength(2);
+			expect(screen.getAllByText('CMTY')).toHaveLength(2);
+			expect(screen.queryByText('PHUCKING CARDS')).toBeNull();
+			expect(screen.getByText('Nº 100004')).toBeInTheDocument();
+		});
+
+		it('keeps the usual footer on official cards', () => {
+			renderWithDnd(<Card cardType={Q} text="Why _?" id={4} expansion="Base" />);
+			expect(screen.getByText('PHUCKING CARDS')).toBeInTheDocument();
+			expect(screen.queryByText('COMMUNITY')).toBeNull();
+		});
+	});
+
 	it('renders Question card with status', () => {
 		renderWithDnd(
 			<Card

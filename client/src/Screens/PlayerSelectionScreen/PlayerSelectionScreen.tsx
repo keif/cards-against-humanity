@@ -16,7 +16,7 @@ import Top from '@/components/Top/Top';
 // Import Helper Libraries
 import { ROUTE_PARAM } from '@/App';
 import { discardCard, endGameWithHaiku, endRound, restartGame, getPlayerRoundState, judgeSelectCard, newGameState, offCardDiscarded, onCardDiscarded, playCard, rebootHand } from '@/api';
-import { A, CardProps, Q } from '@/components/Card/Card';
+import { A, CardProps, Q, plainText } from '@/components/Card/Card';
 import { ELIMINATION_VOTING, HAIKU_CARD_ID, JUDGE_SELECTING, JUDGE_WAITING, PLAYER_SELECTING, VIEWING_WINNER } from '@/constants/constants';
 import { DndProvider } from 'react-dnd';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -629,7 +629,7 @@ const PlayerSelectionScreen = () => {
 							<span className="font-bold">{discardNotification.playerName}</span> shamefully admits they don't understand:
 						</div>
 						<div className="card-text text-base mt-2 bg-paper-shade px-3 py-2 rounded-sm">
-							"{discardNotification.cardText}"
+							"{plainText(discardNotification.cardText)}"
 						</div>
 						<div className="text-xs mt-2 text-ink-muted">What a disgrace.</div>
 					</div>

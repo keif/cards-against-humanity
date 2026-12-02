@@ -23,6 +23,7 @@ const mockCardService: Partial<CardService> = {
   getCardStats: vi.fn(),
   getAvailableExpansions: vi.fn(),
   checkForDuplicate: vi.fn(),
+  getCommunityCardCounts: vi.fn(),
 };
 
 vi.mock('@/models/Card', () => ({
@@ -501,6 +502,26 @@ describe('Card Routes', () => {
 
       expect(res.status).toBe(400);
       expect(res.body.error).toContain('reason is required');
+    });
+  });
+
+  describe('GET /api/cards/community/count', () => {
+    it('returns how many Community cards a game would deal', async () => {
+      (mockCardService.getCommunityCardCounts as any).mockResolvedValue({ answers: 4, prompts: 2 });
+
+      const res = await agent.get('/community/count');
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ answers: 4, prompts: 2 });
+    });
+
+    it('returns 500 without card details when counting fails', async () => {
+      (mockCardService.getCommunityCardCounts as any).mockRejectedValue(new Error('redis down'));
+
+      const res = await agent.get('/community/count');
+
+      expect(res.status).toBe(500);
+      expect(res.body).toEqual({ error: 'Failed to count community cards' });
     });
   });
 

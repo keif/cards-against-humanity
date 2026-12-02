@@ -16,6 +16,9 @@ export const ELIMINATION_VOTING = 'elimination-voting';
 // Happy Ending: id of the server's synthetic "Make a Haiku." prompt (server/src/constants.ts).
 export const HAIKU_CARD_ID = -999;
 
+// Approved player cards. Not in CARD_PACKS: its size changes, so the picker fetches a live count.
+export const COMMUNITY_PACK = 'Community';
+
 // Card packs a party can deal, in the server's order (server/src/utils/gameConfig.ts ADD_ON_PACKS).
 // Base is always dealt. Counts are the cards each pack adds; prompts include Pick 2 and Pick 3.
 export const CARD_PACKS: { id: string; name: string; answers: number; prompts: number }[] = [
