@@ -66,6 +66,7 @@ export interface GameInterface {
 export interface LobbyInterface {
     players: string[];
     currentPlayer: PlayerInterface | null;
+    started: boolean; // the host has pressed Start
 }
 
 export interface RoundInterface {

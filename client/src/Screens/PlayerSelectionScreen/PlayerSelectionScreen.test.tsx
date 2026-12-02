@@ -8,6 +8,8 @@ import type { RoundInterface } from './PlayerSelectionScreen';
 // Capture the round-state callback so tests can replay server broadcasts.
 let roundCallback: ((state: RoundInterface | null) => void) | undefined;
 let discardCallback: ((data: { playerName: string; cardText: string }) => void) | undefined;
+let resyncHandler: (() => void) | undefined;
+const requestPlayerRoundState = vi.fn();
 const rebootHand = vi.fn();
 const restartGame = vi.fn();
 
@@ -23,6 +25,8 @@ vi.mock('@/api', () => ({
 	playCard: vi.fn(),
 	rebootHand: (...args: unknown[]) => rebootHand(...args),
 	restartGame: (...args: unknown[]) => restartGame(...args),
+	onResync: (handler: () => void) => { resyncHandler = handler; return () => { resyncHandler = undefined; }; },
+	requestPlayerRoundState: (...args: unknown[]) => requestPlayerRoundState(...args),
 }));
 
 const { default: PlayerSelectionScreen, gameOverHeadline } = await import('./PlayerSelectionScreen');
@@ -219,5 +223,16 @@ describe('PlayerSelectionScreen discard notice', () => {
 		await broadcast(round());
 		await act(() => discardCallback?.({ playerName: 'Bob', cardText: 'Tom &amp; Jerry&#39;s &lt;3' }));
 		expect(await screen.findByText(`"Tom & Jerry's <3"`)).toBeInTheDocument();
+	});
+});
+
+describe('PlayerSelectionScreen after a reconnect', () => {
+	it('asks for the round again when the connection comes back, and stops when the screen closes', async () => {
+		const { unmount } = mountScreen();
+		await broadcast(round());
+		act(() => resyncHandler?.());
+		expect(requestPlayerRoundState).toHaveBeenCalledWith('qaround1');
+		unmount();
+		expect(resyncHandler).toBeUndefined();
 	});
 });

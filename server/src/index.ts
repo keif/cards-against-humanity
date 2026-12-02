@@ -16,7 +16,7 @@ import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { RoundInterface } from '@/models/types';
-import game, { checkAllGamesForAdvancement, checkGameForAdvancement } from '@/schema';
+import game, { checkAllGamesForAdvancement, checkGameForAdvancement, markGameStarted, partyCodesFor } from '@/schema';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
 import morgan from 'morgan';
@@ -216,7 +216,6 @@ io.use((socket, next) => {
 	logger.info('Socket handshake attempt', {
 		socketId: socket.id,
 		hasCookies: !!req.headers.cookie,
-		cookies: req.headers.cookie,
 		hasSession: !!session,
 		sessionID: session?.id,
 		initialized: session?.initialized
@@ -270,8 +269,7 @@ const partySessionIDs = (partyCode: string): Set<string> => {
 app.get('/session', (req, res) => {
 	logger.info('Session endpoint accessed', {
 		sessionID: req.session.id,
-		hasCookie: !!req.headers.cookie,
-		cookieHeader: req.headers.cookie
+		hasCookie: !!req.headers.cookie
 	});
 	res.json({
 		sessionID: req.session.id,
@@ -284,6 +282,12 @@ io.on('connection', (socket) => {
 
 	// Track this socket's session
 	socketToSession.set(socket.id, sessionID);
+
+	// A reconnecting phone gets a new socket that isn't in any room, so it would miss every party
+	// broadcast until it asked for state again. Put it back in the room of each game it's playing.
+	for (const code of partyCodesFor(sessionID)) {
+		socket.join(code);
+	}
 
 	logger.info('User connected', {
   		socketId: socket.id,
@@ -373,6 +377,8 @@ io.on('connection', (socket) => {
 
 		const sanitizedPartyCode = partyCodeValidation.sanitizedValue!;
 
+		// Remember the start, so a player who was offline for it is sent on from the lobby
+		markGameStarted(sanitizedPartyCode);
 		// Notify all clients in the party to navigate to game view
 		logger.info('Game started', { partyCode: sanitizedPartyCode, startedBy: sessionID });
 		io.to(sanitizedPartyCode).emit('gameStarted', { partyCode: sanitizedPartyCode });

@@ -11,7 +11,7 @@ import Top from '@/components/Top/Top';
 import FooterSection from '../HomeScreen/FooterSection';
 import GameConfigModal from '@/components/GameConfigModal/GameConfigModal';
 
-import { getLobbyState, joinParty, newLobbyState, startGame, onGameStarted, offGameStarted } from '@/api';
+import { getLobbyState, joinParty, newLobbyState, startGame, onGameStarted, offGameStarted, onResync, requestLobbyState } from '@/api';
 import { useParams, useNavigate } from 'react-router-dom';
 import { LobbyStateResponse, GameConfig, DEFAULT_GAME_CONFIG } from '@/types';
 
@@ -48,6 +48,10 @@ const StartGameScreen = () => {
 					players: response?.players || []
 				}));
 				setIsHost(isFirstPlayer);
+				// The game started while this player was offline, so they missed gameStarted.
+				if (response?.started && response?.currentPlayer) {
+					navigate(`/${partyCode}`);
+				}
 			});
 			newLobbyState(partyCode);
 
@@ -57,9 +61,13 @@ const StartGameScreen = () => {
 			});
 		}
 
+		// After a reconnect or wake, fetch the lobby again (this also puts the socket back in the room).
+		const stopResync = partyCode ? onResync(() => requestLobbyState(partyCode)) : undefined;
+
 		// Cleanup listener on unmount
 		return () => {
 			offGameStarted();
+			stopResync?.();
 		};
 	}, []);
 

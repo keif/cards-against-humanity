@@ -11,6 +11,7 @@ import { normalizeGameConfig } from '@/utils/gameConfig';
 class Game implements GameInterface {
 	ACardDeck: Card[];
 	active: boolean;
+	started = false; // set when the host presses Start in the lobby (see markGameStarted)
 	partyCode: string;
 	gameConfig: GameConfig;
 	gameNum: number; // 1 for the first game, +1 for each rematch

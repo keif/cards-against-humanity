@@ -19,6 +19,7 @@ export interface LobbyStateResponse {
 		pID: number;
 	} | null;
 	players: string[];
+	started?: boolean; // the host has pressed Start
 }
 
 export interface PlayerInfo {

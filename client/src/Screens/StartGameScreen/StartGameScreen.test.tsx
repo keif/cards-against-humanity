@@ -9,6 +9,8 @@ import type { LobbyStateResponse } from '@/types';
 // Capture the lobby callback so tests can replay server broadcasts.
 let lobbyCallback: ((response: LobbyStateResponse) => void) | undefined;
 const joinParty = vi.fn();
+let resyncHandler: (() => void) | undefined;
+const requestLobbyState = vi.fn();
 
 vi.mock('@/api', () => ({
 	getLobbyState: (_code: string, cb: (response: LobbyStateResponse) => void) => { lobbyCallback = cb; },
@@ -17,6 +19,8 @@ vi.mock('@/api', () => ({
 	startGame: vi.fn(),
 	onGameStarted: vi.fn(),
 	offGameStarted: vi.fn(),
+	onResync: (handler: () => void) => { resyncHandler = handler; return () => { resyncHandler = undefined; }; },
+	requestLobbyState: (...args: unknown[]) => requestLobbyState(...args),
 }));
 
 const { default: StartGameScreen } = await import('./StartGameScreen');
@@ -26,6 +30,7 @@ const renderLobby = () => render(
 		<MemoryRouter initialEntries={['/join/qaround1']}>
 			<Routes>
 				<Route path="/join/:partyCode" element={<StartGameScreen />} />
+				<Route path="/:partyCode" element={<p>In the game</p>} />
 			</Routes>
 		</MemoryRouter>
 	</DndProvider>
@@ -63,5 +68,38 @@ describe('StartGameScreen lobby', () => {
 		broadcast({ currentPlayer: { name: 'Cat', pID: 3 }, players: ['Alice', 'Bob', 'Cat'] });
 		expect(screen.getByText('Cat')).toBeInTheDocument();
 		expect(screen.queryByPlaceholderText('Enter Name Here')).toBeNull();
+	});
+});
+
+describe('StartGameScreen after a reconnect', () => {
+	beforeEach(() => {
+		lobbyCallback = undefined;
+		resyncHandler = undefined;
+		requestLobbyState.mockClear();
+	});
+
+	it('asks for the lobby again when the connection comes back', () => {
+		renderLobby();
+		expect(resyncHandler).toBeDefined();
+		act(() => resyncHandler?.());
+		expect(requestLobbyState).toHaveBeenCalledWith('qaround1');
+	});
+
+	it('stops listening when the lobby closes', () => {
+		const { unmount } = renderLobby();
+		unmount();
+		expect(resyncHandler).toBeUndefined();
+	});
+
+	it('sends a joined player into a game that started while they were offline', async () => {
+		renderLobby();
+		await broadcast({ players: ['Alice', 'Bob', 'Cath'], currentPlayer: { name: 'Cath', pID: 2 }, started: true });
+		expect(screen.getByText('In the game')).toBeInTheDocument();
+	});
+
+	it('keeps someone who has not joined in the lobby, even once the game has started', async () => {
+		renderLobby();
+		await broadcast({ players: ['Alice', 'Bob', 'Cath'], currentPlayer: null, started: true });
+		expect(screen.queryByText('In the game')).toBeNull();
 	});
 });
