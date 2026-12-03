@@ -16,7 +16,7 @@ export const setPresenceProvider = (provider: () => Set<string>): void => {
 // game and a mistyped code finds nothing instead of opening a new, empty party.
 // No 0/o, 1/l/i: codes get read aloud across a room. 31^6 is about 887 million codes.
 export const PARTY_CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
-export const PARTY_CODE_LENGTH = 6;
+const PARTY_CODE_LENGTH = 6;
 // A code nobody joins (an abandoned tab) is freed after this long.
 export const PARTY_RESERVATION_MS = 60 * 60 * 1000;
 const reservedCodes = new Map<string, number>(); // code -> expires at
