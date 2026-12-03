@@ -370,7 +370,9 @@ io.on('connection', (socket) => {
 		const code = partyCodeValidation.sanitizedValue!;
 		if (!socket.rooms.has(code)) return;
 		socket.leave(code);
+		// Lobby and game screens both refetch: who is host (and can start or rematch) may have changed.
 		socket.to(code).emit('newLobbyState');
+		socket.to(code).emit('newGameState');
 	});
 
 	socket.on('joinParty', async ({ partyCode, name, gameConfig }) => {
