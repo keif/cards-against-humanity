@@ -239,8 +239,12 @@ class Game implements GameInterface {
 		// Once the caller has finished moving the round on, check the judge (or the voters) are
 		// still here: a judge who left earlier in the round would otherwise be waited on forever.
 		queueMicrotask(() => this.checkPresence());
+		// Playing is over, so the play timer is done; a traditional judge gets a timer of their own.
+		clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
+		this.roundTimer = null;
 		if (!this.gameConfig.enabledRules.survivalOfTheFittest) {
 			round.roundState = JUDGE_SELECTING;
+			if (!this.gameConfig.enabledRules.godIsDead) this.startJudgingTimer(round);
 			return;
 		}
 
@@ -265,6 +269,29 @@ class Game implements GameInterface {
 		round.eliminationVotes = {};
 		round.eliminatedCards = [];
 		round.eliminationRound = 1;
+	}
+
+	/**
+	 * Give the judge as long to pick as players had to play. A judge who is still here but never
+	 * picks would otherwise hold the round open forever, so when time runs out the round is
+	 * skipped the same way as when the judge leaves. Parties that chose "No Timer" wait.
+	 */
+	private startJudgingTimer(round: RoundInterface): void {
+		if (this.roundLength === null) return;
+		round.judgingStartTime = new Date();
+		this.roundTimer = setTimeout(() => {
+			this.roundTimer = null;
+			if (this.rounds.slice(-1)[0] !== round || !round.active || round.roundState !== JUDGE_SELECTING) return;
+			this.skipRound(round, 'timeout');
+		}, this.roundLength * 1000);
+	}
+
+	// Seconds left on whichever countdown the round is in: playing, or the judge picking.
+	private timeLeftIn(round: RoundInterface | null): number {
+		if (this.roundLength === null || !round) return 0;
+		const startedAt = round.roundState === JUDGE_SELECTING ? round.judgingStartTime : round.roundStartTime;
+		if (!startedAt) return 0;
+		return Math.max(0, Math.floor(this.roundLength - (Date.now() - Number(startedAt)) / 1000));
 	}
 
 	// Judging rotates one seat per round, and each rematch starts one seat later than the last game.
@@ -414,7 +441,7 @@ class Game implements GameInterface {
 		let winner = latestRound?.winner;
 		let votes = latestRound?.votes;
 		// timeRemaining in seconds
-		let timeLeft = this.roundLength === null ? 0 : Math.max(0, Math.floor(this.roundLength - ((Number(new Date()) - Number(latestRound?.roundStartTime)) / 1000)));
+		let timeLeft = this.timeLeftIn(latestRound);
 		let roundState;
 		console.group(`getPlayerRoundState for ${player.name} in round ${roundNum}`);
 		console.log(`roundRole: ${roundRole}`);
@@ -430,7 +457,8 @@ class Game implements GameInterface {
 		console.groupEnd();
 
 		if (latestRound?.roundState === JUDGE_SELECTING || latestRound?.roundState === VIEWING_WINNER || latestRound?.roundState === ELIMINATION_VOTING) {
-			timeLeft = 0;
+			// Only a traditional judge has a countdown once playing is over.
+			if (latestRound.roundState !== JUDGE_SELECTING || !latestRound.judgingStartTime) timeLeft = 0;
 			roundState = latestRound.roundState;
 		} else if (roundRole == JUDGE) {
 			roundState = JUDGE_WAITING;
@@ -628,12 +656,10 @@ class Game implements GameInterface {
 				// Survival of the Fittest: Start elimination voting instead of judge selection
 				if (this.gameConfig.enabledRules.survivalOfTheFittest) {
 					this.startJudging(latestRound);
-					clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
 					this.roundFinishedNotifier(true, 'All players have played - elimination voting begins');
 					cb(true, 'Cards played - elimination voting begins!');
 				} else {
 					this.startJudging(latestRound);
-					clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
 					this.roundFinishedNotifier(true, 'All players have played - judge selection phase');
 					cb(true, 'Cards played - all players ready, judge is selecting');
 				}
@@ -860,6 +886,8 @@ class Game implements GameInterface {
   				card => card.owner?.pID === winningPlayerPID
   			) || [];
 
+  			clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
+  			this.roundTimer = null;
   			latestRound.roundState = VIEWING_WINNER;
   			latestRound.winningCard = winningCard; // First card clicked (for backwards compatibility)
   			latestRound.winningCards = allWinningCards; // All cards from winning player
@@ -1190,7 +1218,7 @@ class Game implements GameInterface {
 		if (!judgeLess && (round.roundState === 'players-selecting' || round.roundState === JUDGE_SELECTING)) {
 			const judgeSessionID = Object.keys(this.players).find(s => this.players[s].pID === round.roundJudge?.pID);
 			if (judgeSessionID && !present.has(judgeSessionID)) {
-				this.skipRoundWithoutJudge(round);
+				this.skipRound(round, 'left');
 				return;
 			}
 		}
@@ -1213,10 +1241,12 @@ class Game implements GameInterface {
 		}
 	}
 
-	// Nobody can pick a winner, so nobody scores: the played cards go back into the deck (hands
-	// were refilled when they were played) and the next round starts with the next judge.
-	private skipRoundWithoutJudge(round: RoundInterface): void {
+	// Nobody picked a winner (the judge left, or ran out of time), so nobody scores: the played
+	// cards go back into the deck (hands were refilled when they were played) and the next round
+	// starts with the next judge.
+	private skipRound(round: RoundInterface, reason: 'left' | 'timeout'): void {
 		const judgeName = round.roundJudge?.name ?? 'The judge';
+		const why = reason === 'left' ? 'Judge left' : 'Judge ran out of time';
 		if (round.QCard?.id === HAIKU_CARD_ID) {
 			// The Happy Ending haiku is the last round: there's no next round to skip to, so the
 			// game ends here, as it does when the timer runs out with no haikus played. Going
@@ -1225,13 +1255,15 @@ class Game implements GameInterface {
 			this.roundTimer = null;
 			round.roundState = VIEWING_WINNER;
 			round.roundEndTime = new Date();
-			logger.info('Judge left the haiku round - game over', { partyCode: this.partyCode, judgeName });
-			this.roundFinishedNotifier(true, 'Judge left - game over');
+			logger.info(`${why} in the haiku round - game over`, { partyCode: this.partyCode, judgeName });
+			this.roundFinishedNotifier(true, `${why} - game over`);
 			return;
 		}
-		logger.info('Judge left - skipping round', { partyCode: this.partyCode, roundNum: round.roundNum, judgeName });
-		this.nextRoundNotice = `${judgeName} left, so this round was skipped.`;
-		this.endRound(success => this.roundFinishedNotifier(success, 'Judge left - round skipped'));
+		logger.info(`${why} - skipping round`, { partyCode: this.partyCode, roundNum: round.roundNum, judgeName });
+		this.nextRoundNotice = reason === 'left'
+			? `${judgeName} left, so this round was skipped.`
+			: `${judgeName} ran out of time, so this round was skipped.`;
+		this.endRound(success => this.roundFinishedNotifier(success, `${why} - round skipped`));
 	}
 
 	// Players still to vote: everyone active who is here and hasn't voted. Votes already cast by
@@ -1424,7 +1456,6 @@ class Game implements GameInterface {
 			});
 
 			this.startJudging(latestRound);
-			clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
 			this.roundFinishedNotifier(true, 'All connected players have played - judge selection phase');
 		}
 	}

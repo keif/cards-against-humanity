@@ -261,3 +261,23 @@ describe('PlayerSelectionScreen skipped-round notice', () => {
 		expect(document.querySelector('img[src="x"]')).toBeNull();
 	});
 });
+
+describe('PlayerSelectionScreen judging countdown', () => {
+	it('shows the judge how long they have to pick', async () => {
+		mountScreen();
+		await broadcast(round({
+			roundState: 'judge-selecting',
+			roundRole: 'judge',
+			timeLeft: 30,
+			otherPlayerCards: [{ cardType: 'A', id: 2, text: 'Grandma', owner: { name: 'Cath', pID: 2 } } as RoundInterface['otherPlayerCards'][number]],
+		}));
+		expect(await screen.findByRole('timer', { name: '30 seconds left' })).toBeInTheDocument();
+	});
+
+	it('shows no countdown when the party has no timer', async () => {
+		mountScreen();
+		await broadcast(round({ roundState: 'judge-selecting', roundRole: 'judge', timeLeft: 0 }));
+		expect(await screen.findByText('What ruined the party? _', { exact: false })).toBeInTheDocument();
+		expect(screen.queryByRole('timer')).toBeNull();
+	});
+});

@@ -93,6 +93,7 @@ export interface RoundInterface {
     rounds?: RoundInterface[];
     roundsIdle?: number;
     roundStartTime?: Date;
+    judgingStartTime?: Date; // when the judge started picking; drives the judging countdown
     roundState?: string;
     roundTimer?: number;
     timeLeft?: number;
