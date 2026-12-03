@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.7.0](https://github.com/keif/cards-against-humanity/compare/v1.6.0...v1.7.0) (2026-12-03)
+
+
+### Features
+
+* **server:** remove parties nobody has come back to ([1da4b2e](https://github.com/keif/cards-against-humanity/commit/1da4b2e880d914ca578fe979df5598cc99a80b90))
+* **server:** remove parties nobody has come back to ([ac64acb](https://github.com/keif/cards-against-humanity/commit/ac64acbf3592c1e4c4466ccb608ab015562c6586))
+
+
+### Bug Fixes
+
+* **client:** leave the party room when the game screen closes ([c593d5c](https://github.com/keif/cards-against-humanity/commit/c593d5c8a404c5375467c3f843c78b09d7065e0a))
+* **server:** judge a party idle by its own room ([6d57c78](https://github.com/keif/cards-against-humanity/commit/6d57c783e945f964ccaabcbf3696bdabc339ef04))
+* **server:** keep removed parties gone and count play between sweeps ([c207271](https://github.com/keif/cards-against-humanity/commit/c20727138af1bc6b95de0588aa9c142b4a7f517c))
+* **server:** tell game screens to refetch when someone leaves the room ([27edc0f](https://github.com/keif/cards-against-humanity/commit/27edc0f3c8b745ee75f3e51c1fc84eee7b40f84f))
+
 ## [1.6.0](https://github.com/keif/cards-against-humanity/compare/v1.5.0...v1.6.0) (2026-12-03)
 
 
