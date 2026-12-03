@@ -142,21 +142,21 @@ describe('removing idle games', () => {
 	// Each test sweeps from its own starting time, so empty clocks from one never reach another.
 	let t = 10 * IDLE_GAME_TTL_MS;
 	const nextStart = () => (t += 10 * IDLE_GAME_TTL_MS);
+	const nobody = () => new Set<string>();
 
 	it('keeps a game while any of its players is present', async () => {
 		await game.joinGame('idleA', 'idle-a1', 'Alice');
 		await game.joinGame('idleA', 'idle-a2', 'Bob');
 		const start = nextStart();
 		const bobHere = new Set(['idle-a2', 'someone-else']);
-		expect(sweepIdleGames(bobHere, start)).not.toContain('idleA');
-		expect(sweepIdleGames(bobHere, start + 2 * IDLE_GAME_TTL_MS)).not.toContain('idleA');
+		expect(sweepIdleGames(() => bobHere, start)).not.toContain('idleA');
+		expect(sweepIdleGames(() => bobHere, start + 2 * IDLE_GAME_TTL_MS)).not.toContain('idleA');
 		expect(partyExists('idleA')).toBe(true);
 	});
 
 	it('removes a game once it has been empty for the full idle time, and not a moment before', async () => {
 		await game.joinGame('idleB', 'idle-b1', 'Alice');
 		const start = nextStart();
-		const nobody = new Set<string>();
 		expect(sweepIdleGames(nobody, start)).not.toContain('idleB');
 		expect(sweepIdleGames(nobody, start + IDLE_GAME_TTL_MS - 1)).not.toContain('idleB');
 		expect(partyExists('idleB')).toBe(true);
@@ -169,9 +169,8 @@ describe('removing idle games', () => {
 	it('starts the idle clock over when a player comes back', async () => {
 		await game.joinGame('idleC', 'idle-c1', 'Alice');
 		const start = nextStart();
-		const nobody = new Set<string>();
 		sweepIdleGames(nobody, start);
-		sweepIdleGames(new Set(['idle-c1']), start + IDLE_GAME_TTL_MS / 2); // Alice drops back in
+		sweepIdleGames(() => new Set(['idle-c1']), start + IDLE_GAME_TTL_MS / 2); // Alice drops back in
 		expect(sweepIdleGames(nobody, start + IDLE_GAME_TTL_MS)).not.toContain('idleC');
 		expect(sweepIdleGames(nobody, start + 2 * IDLE_GAME_TTL_MS)).toContain('idleC');
 	});
@@ -185,8 +184,8 @@ describe('removing idle games', () => {
 		await game.endGameWithHaiku('idleD', 'idle-d1', ended);
 		expect(ended).toHaveBeenCalledWith(true, expect.anything());
 		const start = nextStart();
-		sweepIdleGames(new Set(), start);
-		expect(sweepIdleGames(new Set(), start + IDLE_GAME_TTL_MS)).toContain('idleD');
+		sweepIdleGames(nobody, start);
+		expect(sweepIdleGames(nobody, start + IDLE_GAME_TTL_MS)).toContain('idleD');
 	});
 
 	it('cancels the round timer of a game it removes', async () => {
@@ -195,16 +194,16 @@ describe('removing idle games', () => {
 		await game.getPlayerRoundState('idleE', 'idle-e1'); // starts the first round and its timer
 		expect(vi.getTimerCount()).toBeGreaterThan(0);
 		const start = nextStart();
-		sweepIdleGames(new Set(), start);
-		expect(sweepIdleGames(new Set(), start + IDLE_GAME_TTL_MS)).toContain('idleE');
+		sweepIdleGames(nobody, start);
+		expect(sweepIdleGames(nobody, start + IDLE_GAME_TTL_MS)).toContain('idleE');
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
 	it('refuses in-game actions for a removed party instead of bringing it back', async () => {
 		await game.joinGame('idleF', 'idle-f1', 'Alice');
 		const start = nextStart();
-		sweepIdleGames(new Set(), start);
-		expect(sweepIdleGames(new Set(), start + IDLE_GAME_TTL_MS)).toContain('idleF');
+		sweepIdleGames(nobody, start);
+		expect(sweepIdleGames(nobody, start + IDLE_GAME_TTL_MS)).toContain('idleF');
 		const cb = vi.fn();
 		await game.playCard('idleF', 1, 'idle-f1', cb);
 		await game.judgeSelectCard('idleF', 1, 'idle-f1', cb);
@@ -221,10 +220,21 @@ describe('removing idle games', () => {
 	it('counts play between two sweeps as activity', async () => {
 		await game.joinGame('idleG', 'idle-g1', 'Alice');
 		const start = nextStart();
-		sweepIdleGames(new Set(), start);
+		sweepIdleGames(nobody, start);
 		// Alice comes back and plays between sweeps, then leaves before the next one.
 		await game.getPlayerRoundState('idleG', 'idle-g1');
-		expect(sweepIdleGames(new Set(), start + IDLE_GAME_TTL_MS)).not.toContain('idleG');
-		expect(sweepIdleGames(new Set(), start + 2 * IDLE_GAME_TTL_MS)).toContain('idleG');
+		expect(sweepIdleGames(nobody, start + IDLE_GAME_TTL_MS)).not.toContain('idleG');
+		expect(sweepIdleGames(nobody, start + 2 * IDLE_GAME_TTL_MS)).toContain('idleG');
+	});
+
+	it('checks each party against its own players, not everyone on the site', async () => {
+		await game.joinGame('idleH', 'idle-h1', 'Alice');
+		await game.joinGame('idleI', 'idle-h1', 'Alice'); // Alice moved on to another party
+		const inPartyI = (code: string) => new Set(code === 'idleI' ? ['idle-h1'] : []);
+		const start = nextStart();
+		sweepIdleGames(inPartyI, start);
+		const removed = sweepIdleGames(inPartyI, start + IDLE_GAME_TTL_MS);
+		expect(removed).toContain('idleH');
+		expect(removed).not.toContain('idleI');
 	});
 });

@@ -277,12 +277,6 @@ const presence = createPresence({
 // Every game asks this who is still here, so it stops waiting on players and judges who have gone.
 setPresenceProvider(() => presence.present());
 
-// Drop parties nobody has come back to, so finished and abandoned games don't pile up in memory.
-setInterval(() => {
-	const removed = sweepIdleGames(presence.present());
-	if (removed.length) logger.info('Removed idle games', { count: removed.length, partyCodes: removed });
-}, IDLE_SWEEP_INTERVAL_MS).unref();
-
 // Sessions with a socket in this party's room. Hosting and the rematch roster go by who is in
 // the party, not who has any tab open on the site. Games live in this process's memory, so the
 // local room is the whole party; reading it directly avoids a Redis round trip per state fetch.
@@ -290,6 +284,13 @@ const partySessionIDs = (partyCode: string): Set<string> => {
 	const socketIDs = io.sockets.adapter.rooms.get(partyCode) ?? new Set<string>();
 	return new Set([...socketIDs].map(id => presence.sessionFor(id)).filter((id): id is string => !!id));
 };
+
+// Drop parties nobody has come back to, so finished and abandoned games don't pile up in memory.
+// Presence is by party room: a tab still open elsewhere on the site doesn't keep an old party.
+setInterval(() => {
+	const removed = sweepIdleGames(partySessionIDs);
+	if (removed.length) logger.info('Removed idle games', { count: removed.length, partyCodes: removed });
+}, IDLE_SWEEP_INTERVAL_MS).unref();
 
 app.get('/session', (req, res) => {
 	logger.info('Session endpoint accessed', {

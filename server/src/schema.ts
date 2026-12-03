@@ -229,12 +229,14 @@ export const IDLE_GAME_TTL_MS = 30 * 60 * 1000;
 export const IDLE_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 
 // Removes games none of whose players have been present for IDLE_GAME_TTL_MS, finished or not,
-// and returns their codes. A removed code then reads as an unknown party.
-export const sweepIdleGames = (presentSessionIDs: Set<string>, now = Date.now()): string[] => {
+// and returns their codes. presentIn gives the sessions in that party, so a player who moved on
+// to another party doesn't keep this one alive. A removed code then reads as an unknown party.
+export const sweepIdleGames = (presentIn: (partyCode: string) => Set<string>, now = Date.now()): string[] => {
     const removed: string[] = [];
     for (const partyCode in games) {
         const game = games[partyCode];
-        if (Object.keys(game.players).some(sessionID => presentSessionIDs.has(sessionID))) {
+        const present = presentIn(partyCode);
+        if (Object.keys(game.players).some(sessionID => present.has(sessionID))) {
             emptySince.delete(partyCode);
             continue;
         }
