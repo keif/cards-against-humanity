@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_GAME_CONFIG } from '@/models/types';
 import game, { checkGameForAdvancement, createPartyCode, IDLE_GAME_TTL_MS, partyExists, PARTY_CODE_ALPHABET, PARTY_RESERVATION_MS, startGameAsHost, sweepIdleGames } from '@/schema';
 
 const noop = () => {};
@@ -176,10 +177,13 @@ describe('removing idle games', () => {
 	});
 
 	it('removes a finished game the same way', async () => {
-		await game.joinGame('idleD', 'idle-d1', 'Alice');
+		const happyEnding = { ...DEFAULT_GAME_CONFIG, enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, happyEnding: true } };
+		await game.joinGame('idleD', 'idle-d1', 'Alice', happyEnding);
 		await game.joinGame('idleD', 'idle-d2', 'Bob');
 		await game.getPlayerRoundState('idleD', 'idle-d1');
-		await game.endGameWithHaiku('idleD', 'idle-d1', noop);
+		const ended = vi.fn();
+		await game.endGameWithHaiku('idleD', 'idle-d1', ended);
+		expect(ended).toHaveBeenCalledWith(true, expect.anything());
 		const start = nextStart();
 		sweepIdleGames(new Set(), start);
 		expect(sweepIdleGames(new Set(), start + IDLE_GAME_TTL_MS)).toContain('idleD');
@@ -194,5 +198,33 @@ describe('removing idle games', () => {
 		sweepIdleGames(new Set(), start);
 		expect(sweepIdleGames(new Set(), start + IDLE_GAME_TTL_MS)).toContain('idleE');
 		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('refuses in-game actions for a removed party instead of bringing it back', async () => {
+		await game.joinGame('idleF', 'idle-f1', 'Alice');
+		const start = nextStart();
+		sweepIdleGames(new Set(), start);
+		expect(sweepIdleGames(new Set(), start + IDLE_GAME_TTL_MS)).toContain('idleF');
+		const cb = vi.fn();
+		await game.playCard('idleF', 1, 'idle-f1', cb);
+		await game.judgeSelectCard('idleF', 1, 'idle-f1', cb);
+		await game.shuffleCards('idleF', 0, 1, 'idle-f1', cb);
+		await game.endRound('idleF', cb);
+		await game.discardCard('idleF', 1, 'idle-f1', cb);
+		await game.rebootHand('idleF', 'idle-f1', cb);
+		await game.endGameWithHaiku('idleF', 'idle-f1', cb);
+		expect(cb).toHaveBeenCalledTimes(7);
+		expect(cb.mock.calls.every(([ok, message]) => ok === false && message === 'Game not found')).toBe(true);
+		expect(partyExists('idleF')).toBe(false);
+	});
+
+	it('counts play between two sweeps as activity', async () => {
+		await game.joinGame('idleG', 'idle-g1', 'Alice');
+		const start = nextStart();
+		sweepIdleGames(new Set(), start);
+		// Alice comes back and plays between sweeps, then leaves before the next one.
+		await game.getPlayerRoundState('idleG', 'idle-g1');
+		expect(sweepIdleGames(new Set(), start + IDLE_GAME_TTL_MS)).not.toContain('idleG');
+		expect(sweepIdleGames(new Set(), start + 2 * IDLE_GAME_TTL_MS)).toContain('idleG');
 	});
 });
