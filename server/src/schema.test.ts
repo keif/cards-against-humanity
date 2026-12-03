@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import game, { checkGameForAdvancement, createPartyCode, partyExists, PARTY_CODE_ALPHABET, PARTY_RESERVATION_MS, startGameAsHost } from '@/schema';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import game, { checkGameForAdvancement, createPartyCode, IDLE_GAME_TTL_MS, partyExists, PARTY_CODE_ALPHABET, PARTY_RESERVATION_MS, startGameAsHost, sweepIdleGames } from '@/schema';
 
 const noop = () => {};
 
@@ -131,5 +131,68 @@ describe('party codes', () => {
 	it('reports a reserved code with no players yet as an existing, empty party', async () => {
 		const code = createPartyCode(Date.now(), () => 7); // 'hhhhhh'
 		expect(await game.getLobbyState(code, 'sess-1', noop)).toMatchObject({ exists: true, players: [] });
+	});
+});
+
+// Last in the file: a sweep far in the future also clears the games the tests above left behind.
+describe('removing idle games', () => {
+	afterEach(() => vi.useRealTimers());
+
+	// Each test sweeps from its own starting time, so empty clocks from one never reach another.
+	let t = 10 * IDLE_GAME_TTL_MS;
+	const nextStart = () => (t += 10 * IDLE_GAME_TTL_MS);
+
+	it('keeps a game while any of its players is present', async () => {
+		await game.joinGame('idleA', 'idle-a1', 'Alice');
+		await game.joinGame('idleA', 'idle-a2', 'Bob');
+		const start = nextStart();
+		const bobHere = new Set(['idle-a2', 'someone-else']);
+		expect(sweepIdleGames(bobHere, start)).not.toContain('idleA');
+		expect(sweepIdleGames(bobHere, start + 2 * IDLE_GAME_TTL_MS)).not.toContain('idleA');
+		expect(partyExists('idleA')).toBe(true);
+	});
+
+	it('removes a game once it has been empty for the full idle time, and not a moment before', async () => {
+		await game.joinGame('idleB', 'idle-b1', 'Alice');
+		const start = nextStart();
+		const nobody = new Set<string>();
+		expect(sweepIdleGames(nobody, start)).not.toContain('idleB');
+		expect(sweepIdleGames(nobody, start + IDLE_GAME_TTL_MS - 1)).not.toContain('idleB');
+		expect(partyExists('idleB')).toBe(true);
+		expect(sweepIdleGames(nobody, start + IDLE_GAME_TTL_MS)).toContain('idleB');
+		expect(partyExists('idleB')).toBe(false);
+		expect(await game.getLobbyState('idleB', 'idle-b1', noop)).toMatchObject({ exists: false, players: [] });
+		expect(await game.getPlayerRoundState('idleB', 'idle-b1')).toBeNull();
+	});
+
+	it('starts the idle clock over when a player comes back', async () => {
+		await game.joinGame('idleC', 'idle-c1', 'Alice');
+		const start = nextStart();
+		const nobody = new Set<string>();
+		sweepIdleGames(nobody, start);
+		sweepIdleGames(new Set(['idle-c1']), start + IDLE_GAME_TTL_MS / 2); // Alice drops back in
+		expect(sweepIdleGames(nobody, start + IDLE_GAME_TTL_MS)).not.toContain('idleC');
+		expect(sweepIdleGames(nobody, start + 2 * IDLE_GAME_TTL_MS)).toContain('idleC');
+	});
+
+	it('removes a finished game the same way', async () => {
+		await game.joinGame('idleD', 'idle-d1', 'Alice');
+		await game.joinGame('idleD', 'idle-d2', 'Bob');
+		await game.getPlayerRoundState('idleD', 'idle-d1');
+		await game.endGameWithHaiku('idleD', 'idle-d1', noop);
+		const start = nextStart();
+		sweepIdleGames(new Set(), start);
+		expect(sweepIdleGames(new Set(), start + IDLE_GAME_TTL_MS)).toContain('idleD');
+	});
+
+	it('cancels the round timer of a game it removes', async () => {
+		vi.useFakeTimers();
+		for (const s of ['idle-e1', 'idle-e2', 'idle-e3']) await game.joinGame('idleE', s, s);
+		await game.getPlayerRoundState('idleE', 'idle-e1'); // starts the first round and its timer
+		expect(vi.getTimerCount()).toBeGreaterThan(0);
+		const start = nextStart();
+		sweepIdleGames(new Set(), start);
+		expect(sweepIdleGames(new Set(), start + IDLE_GAME_TTL_MS)).toContain('idleE');
+		expect(vi.getTimerCount()).toBe(0);
 	});
 });

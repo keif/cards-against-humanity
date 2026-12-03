@@ -16,7 +16,7 @@ import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { RoundInterface } from '@/models/types';
-import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, partyExists, setPresenceProvider, startGameAsHost } from '@/schema';
+import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, IDLE_SWEEP_INTERVAL_MS, partyExists, setPresenceProvider, startGameAsHost, sweepIdleGames } from '@/schema';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
 import { createPresence } from '@/utils/presence';
@@ -276,6 +276,12 @@ const presence = createPresence({
 });
 // Every game asks this who is still here, so it stops waiting on players and judges who have gone.
 setPresenceProvider(() => presence.present());
+
+// Drop parties nobody has come back to, so finished and abandoned games don't pile up in memory.
+setInterval(() => {
+	const removed = sweepIdleGames(presence.present());
+	if (removed.length) logger.info('Removed idle games', { count: removed.length, partyCodes: removed });
+}, IDLE_SWEEP_INTERVAL_MS).unref();
 
 // Sessions with a socket in this party's room. Hosting and the rematch roster go by who is in
 // the party, not who has any tab open on the site. Games live in this process's memory, so the

@@ -220,4 +220,34 @@ export const checkAllGamesForAdvancement = async (connectedSessionIDs: Set<strin
     }
 };
 
+// Games live only in memory, so a party nobody comes back to is dropped after this long with
+// none of its players present. Long enough for a group to step away and still rematch.
+export const IDLE_GAME_TTL_MS = 30 * 60 * 1000;
+export const IDLE_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+const emptySince = new Map<string, number>(); // party code -> first sweep that found it empty
+
+// Removes games none of whose players have been present for IDLE_GAME_TTL_MS, finished or not,
+// and returns their codes. A removed code then reads as an unknown party.
+export const sweepIdleGames = (presentSessionIDs: Set<string>, now = Date.now()): string[] => {
+    const removed: string[] = [];
+    for (const partyCode in games) {
+        const game = games[partyCode];
+        if (Object.keys(game.players).some(sessionID => presentSessionIDs.has(sessionID))) {
+            emptySince.delete(partyCode);
+            continue;
+        }
+        const since = emptySince.get(partyCode);
+        if (since === undefined) {
+            emptySince.set(partyCode, now);
+        } else if (now - since >= IDLE_GAME_TTL_MS) {
+            clearTimeout(game.roundTimer);
+            game.roundTimer = null;
+            delete games[partyCode];
+            emptySince.delete(partyCode);
+            removed.push(partyCode);
+        }
+    }
+    return removed;
+};
+
 export default { joinGame, getLobbyState, getPlayerRoundState, playCard, judgeSelectCard, shuffleCards, endRound, discardCard, rebootHand, endGameWithHaiku, restartGame };
