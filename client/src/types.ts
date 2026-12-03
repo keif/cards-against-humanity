@@ -19,6 +19,7 @@ export interface LobbyStateResponse {
 		pID: number;
 	} | null;
 	players: string[];
+	exists?: boolean; // false when no party has this code
 	started?: boolean; // the host has pressed Start
 	hostName?: string | null; // who can start the game
 	isHost?: boolean; // whether this player is that host

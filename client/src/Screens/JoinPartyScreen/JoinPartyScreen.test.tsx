@@ -25,10 +25,10 @@ const join = async (value: string) => {
 };
 
 describe('JoinPartyScreen', () => {
-	it('keeps the code\'s case, because the server treats codes as case-sensitive', async () => {
+	it('lowercases the code, since codes are made lowercase and may be typed in capitals', async () => {
 		renderJoin();
 		await join('K7qX');
-		expect(screen.getByTestId('party')).toHaveTextContent('K7qX');
+		expect(screen.getByTestId('party')).toHaveTextContent('k7qx');
 	});
 
 	it('accepts a pasted invite link', async () => {

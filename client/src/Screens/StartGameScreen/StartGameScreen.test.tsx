@@ -144,3 +144,31 @@ describe('StartGameScreen host controls', () => {
 		expect(document.querySelector('img[src="x"]')).toBeNull();
 	});
 });
+
+describe('StartGameScreen for a code no party has', () => {
+	beforeEach(() => {
+		lobbyCallback = undefined;
+	});
+
+	it('says so instead of showing an empty lobby, and offers a way out', () => {
+		renderLobby();
+		broadcast({ exists: false, currentPlayer: null, players: [] });
+		expect(screen.getByRole('alert')).toHaveTextContent('No party with the code qaround1');
+		expect(screen.queryByPlaceholderText('Enter Name Here')).toBeNull();
+		expect(screen.getByRole('link', { name: 'Try another code' })).toHaveAttribute('href', '/join');
+		expect(screen.getByRole('link', { name: 'Start a new party' })).toHaveAttribute('href', '/');
+	});
+
+	it('shows the lobby for a reserved party nobody has joined yet', () => {
+		renderLobby();
+		broadcast({ exists: true, currentPlayer: null, players: [] });
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(screen.getByPlaceholderText('Enter Name Here')).toBeInTheDocument();
+	});
+
+	it('treats a reply without the flag as an existing party', () => {
+		renderLobby();
+		broadcast({ currentPlayer: null, players: [] });
+		expect(screen.getByPlaceholderText('Enter Name Here')).toBeInTheDocument();
+	});
+});

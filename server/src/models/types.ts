@@ -64,6 +64,7 @@ export interface GameInterface {
 }
 
 export interface LobbyInterface {
+    exists: boolean; // false for a code the server never handed out (or that lapsed unjoined)
     players: string[];
     currentPlayer: PlayerInterface | null;
     started: boolean; // the host has pressed Start

@@ -16,7 +16,7 @@ import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { RoundInterface } from '@/models/types';
-import game, { checkAllGamesForAdvancement, checkGameForAdvancement, setPresenceProvider, startGameAsHost } from '@/schema';
+import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, partyExists, setPresenceProvider, startGameAsHost } from '@/schema';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
 import { createPresence } from '@/utils/presence';
@@ -28,6 +28,7 @@ import { VoteService } from '@/services/voteService';
 import { initializeVoteService } from '@/models/Vote';
 import cards from '@/data/cards';
 import { createCardRouter } from '@/routes/cardRoutes';
+import { createPartyRouter } from '@/routes/partyRoutes';
 
 // Load environment variables from .env file
 dotenv.config({ path: path.join(__dirname, '../../.env') });
@@ -201,6 +202,8 @@ app.use(API_PATHS, sessionMiddleware);
 
 // API routes - Create router with Socket.IO instance for real-time updates
 app.use('/api/cards', createCardRouter(io));
+// New parties get their code here (rate limited with the rest of /api).
+app.use('/api/party', createPartyRouter(createPartyCode));
 
 // Serve production build
 app.use(express.static(path.join(__dirname, '../../client', 'dist')));
@@ -378,6 +381,14 @@ io.on('connection', (socket) => {
 
 		const sanitizedPartyCode = partyCodeValidation.sanitizedValue!;
 		const sanitizedName = nameValidation.sanitizedValue!;
+
+		// Only codes the server handed out: a typo must not open a new, empty party.
+		if (!partyExists(sanitizedPartyCode)) {
+			socket.emit('error', { message: 'No party with that code' });
+			// The lobby refetches on this and shows its not-found state (e.g. a reservation that lapsed).
+			socket.emit('newLobbyState');
+			return;
+		}
 
 		try {
 			await game.joinGame(sanitizedPartyCode, sessionID, sanitizedName, gameConfig);

@@ -281,6 +281,22 @@ export async function getCommunityCards(options: {
 }
 
 /**
+ * Ask the server for a new party code (it reserves the code until someone joins)
+ */
+export async function createParty(): Promise<string> {
+	const response = await fetch(`${SERVER_URL}/api/party`, {
+		method: 'POST',
+		credentials: 'include',
+		headers: { 'Accept': 'application/json' }
+	});
+	if (!response.ok) {
+		throw new Error('Failed to create a party');
+	}
+	const { partyCode } = await response.json();
+	return partyCode;
+}
+
+/**
  * How many approved player cards the Community pack would deal right now
  */
 export async function getCommunityPackCount(): Promise<{ answers: number; prompts: number }> {
