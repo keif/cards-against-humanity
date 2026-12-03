@@ -16,7 +16,7 @@ import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { RoundInterface } from '@/models/types';
-import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, partyExists, setPresenceProvider, startGameAsHost } from '@/schema';
+import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, IDLE_SWEEP_INTERVAL_MS, partyExists, setPresenceProvider, startGameAsHost, sweepIdleGames } from '@/schema';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
 import { createPresence } from '@/utils/presence';
@@ -285,6 +285,13 @@ const partySessionIDs = (partyCode: string): Set<string> => {
 	return new Set([...socketIDs].map(id => presence.sessionFor(id)).filter((id): id is string => !!id));
 };
 
+// Drop parties nobody has come back to, so finished and abandoned games don't pile up in memory.
+// Presence is by party room: a tab still open elsewhere on the site doesn't keep an old party.
+setInterval(() => {
+	const removed = sweepIdleGames(partySessionIDs);
+	if (removed.length) logger.info('Removed idle games', { count: removed.length, partyCodes: removed });
+}, IDLE_SWEEP_INTERVAL_MS).unref();
+
 app.get('/session', (req, res) => {
 	logger.info('Session endpoint accessed', {
 		sessionID: req.session.id,
@@ -363,7 +370,9 @@ io.on('connection', (socket) => {
 		const code = partyCodeValidation.sanitizedValue!;
 		if (!socket.rooms.has(code)) return;
 		socket.leave(code);
+		// Lobby and game screens both refetch: who is host (and can start or rematch) may have changed.
 		socket.to(code).emit('newLobbyState');
+		socket.to(code).emit('newGameState');
 	});
 
 	socket.on('joinParty', async ({ partyCode, name, gameConfig }) => {

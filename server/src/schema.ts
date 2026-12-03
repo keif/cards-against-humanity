@@ -3,6 +3,9 @@ import Game from '@/models/Game';
 import { CallbackType, GameInterface, LobbyInterface, RoundInterface, GameConfig, DEFAULT_GAME_CONFIG } from "@/models/types";
 
 let games: { [index: string]: any } = {};
+// Party code -> when the idle sweep first found none of its players present. Any player action or
+// state fetch for the party clears it, so play between two sweeps also counts as activity.
+const emptySince = new Map<string, number>();
 
 // Who is still here (connected, or dropped within the grace period), from the server's
 // presence tracker. Every game uses it to stop waiting on players and judges who have gone.
@@ -96,6 +99,7 @@ export const joinGame = async (partyCode: string, sessionID: string, name: strin
         fullConfig: gameConfig
     });
     let game = await getGame(partyCode, undefined, gameConfig);
+    emptySince.delete(partyCode);
     game.addNewPlayer(name, sessionID);
 };
 
@@ -116,6 +120,8 @@ export const getLobbyState = async (partyCode: string, sessionID: string, cb: Ca
             isHost: false
         };
     }
+
+    emptySince.delete(partyCode);
 
     // Update the round finished notifier to ensure Socket.IO events are emitted correctly
     // This is critical for timeout handling - when multiple clients connect, we need the
@@ -146,52 +152,49 @@ export const getPlayerRoundState = async (partyCode: string, sessionID: string, 
     if (!existingGame) {
         return null;  // Game doesn't exist yet, player needs to join first
     }
+    emptySince.delete(partyCode);
     return existingGame.getPlayerRoundState(sessionID, connectedSessionIDs);
 };
 
+// In-game actions only act on a party that exists: a party removed for being idle stays gone,
+// rather than coming back as an empty game with default rules the first time a stale tab acts.
+const findGame = (partyCode: string, cb: CallbackType): GameInterface | undefined => {
+    const found = games[partyCode];
+    if (!found) cb(false, 'Game not found');
+    else emptySince.delete(partyCode);
+    return found;
+};
+
 export const playCard = async (partyCode: string, cardIDs: number | number[], sessionID: string, cb: CallbackType): Promise<void> => {
-    let game = await getGame(partyCode);
-    game.playCard(cardIDs, sessionID, cb);
+    findGame(partyCode, cb)?.playCard(cardIDs, sessionID, cb);
 };
 
 export const judgeSelectCard = async (partyCode: string, cardID: number, sessionID: string, cb: CallbackType): Promise<void> => {
-    let game = await getGame(partyCode);
-    game.judgeSelectCard(sessionID, cardID, cb);
+    findGame(partyCode, cb)?.judgeSelectCard(sessionID, cardID, cb);
 };
 
 export const shuffleCards = async (partyCode: string, sourceIdx: number, destIdx: number, sessionID: string, cb: CallbackType): Promise<void> => {
-    let game = await getGame(partyCode);
-    game.shuffleCard(sessionID, sourceIdx, destIdx, cb);
+    findGame(partyCode, cb)?.shuffleCard(sessionID, sourceIdx, destIdx, cb);
 };
 
 export const endRound = async (partyCode: string, cb: CallbackType): Promise<void> => {
-    let game = await getGame(partyCode);
-    game.endRound(cb);
+    findGame(partyCode, cb)?.endRound(cb);
 };
 
 export const discardCard = async (partyCode: string, cardID: number, sessionID: string, cb: CallbackType): Promise<void> => {
-    let game = await getGame(partyCode);
-    game.discardCard(sessionID, cardID, cb);
+    findGame(partyCode, cb)?.discardCard(sessionID, cardID, cb);
 };
 
 export const rebootHand = async (partyCode: string, sessionID: string, cb: CallbackType): Promise<void> => {
-    let game = await getGame(partyCode);
-    game.rebootHand(sessionID, cb);
+    findGame(partyCode, cb)?.rebootHand(sessionID, cb);
 };
 
 export const endGameWithHaiku = async (partyCode: string, sessionID: string, cb: CallbackType): Promise<void> => {
-    let game = await getGame(partyCode);
-    game.endGameWithHaiku(sessionID, cb);
+    findGame(partyCode, cb)?.endGameWithHaiku(sessionID, cb);
 };
 
-// Only a party that exists can be restarted; unlike the other actions, this never creates one.
 export const restartGame = async (partyCode: string, sessionID: string, getConnectedSessionIDs: () => Set<string>, cb: CallbackType): Promise<void> => {
-    const existingGame = games[partyCode];
-    if (!existingGame) {
-        cb(false, 'Game not found');
-        return;
-    }
-    await existingGame.restartGame(sessionID, cb, getConnectedSessionIDs);
+    await findGame(partyCode, cb)?.restartGame(sessionID, cb, getConnectedSessionIDs);
 };
 
 // Start from the lobby. Only the host (the earliest-seated player still in the party) may start.
@@ -218,6 +221,37 @@ export const checkAllGamesForAdvancement = async (connectedSessionIDs: Set<strin
             game.checkPresence(connectedSessionIDs);
         }
     }
+};
+
+// Games live only in memory, so a party nobody comes back to is dropped after this long with
+// none of its players present. Long enough for a group to step away and still rematch.
+export const IDLE_GAME_TTL_MS = 30 * 60 * 1000;
+export const IDLE_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+
+// Removes games none of whose players have been present for IDLE_GAME_TTL_MS, finished or not,
+// and returns their codes. presentIn gives the sessions in that party, so a player who moved on
+// to another party doesn't keep this one alive. A removed code then reads as an unknown party.
+export const sweepIdleGames = (presentIn: (partyCode: string) => Set<string>, now = Date.now()): string[] => {
+    const removed: string[] = [];
+    for (const partyCode in games) {
+        const game = games[partyCode];
+        const present = presentIn(partyCode);
+        if (Object.keys(game.players).some(sessionID => present.has(sessionID))) {
+            emptySince.delete(partyCode);
+            continue;
+        }
+        const since = emptySince.get(partyCode);
+        if (since === undefined) {
+            emptySince.set(partyCode, now);
+        } else if (now - since >= IDLE_GAME_TTL_MS) {
+            clearTimeout(game.roundTimer);
+            game.roundTimer = null;
+            delete games[partyCode];
+            emptySince.delete(partyCode);
+            removed.push(partyCode);
+        }
+    }
+    return removed;
 };
 
 export default { joinGame, getLobbyState, getPlayerRoundState, playCard, judgeSelectCard, shuffleCards, endRound, discardCard, rebootHand, endGameWithHaiku, restartGame };
