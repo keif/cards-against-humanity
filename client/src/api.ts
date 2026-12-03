@@ -189,9 +189,11 @@ export function offGameStarted() {
 
 // PlayerSelectionScreen
 
-export function getPlayerRoundState(partyCode: string, cb: (roundState: RoundInterface | null) => void) {
+export function getPlayerRoundState(partyCode: string, cb: (roundState: RoundInterface | null) => void): () => void {
+	const handler = (roundState: RoundInterface | null) => cb(roundState);
 	socket.emit('getPlayerRoundState', partyCode);
-	socket.on('getPlayerRoundState', (roundState: RoundInterface | null) => cb(roundState));
+	socket.on('getPlayerRoundState', handler);
+	return () => socket.off('getPlayerRoundState', handler);
 }
 
 // Ask again without adding another listener (getPlayerRoundState's listener gets the reply).
@@ -199,10 +201,10 @@ export function requestPlayerRoundState(partyCode: string) {
 	socket.emit('getPlayerRoundState', partyCode);
 }
 
-export function newGameState(partyCode: string) {
-	socket.on('newGameState', () => {
-		socket.emit('getPlayerRoundState', partyCode);
-	});
+export function newGameState(partyCode: string): () => void {
+	const handler = () => socket.emit('getPlayerRoundState', partyCode);
+	socket.on('newGameState', handler);
+	return () => socket.off('newGameState', handler);
 }
 
 export function playCard(partyCode: string, cardIDs: number | number[]) {

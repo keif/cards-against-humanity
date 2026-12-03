@@ -15,7 +15,7 @@ import Top from '@/components/Top/Top';
 
 // Import Helper Libraries
 import { ROUTE_PARAM } from '@/App';
-import { discardCard, endGameWithHaiku, endRound, restartGame, getPlayerRoundState, judgeSelectCard, newGameState, offCardDiscarded, onCardDiscarded, onResync, playCard, rebootHand, requestPlayerRoundState } from '@/api';
+import { discardCard, endGameWithHaiku, endRound, restartGame, getPlayerRoundState, judgeSelectCard, leaveParty, newGameState, offCardDiscarded, onCardDiscarded, onResync, playCard, rebootHand, requestPlayerRoundState } from '@/api';
 import { A, CardProps, Q, plainText } from '@/components/Card/Card';
 import { ELIMINATION_VOTING, HAIKU_CARD_ID, JUDGE_SELECTING, JUDGE_WAITING, PLAYER_SELECTING, VIEWING_WINNER } from '@/constants/constants';
 import { DndProvider } from 'react-dnd';
@@ -318,11 +318,19 @@ const PlayerSelectionScreen = () => {
 
 		if (partyCode) {
 			// ask server to send current gameStateEvents
-			getPlayerRoundState(partyCode, newState);
+			const stopRoundState = getPlayerRoundState(partyCode, newState);
 			// subscribe to newGameState events
-			newGameState(partyCode);
+			const stopGameUpdates = newGameState(partyCode);
 			// After a reconnect or wake, fetch the round again: updates sent while offline are gone.
-			return onResync(() => requestPlayerRoundState(partyCode));
+			const stopResync = onResync(() => requestPlayerRoundState(partyCode));
+			// Leaving the game screen leaves the party room too, so a tab that moved on doesn't
+			// keep getting this party's updates or keep the party from being cleaned up as idle.
+			return () => {
+				stopResync();
+				stopGameUpdates();
+				stopRoundState();
+				leaveParty(partyCode);
+			};
 		}
 	}, []);
 

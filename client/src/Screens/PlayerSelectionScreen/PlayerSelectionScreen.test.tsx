@@ -12,10 +12,14 @@ let resyncHandler: (() => void) | undefined;
 const requestPlayerRoundState = vi.fn();
 const rebootHand = vi.fn();
 const restartGame = vi.fn();
+const leaveParty = vi.fn();
+const stopRoundState = vi.fn();
+const stopGameUpdates = vi.fn();
 
 vi.mock('@/api', () => ({
-	getPlayerRoundState: (_code: string, cb: (state: RoundInterface | null) => void) => { roundCallback = cb; },
-	newGameState: vi.fn(),
+	getPlayerRoundState: (_code: string, cb: (state: RoundInterface | null) => void) => { roundCallback = cb; return stopRoundState; },
+	newGameState: () => stopGameUpdates,
+	leaveParty: (...args: unknown[]) => leaveParty(...args),
 	onCardDiscarded: (cb: typeof discardCallback) => { discardCallback = cb; },
 	offCardDiscarded: vi.fn(),
 	discardCard: vi.fn(),
@@ -234,6 +238,17 @@ describe('PlayerSelectionScreen after a reconnect', () => {
 		expect(requestPlayerRoundState).toHaveBeenCalledWith('qaround1');
 		unmount();
 		expect(resyncHandler).toBeUndefined();
+	});
+
+	it('leaves the party and stops listening for its updates when the screen closes', async () => {
+		[leaveParty, stopRoundState, stopGameUpdates].forEach(mock => mock.mockClear());
+		const { unmount } = mountScreen();
+		await broadcast(round());
+		expect(leaveParty).not.toHaveBeenCalled();
+		unmount();
+		expect(stopRoundState).toHaveBeenCalled();
+		expect(stopGameUpdates).toHaveBeenCalled();
+		expect(leaveParty).toHaveBeenCalledWith('qaround1');
 	});
 });
 
