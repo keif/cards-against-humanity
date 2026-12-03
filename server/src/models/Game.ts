@@ -1283,7 +1283,8 @@ class Game implements GameInterface {
 			this.roundFinishedNotifier(true, `${why} - game over`);
 			return;
 		}
-		logger.info(`${why} - skipping round`, { partyCode: this.partyCode, roundNum: round.roundNum, judgeName });
+		// Judge-less votes have no judge to name.
+		logger.info(`${why} - skipping round`, { partyCode: this.partyCode, roundNum: round.roundNum, ...(reason !== 'noVotes' && { judgeName }) });
 		this.nextRoundNotice = {
 			left: `${judgeName} left, so this round was skipped.`,
 			timeout: `${judgeName} ran out of time, so this round was skipped.`,

@@ -1442,6 +1442,9 @@ describe('Game - voting timer', () => {
 	};
 	const cardOf = (game: Game, session: string) =>
 		game.getLatestRound()!.otherPlayerCards!.find(card => card.owner?.pID === game.players[session].pID)!.id;
+	// Every card of a player's answer: a Pick 2 or Pick 3 answer goes out whole.
+	const answerOf = (game: Game, session: string) =>
+		game.getLatestRound()!.otherPlayerCards!.filter(card => card.owner?.pID === game.players[session].pID).map(card => card.id);
 	const vote = (game: Game, voter: string, forAnswerOf: string) => game.judgeSelectCard(voter, cardOf(game, forAnswerOf), vi.fn());
 	const score = (game: Game) => sessions.map(s => game.players[s].roundsWon.length).reduce((a, b) => a + b, 0);
 
@@ -1552,7 +1555,7 @@ describe('Game - voting timer', () => {
 
 			vi.advanceTimersByTime(ROUND * 1000);
 
-			expect(round.eliminatedCards).toEqual([cardOf(game, 's4')]);
+			expect(round.eliminatedCards).toEqual(answerOf(game, 's4'));
 			expect(round.eliminationRound).toBe(2);
 			expect(round.roundState).toBe(ELIMINATION_VOTING);
 			expect(notifier).toHaveBeenCalledWith(true, 'Answer eliminated! 3 answers remaining. Vote again!');
@@ -1570,7 +1573,23 @@ describe('Game - voting timer', () => {
 			// The first vote's timer is gone: one more second doesn't decide the second vote.
 			vi.advanceTimersByTime(1000);
 			expect(game.rounds[0].eliminationRound).toBe(2);
-			expect(game.rounds[0].eliminatedCards).toHaveLength(1);
+			expect(game.rounds[0].eliminatedCards).toEqual(answerOf(game, 's2'));
+		});
+
+		it('times the next vote afresh when the elimination is decided because the last voter left', async () => {
+			const game = await makeGame({ survivalOfTheFittest: true });
+			const present = new Set(sessions);
+			game.setPresenceProvider(() => present);
+			playAll(game);
+			vi.advanceTimersByTime(4000);
+			for (const s of ['s1', 's2', 's3']) vote(game, s, 's2');
+			present.delete('s4');
+			game.checkPresence();
+
+			expect(game.rounds[0].eliminationRound).toBe(2);
+			expect(game.getPlayerRoundState('s1')?.timeLeft).toBe(ROUND);
+			vi.advanceTimersByTime(ROUND * 1000 - 4000);
+			expect(game.rounds[0].eliminationRound).toBe(2); // the first vote's timer is gone
 		});
 
 		it('skips the round, with nobody scoring, when nobody votes', async () => {
