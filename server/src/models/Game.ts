@@ -234,17 +234,18 @@ class Game implements GameInterface {
 	 * Move a round from playing to deciding. Survival of the Fittest decides by elimination
 	 * voting, which needs at least two players' cards: with only one player in, that player
 	 * simply wins the round. Every other mode goes to the judge (or, in God is Dead, the vote).
+	 * Whoever decides gets a countdown of their own.
 	 */
 	private startJudging(round: RoundInterface): void {
 		// Once the caller has finished moving the round on, check the judge (or the voters) are
 		// still here: a judge who left earlier in the round would otherwise be waited on forever.
 		queueMicrotask(() => this.checkPresence());
-		// Playing is over, so the play timer is done; a traditional judge gets a timer of their own.
+		// Playing is over, so the play timer is done.
 		clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
 		this.roundTimer = null;
 		if (!this.gameConfig.enabledRules.survivalOfTheFittest) {
 			round.roundState = JUDGE_SELECTING;
-			if (!this.gameConfig.enabledRules.godIsDead) this.startJudgingTimer(round);
+			this.startJudgingTimer(round);
 			return;
 		}
 
@@ -269,27 +270,50 @@ class Game implements GameInterface {
 		round.eliminationVotes = {};
 		round.eliminatedCards = [];
 		round.eliminationRound = 1;
+		this.startJudgingTimer(round);
 	}
 
 	/**
-	 * Give the judge as long to pick as players had to play. A judge who is still here but never
-	 * picks would otherwise hold the round open forever, so when time runs out the round is
-	 * skipped the same way as when the judge leaves. Parties that chose "No Timer" wait.
+	 * Give the judge, or the voters, as long to decide as players had to play. Someone who is
+	 * still here but never picks or votes would otherwise hold the round open forever. When time
+	 * runs out a judge's round is skipped, as when the judge leaves; a vote is decided by the
+	 * votes cast so far, and skipped if there are none. Each Survival elimination gets a fresh
+	 * countdown. Parties that chose "No Timer" wait.
 	 */
 	private startJudgingTimer(round: RoundInterface): void {
+		clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
+		this.roundTimer = null;
 		if (this.roundLength === null) return;
 		round.judgingStartTime = new Date();
 		this.roundTimer = setTimeout(() => {
 			this.roundTimer = null;
-			if (this.rounds.slice(-1)[0] !== round || !round.active || round.roundState !== JUDGE_SELECTING) return;
-			this.skipRound(round, 'timeout');
+			// Decided (or moved on) in the meantime: nothing left to time out.
+			if (this.rounds.slice(-1)[0] !== round || !round.active) return;
+			if (round.roundState === ELIMINATION_VOTING) {
+				this.decideVoteOnTimeout(round, round.eliminationVotes, () => this.resolveEliminationVote(round));
+			} else if (round.roundState === JUDGE_SELECTING) {
+				if (this.gameConfig.enabledRules.godIsDead) this.decideVoteOnTimeout(round, round.votes, () => this.resolveGodIsDeadVote(round));
+				else this.skipRound(round, 'timeout');
+			}
 		}, this.roundLength * 1000);
 	}
 
-	// Seconds left on whichever countdown the round is in: playing, or the judge picking.
+	// Time's up on a vote: the votes cast so far decide it (the earliest-played answer wins a tie).
+	// With no votes at all there's nothing to go on, so nobody scores and the round is skipped.
+	private decideVoteOnTimeout(round: RoundInterface, votes: { [sessionID: string]: number } | undefined, resolve: () => { ok: boolean; message: string }): void {
+		if (Object.keys(votes ?? {}).length === 0) {
+			this.skipRound(round, 'noVotes');
+			return;
+		}
+		const result = resolve();
+		this.roundFinishedNotifier(result.ok, result.message);
+	}
+
+	// Seconds left on whichever countdown the round is in: playing, or the judge (or voters) deciding.
 	private timeLeftIn(round: RoundInterface | null): number {
 		if (this.roundLength === null || !round) return 0;
-		const startedAt = round.roundState === JUDGE_SELECTING ? round.judgingStartTime : round.roundStartTime;
+		const deciding = round.roundState === JUDGE_SELECTING || round.roundState === ELIMINATION_VOTING;
+		const startedAt = deciding ? round.judgingStartTime : round.roundStartTime;
 		if (!startedAt) return 0;
 		return Math.max(0, Math.floor(this.roundLength - (Date.now() - Number(startedAt)) / 1000));
 	}
@@ -457,8 +481,8 @@ class Game implements GameInterface {
 		console.groupEnd();
 
 		if (latestRound?.roundState === JUDGE_SELECTING || latestRound?.roundState === VIEWING_WINNER || latestRound?.roundState === ELIMINATION_VOTING) {
-			// Only a traditional judge has a countdown once playing is over.
-			if (latestRound.roundState !== JUDGE_SELECTING || !latestRound.judgingStartTime) timeLeft = 0;
+			// Once playing is over, only deciding (by judge or vote) has a countdown.
+			if (latestRound.roundState === VIEWING_WINNER || !latestRound.judgingStartTime) timeLeft = 0;
 			roundState = latestRound.roundState;
 		} else if (roundRole == JUDGE) {
 			roundState = JUDGE_WAITING;
@@ -1241,12 +1265,12 @@ class Game implements GameInterface {
 		}
 	}
 
-	// Nobody picked a winner (the judge left, or ran out of time), so nobody scores: the played
-	// cards go back into the deck (hands were refilled when they were played) and the next round
-	// starts with the next judge.
-	private skipRound(round: RoundInterface, reason: 'left' | 'timeout'): void {
+	// Nobody picked a winner (the judge left or ran out of time, or nobody voted), so nobody
+	// scores: the played cards go back into the deck (hands were refilled when they were played)
+	// and the next round starts with the next judge.
+	private skipRound(round: RoundInterface, reason: 'left' | 'timeout' | 'noVotes'): void {
 		const judgeName = round.roundJudge?.name ?? 'The judge';
-		const why = reason === 'left' ? 'Judge left' : 'Judge ran out of time';
+		const why = { left: 'Judge left', timeout: 'Judge ran out of time', noVotes: 'Nobody voted' }[reason];
 		if (round.QCard?.id === HAIKU_CARD_ID) {
 			// The Happy Ending haiku is the last round: there's no next round to skip to, so the
 			// game ends here, as it does when the timer runs out with no haikus played. Going
@@ -1260,9 +1284,11 @@ class Game implements GameInterface {
 			return;
 		}
 		logger.info(`${why} - skipping round`, { partyCode: this.partyCode, roundNum: round.roundNum, judgeName });
-		this.nextRoundNotice = reason === 'left'
-			? `${judgeName} left, so this round was skipped.`
-			: `${judgeName} ran out of time, so this round was skipped.`;
+		this.nextRoundNotice = {
+			left: `${judgeName} left, so this round was skipped.`,
+			timeout: `${judgeName} ran out of time, so this round was skipped.`,
+			noVotes: 'Nobody voted, so this round was skipped.'
+		}[reason];
 		this.endRound(success => this.roundFinishedNotifier(success, `${why} - round skipped`));
 	}
 
@@ -1398,6 +1424,7 @@ class Game implements GameInterface {
 			// More cards remain - start next elimination round
 			latestRound.eliminationVotes = {}; // Clear votes for next round
 			latestRound.eliminationRound = (latestRound.eliminationRound || 0) + 1;
+			this.startJudgingTimer(latestRound);
 
 			logger.info('Starting next elimination round', {
 				eliminationRound: latestRound.eliminationRound,
