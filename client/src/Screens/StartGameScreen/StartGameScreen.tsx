@@ -12,7 +12,7 @@ import FooterSection from '../HomeScreen/FooterSection';
 import GameConfigModal from '@/components/GameConfigModal/GameConfigModal';
 
 import { getLobbyState, joinParty, leaveParty, newLobbyState, startGame, onGameStarted, offGameStarted, onResync, requestLobbyState } from '@/api';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { LobbyStateResponse, GameConfig, DEFAULT_GAME_CONFIG } from '@/types';
 
 interface GameState {
@@ -33,6 +33,8 @@ const StartGameScreen = () => {
 	const [gameConfig, setGameConfig] = useState<GameConfig>(DEFAULT_GAME_CONFIG);
 	const [isHost, setIsHost] = useState(false);
 	const [hostName, setHostName] = useState<string | null>(null);
+	// Unknown until the first lobby reply; false for a code no party has (a typo, or an expired link).
+	const [partyFound, setPartyFound] = useState<boolean | null>(null);
 
 	useEffect(() => {
 		// Removed on unmount: a lobby left open in the socket would otherwise react to another
@@ -51,6 +53,7 @@ const StartGameScreen = () => {
 					players: response?.players || []
 				}));
 				// The server picks the host (earliest seat still here) and only accepts Start from them.
+				setPartyFound(response?.exists !== false);
 				setIsHost(response?.isHost === true);
 				setHostName(response?.hostName ?? null);
 				// The game started while this player was offline, so they missed gameStarted.
@@ -206,6 +209,30 @@ const StartGameScreen = () => {
 			)}
 		</div>
 	)
+
+	if (partyFound === false) {
+		return (
+			<div className="flex flex-col flex-1">
+				<div className="flex-1">
+					<Screen>
+					<div className="max-w-[28rem] mx-auto px-4 py-16 text-center">
+						<p role="alert" className="m-0 mb-6 inline-flex items-start gap-2 text-left">
+							<span className="font-mono font-bold text-xs bg-error text-ink px-1.5 py-0.5 rounded-sm">NOPE</span>
+							<span>No party with the code <span className="font-mono font-bold">{partyCode}</span>. Check it with whoever sent it.</span>
+						</p>
+						<div className="flex flex-col gap-3">
+							<Link to="/join" className="inline-flex items-center justify-center min-h-[52px] px-6 bg-pink text-ink rounded-lg shadow-press font-bold no-underline hover:bg-pink-hover">
+								Try another code
+							</Link>
+							<Link to="/" className="text-paper font-bold">Start a new party</Link>
+						</div>
+					</div>
+					</Screen>
+				</div>
+				<FooterSection />
+			</div>
+		);
+	}
 
 	return (
 		<div className="flex flex-col flex-1">

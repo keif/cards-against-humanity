@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import Game from '@/models/Game';
 import { CallbackType, GameInterface, LobbyInterface, RoundInterface, GameConfig, DEFAULT_GAME_CONFIG } from "@/models/types";
 
@@ -11,6 +12,35 @@ export const setPresenceProvider = (provider: () => Set<string>): void => {
     Object.values(games).forEach(existing => existing?.setPresenceProvider(provider));
 };
 
+// Party codes are made here, never by the client, so they can't collide with a running
+// game and a mistyped code finds nothing instead of opening a new, empty party.
+// No 0/o, 1/l/i: codes get read aloud across a room. 31^6 is about 887 million codes.
+export const PARTY_CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+const PARTY_CODE_LENGTH = 6;
+// A code nobody joins (an abandoned tab) is freed after this long.
+export const PARTY_RESERVATION_MS = 60 * 60 * 1000;
+const reservedCodes = new Map<string, number>(); // code -> expires at
+
+export const createPartyCode = (now = Date.now(), randomInt: (max: number) => number = crypto.randomInt): string => {
+    // Pruned here rather than on a timer: reservations only grow through this (rate-limited) call.
+    for (const [code, expiresAt] of reservedCodes) {
+        if (expiresAt <= now) reservedCodes.delete(code);
+    }
+    for (let attempt = 0; attempt < 10; attempt++) {
+        let code = '';
+        for (let i = 0; i < PARTY_CODE_LENGTH; i++) code += PARTY_CODE_ALPHABET[randomInt(PARTY_CODE_ALPHABET.length)];
+        if (!games[code] && !reservedCodes.has(code)) {
+            reservedCodes.set(code, now + PARTY_RESERVATION_MS);
+            return code;
+        }
+    }
+    throw new Error('Could not find a free party code');
+};
+
+// A party exists once its code was handed out (until the reservation lapses) or its game was made.
+export const partyExists = (partyCode: string, now = Date.now()): boolean =>
+    !!games[partyCode] || (reservedCodes.get(partyCode) ?? 0) > now;
+
 const createGame = async (partyCode: string, roundLength: number, cb: CallbackType, gameConfig: GameConfig = DEFAULT_GAME_CONFIG): Promise<GameInterface> => {
     console.log('🎲 Creating game with config:', {
         partyCode,
@@ -19,6 +49,7 @@ const createGame = async (partyCode: string, roundLength: number, cb: CallbackTy
     });
 
     games[partyCode] = new Game(partyCode, roundLength, cb, gameConfig);
+    reservedCodes.delete(partyCode);
     if (presentSessions) games[partyCode].setPresenceProvider(presentSessions);
 
     // Initialize game with cards from Redis
@@ -77,6 +108,7 @@ export const getLobbyState = async (partyCode: string, sessionID: string, cb: Ca
     if (!existingGame) {
         console.log('📋 No game exists yet for lobby state');
         return {
+            exists: partyExists(partyCode),
             players: [],
             currentPlayer: null,
             started: false,
@@ -98,6 +130,7 @@ export const getLobbyState = async (partyCode: string, sessionID: string, cb: Ca
     }
 
     return {
+        exists: true,
         players,
         currentPlayer: currentPlayer || null,
         started: existingGame.started === true,

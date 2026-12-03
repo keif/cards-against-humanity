@@ -6,8 +6,9 @@ describe('parsePartyCode', () => {
 		expect(parsePartyCode('k7qx')).toBe('k7qx');
 	});
 
-	it('preserves case, because the server treats codes as case-sensitive', () => {
-		expect(parsePartyCode('K7qX')).toBe('K7qX');
+	it('lowercases, because codes are made lowercase and may be typed in capitals', () => {
+		expect(parsePartyCode('K7QXMZ')).toBe('k7qxmz');
+		expect(parsePartyCode('https://phuckingcards.com/K7qX')).toBe('k7qx');
 	});
 
 	it('trims surrounding whitespace', () => {

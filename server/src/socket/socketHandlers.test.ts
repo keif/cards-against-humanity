@@ -142,7 +142,8 @@ describe('Socket.IO Event Handlers - Critical Game Flow', () => {
 			const partyCodeValidation = InputValidator.validatePartyCode(partyCode);
 
 			expect(partyCodeValidation.isValid).toBe(true);
-			expect(partyCodeValidation.sanitizedValue).toBe('ABC123');
+			// Codes are lowercase, so one typed in capitals still finds its party.
+			expect(partyCodeValidation.sanitizedValue).toBe('abc123');
 		});
 
 		it('should reject invalid party code with special characters', () => {

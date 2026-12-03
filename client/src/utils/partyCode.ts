@@ -1,4 +1,4 @@
-// Mirrors server/src/utils/validation.ts validatePartyCode. Codes are case-sensitive.
+// Mirrors server/src/utils/validation.ts validatePartyCode. Codes are lowercase; any case is accepted.
 const PARTY_CODE = /^[a-zA-Z0-9_-]{1,20}$/;
 
 /**
@@ -8,5 +8,5 @@ const PARTY_CODE = /^[a-zA-Z0-9_-]{1,20}$/;
 export const parsePartyCode = (input: string | null | undefined): string | null => {
 	if (!input) return null;
 	const lastSegment = input.trim().split(/[?#]/)[0].split('/').filter(Boolean).pop() ?? '';
-	return PARTY_CODE.test(lastSegment) ? lastSegment : null;
+	return PARTY_CODE.test(lastSegment) ? lastSegment.toLowerCase() : null;
 };

@@ -66,7 +66,8 @@ export class InputValidator {
             return { isValid: false, error: 'Invalid party code format' };
         }
 
-        return { isValid: true, sanitizedValue: sanitized };
+        // Codes are made lowercase (schema.createPartyCode); accept them typed in any case.
+        return { isValid: true, sanitizedValue: sanitized.toLowerCase() };
     }
 
     static validateCardId(cardId: unknown): ValidationResult {

@@ -16,7 +16,7 @@ import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { RoundInterface } from '@/models/types';
-import game, { checkAllGamesForAdvancement, checkGameForAdvancement, setPresenceProvider, startGameAsHost } from '@/schema';
+import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, partyExists, setPresenceProvider, startGameAsHost } from '@/schema';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
 import { createPresence } from '@/utils/presence';
@@ -28,6 +28,7 @@ import { VoteService } from '@/services/voteService';
 import { initializeVoteService } from '@/models/Vote';
 import cards from '@/data/cards';
 import { createCardRouter } from '@/routes/cardRoutes';
+import { createPartyRouter } from '@/routes/partyRoutes';
 
 // Load environment variables from .env file
 dotenv.config({ path: path.join(__dirname, '../../.env') });
@@ -201,6 +202,8 @@ app.use(API_PATHS, sessionMiddleware);
 
 // API routes - Create router with Socket.IO instance for real-time updates
 app.use('/api/cards', createCardRouter(io));
+// New parties get their code here (rate limited with the rest of /api).
+app.use('/api/party', createPartyRouter(createPartyCode));
 
 // Serve production build
 app.use(express.static(path.join(__dirname, '../../client', 'dist')));
@@ -308,6 +311,12 @@ io.on('connection', (socket) => {
   	});
 
 	// Let the rest of the party refetch, so the game-over screen and the lobby can hand hosting to someone still here.
+	// Every handler must look games and rooms up by the same (lowercase) code: see validatePartyCode.
+	const normalizePartyCode = (raw: unknown): string | null => {
+		const validation = InputValidator.validatePartyCode(raw);
+		return validation.isValid ? validation.sanitizedValue! : null;
+	};
+
 	socket.on('disconnecting', () => {
 		for (const room of socket.rooms) {
 			if (room !== socket.id) socket.to(room).emit('newGameState');
@@ -325,7 +334,9 @@ io.on('connection', (socket) => {
 	});
 
 	// StartGameScreen
-	socket.on('getLobbyState', async (partyCode) => {
+	socket.on('getLobbyState', async (rawPartyCode) => {
+		const partyCode = normalizePartyCode(rawPartyCode);
+		if (!partyCode) return;
 		console.group(`${sessionID} | getLobbyState`);
 		console.log("partyCode:", partyCode);
 		// A socket arriving in the room (first visit or after a reconnect) can change who is host,
@@ -379,6 +390,14 @@ io.on('connection', (socket) => {
 		const sanitizedPartyCode = partyCodeValidation.sanitizedValue!;
 		const sanitizedName = nameValidation.sanitizedValue!;
 
+		// Only codes the server handed out: a typo must not open a new, empty party.
+		if (!partyExists(sanitizedPartyCode)) {
+			socket.emit('error', { message: 'No party with that code' });
+			// The lobby refetches on this and shows its not-found state (e.g. a reservation that lapsed).
+			socket.emit('newLobbyState');
+			return;
+		}
+
 		try {
 			await game.joinGame(sanitizedPartyCode, sessionID, sanitizedName, gameConfig);
 			socket.join(sanitizedPartyCode);
@@ -414,7 +433,9 @@ io.on('connection', (socket) => {
 
 	// PlayerSelectionScreen
 
-	socket.on('getPlayerRoundState', async (partyCode) => {
+	socket.on('getPlayerRoundState', async (rawPartyCode) => {
+		const partyCode = normalizePartyCode(rawPartyCode);
+		if (!partyCode) return;
 		console.log(`${sessionID} | getPlayerRoundState`)
 		socket.join(partyCode);
 		let gameState: RoundInterface | null = await game.getPlayerRoundState(partyCode, sessionID, partySessionIDs(partyCode));
@@ -553,7 +574,9 @@ io.on('connection', (socket) => {
 		});
 	});
 
-	socket.on('judgeSelectCard', async (partyCode, cardID) => {
+	socket.on('judgeSelectCard', async (rawPartyCode, cardID) => {
+		const partyCode = normalizePartyCode(rawPartyCode);
+		if (!partyCode) return;
 		console.log(`${sessionID} | judgeSelectCard`);
 		await game.judgeSelectCard(partyCode, cardID, sessionID, (success, message) => {
 			console.log(`judgeSelectCard | ${success} | ${message} | ${sessionID}`);
@@ -563,7 +586,9 @@ io.on('connection', (socket) => {
 		});
 	});
 
-	socket.on('shuffleCards', async (partyCode, sourceIdx, destIdx) => {
+	socket.on('shuffleCards', async (rawPartyCode, sourceIdx, destIdx) => {
+		const partyCode = normalizePartyCode(rawPartyCode);
+		if (!partyCode) return;
 		await game.shuffleCards(partyCode, sourceIdx, destIdx, sessionID, (success, message) => {
 			console.log(`shuffleCards | ${sessionID} | ${success} | ${message}`);
 			if (success) {
@@ -572,7 +597,9 @@ io.on('connection', (socket) => {
 		});
 	});
 
-	socket.on('endRound', async partyCode => {
+	socket.on('endRound', async rawPartyCode => {
+		const partyCode = normalizePartyCode(rawPartyCode);
+		if (!partyCode) return;
 		await game.endRound(partyCode, (success, message) => {
 			console.log(`endRound | ${success} | ${message} | ${sessionID}`);
 			if (success) {

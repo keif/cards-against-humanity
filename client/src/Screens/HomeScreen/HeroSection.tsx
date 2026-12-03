@@ -1,12 +1,7 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+import { createParty } from '@/api';
 import { parsePartyCode } from '@/utils/partyCode';
-
-function CreateGame() {
-    // TODO: call backend api to create a game and return the party code
-    const partyCodeFromServer = Math.random().toString(36).slice(2).substring(5).toLowerCase();
-    return partyCodeFromServer;
-}
 
 // Static hero artwork: real card copy is the illustration (DESIGN.md).
 const HeroCard = ({ kind, text, number, className }: { kind: 'prompt' | 'answer'; text: string; number: string; className: string }) => (
@@ -23,10 +18,22 @@ const HeroCard = ({ kind, text, number, className }: { kind: 'prompt' | 'answer'
 
 const HeroSection: React.FC = () => {
     const navigate = useNavigate();
-    // Generated once: the join field re-renders this component on every keystroke.
-    const [newPartyCode] = useState(CreateGame);
     const [code, setCode] = useState('');
     const [error, setError] = useState('');
+    const [starting, setStarting] = useState(false);
+    const [startError, setStartError] = useState('');
+
+    // The server makes the code, so it can't clash with a running party.
+    const handleStart = async () => {
+        setStarting(true);
+        setStartError('');
+        try {
+            navigate(`/join/${encodeURIComponent(await createParty())}`);
+        } catch {
+            setStartError('Couldn\'t start a party. Check your connection and try again.');
+            setStarting(false);
+        }
+    };
 
     const handleJoin = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -60,12 +67,14 @@ const HeroSection: React.FC = () => {
                         </p>
 
                         <div className="flex flex-wrap gap-3 max-w-[520px]">
-                            <Link
-                                to={`/join/${newPartyCode}`}
-                                className="inline-flex items-center justify-center min-h-[52px] px-6 bg-pink text-ink rounded-lg shadow-press font-bold text-[17px] no-underline hover:bg-pink-hover active:translate-y-0.5 active:shadow-none transition-transform"
+                            <button
+                                type="button"
+                                onClick={handleStart}
+                                disabled={starting}
+                                className="inline-flex items-center justify-center min-h-[52px] px-6 bg-pink text-ink rounded-lg shadow-press font-bold text-[17px] border-0 cursor-pointer hover:bg-pink-hover active:translate-y-0.5 active:shadow-none transition-transform disabled:opacity-70 disabled:cursor-wait"
                             >
-                                Start a party
-                            </Link>
+                                {starting ? 'Starting…' : 'Start a party'}
+                            </button>
                             <form className="flex flex-1 basis-[220px]" onSubmit={handleJoin} noValidate>
                                 <label htmlFor="hero-party-code" className="sr-only">Party code</label>
                                 <input
@@ -88,10 +97,10 @@ const HeroSection: React.FC = () => {
                                 </button>
                             </form>
                         </div>
-                        {error && (
+                        {(error || startError) && (
                             <p id="hero-party-code-error" role="alert" className="mt-3 mb-0 flex items-start gap-2 text-sm">
                                 <span className="font-mono font-bold text-xs bg-error text-ink px-1.5 py-0.5 rounded-sm">NOPE</span>
-                                {error}
+                                {error || startError}
                             </p>
                         )}
 

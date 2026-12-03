@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import game, { checkGameForAdvancement, startGameAsHost } from '@/schema';
+import game, { checkGameForAdvancement, createPartyCode, partyExists, PARTY_CODE_ALPHABET, PARTY_RESERVATION_MS, startGameAsHost } from '@/schema';
 
 const noop = () => {};
 
@@ -43,7 +43,7 @@ describe('starting from the lobby', () => {
 
 	it('refuses a party with no game, and reports it as not started', async () => {
 		expect(startGameAsHost('no-such-party', 'sess-1', everyone)).toBe(false);
-		expect(await game.getLobbyState('no-such-party', 'sess-1', noop)).toEqual({ players: [], currentPlayer: null, started: false, hostName: null, isHost: false });
+		expect(await game.getLobbyState('no-such-party', 'sess-1', noop)).toEqual({ exists: false, players: [], currentPlayer: null, started: false, hostName: null, isHost: false });
 	});
 });
 
@@ -76,5 +76,60 @@ describe('advancing a round without a dropped player', () => {
 		const { dropped, roundState } = await setUp('advGone');
 		checkGameForAdvancement('advGone', new Set(sessions.filter(s => s !== dropped)));
 		expect(await roundState()).toBe('judge-selecting');
+	});
+});
+
+describe('party codes', () => {
+	it('makes six characters from the read-aloud alphabet, and reserves them', () => {
+		const code = createPartyCode();
+		expect(code).toMatch(new RegExp(`^[${PARTY_CODE_ALPHABET}]{6}$`));
+		expect(code).not.toMatch(/[01oil]/);
+		expect(partyExists(code)).toBe(true);
+	});
+
+	it('picks another code when one is already taken', async () => {
+		const always = (value: number) => () => value;
+		const first = createPartyCode(Date.now(), always(0)); // 'aaaaaa'
+		expect(first).toBe('aaaaaa');
+		const draws = [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1];
+		expect(createPartyCode(Date.now(), () => draws.shift() ?? 1)).toBe('bbbbbb');
+	});
+
+	it('gives up after ten taken codes instead of looping forever', () => {
+		createPartyCode(Date.now(), () => 2); // 'cccccc'
+		expect(() => createPartyCode(Date.now(), () => 2)).toThrow('Could not find a free party code');
+	});
+
+	it('never hands out the code of a running game', async () => {
+		await game.joinGame('dddddd', 'sess-1', 'Alice');
+		const draws = [...Array(6).fill(3), ...Array(6).fill(4)];
+		expect(createPartyCode(Date.now(), () => draws.shift() ?? 4)).toBe('eeeeee');
+	});
+
+	it('knows nothing of a code it never handed out', () => {
+		expect(partyExists('zzzzzz')).toBe(false);
+		expect(partyExists('')).toBe(false);
+	});
+
+	it('frees an unjoined code after the reservation lapses', () => {
+		const now = Date.now();
+		const code = createPartyCode(now, () => 5); // 'ffffff'
+		expect(partyExists(code, now + PARTY_RESERVATION_MS - 1)).toBe(true);
+		expect(partyExists(code, now + PARTY_RESERVATION_MS)).toBe(false);
+		// And it can be handed out again once pruned.
+		expect(createPartyCode(now + PARTY_RESERVATION_MS, () => 5)).toBe(code);
+	});
+
+	it('keeps a party once the host joins, past the reservation', async () => {
+		const now = Date.now();
+		const code = createPartyCode(now, () => 6); // 'gggggg'
+		await game.joinGame(code, 'sess-1', 'Alice');
+		expect(partyExists(code, now + PARTY_RESERVATION_MS * 2)).toBe(true);
+		expect((await game.getLobbyState(code, 'sess-1', noop)).exists).toBe(true);
+	});
+
+	it('reports a reserved code with no players yet as an existing, empty party', async () => {
+		const code = createPartyCode(Date.now(), () => 7); // 'hhhhhh'
+		expect(await game.getLobbyState(code, 'sess-1', noop)).toMatchObject({ exists: true, players: [] });
 	});
 });
