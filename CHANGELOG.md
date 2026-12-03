@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.6.0](https://github.com/keif/cards-against-humanity/compare/v1.5.0...v1.6.0) (2026-12-03)
+
+
+### Features
+
+* **server:** skip the round when the judge runs out of time ([c1f62bc](https://github.com/keif/cards-against-humanity/commit/c1f62bc67392169354a8e0a2072810ef2eb55219))
+* **server:** skip the round when the judge runs out of time ([f9e726f](https://github.com/keif/cards-against-humanity/commit/f9e726f90b86c5467e04ecd087aa99528692b822))
+
 ## [1.5.0](https://github.com/keif/cards-against-humanity/compare/v1.4.2...v1.5.0) (2026-12-03)
 
 
