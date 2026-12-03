@@ -274,8 +274,8 @@ describe('Game - Round Timer and Timeout Handling', () => {
 			// Get player's round state
 			const playerState = game.getPlayerRoundState(nonJudgeSession!);
 
-			// Player who submitted should be in waiting state with 0 time left
-			expect(playerState?.timeLeft).toBe(0);
+			// Judging has started, so the countdown is now the judge's, from the top
+			expect(playerState?.timeLeft).toBe(roundLength);
 			expect(playerState?.roundState).toBe(JUDGE_SELECTING);
 		});
 
@@ -308,7 +308,7 @@ describe('Game - Round Timer and Timeout Handling', () => {
 
 			// Player who didn't submit should now see JUDGE_SELECTING state
 			// This allows them to see the round has progressed even though they didn't submit
-			expect(player2State?.timeLeft).toBe(0);
+			expect(player2State?.timeLeft).toBe(roundLength);
 			expect(player2State?.roundState).toBe(JUDGE_SELECTING);
 		});
 	});
@@ -1299,5 +1299,133 @@ describe('Game - players, voters and judges who have left', () => {
 			expect(results[2]).toMatch(/Answer eliminated|Last answer standing/);
 			expect(game.getLatestRound()!.eliminationRound).toBeGreaterThanOrEqual(2);
 		});
+	});
+});
+
+describe('Game - judging timer', () => {
+	const sessions = ['s1', 's2', 's3', 's4'];
+	const ROUND = 10; // seconds
+	let notifier: ReturnType<typeof vi.fn<CallbackType>>;
+
+	const makeGame = async (rules: Partial<typeof DEFAULT_GAME_CONFIG.enabledRules> = {}, roundTimer: number | null = ROUND) => {
+		notifier = vi.fn<CallbackType>();
+		const game = new Game('JUDGE1', 60, notifier, {
+			...DEFAULT_GAME_CONFIG,
+			roundTimer,
+			enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, ...rules },
+		});
+		await game.initialize();
+		sessions.forEach((s, i) => game.addNewPlayer(`P${i + 1}`, s));
+		return game;
+	};
+	const judgeOf = (game: Game) => sessions.find(s => game.players[s].pID === game.getLatestRound()!.roundJudge?.pID)!;
+	const playAll = (game: Game, except?: string) => {
+		for (const s of sessions) if (s !== except) game.playCard(cardsForPrompt(game, game.players[s]), s, vi.fn());
+	};
+	const score = (game: Game) => sessions.map(s => game.players[s].roundsWon.length).reduce((a, b) => a + b, 0);
+	const flush = () => new Promise<void>(resolve => queueMicrotask(resolve));
+
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+
+	it('skips the round, with nobody scoring, when a judge who is still here never picks', async () => {
+		const game = await makeGame();
+		const judge = judgeOf(game);
+		playAll(game, judge);
+		expect(game.rounds[0].roundState).toBe(JUDGE_SELECTING);
+
+		vi.advanceTimersByTime(ROUND * 1000 - 1);
+		expect(game.rounds[0].active).toBe(true);
+		vi.advanceTimersByTime(1);
+
+		expect(game.rounds[0].active).toBe(false);
+		expect(score(game)).toBe(0);
+		expect(notifier).toHaveBeenCalledWith(true, 'Judge ran out of time - round skipped');
+		const next = game.getLatestRound()!;
+		expect(next.roundNum).toBe(2);
+		expect(next.notice).toBe(`${game.players[judge].name} ran out of time, so this round was skipped.`);
+	});
+
+	it('gives the judge the full round length, counting down', async () => {
+		const game = await makeGame();
+		const judge = judgeOf(game);
+		vi.advanceTimersByTime(4000); // players took a while; the judge still gets the full time
+		playAll(game, judge);
+		expect(game.getPlayerRoundState(judge)?.timeLeft).toBe(ROUND);
+		vi.advanceTimersByTime(3000);
+		expect(game.getPlayerRoundState(judge)?.timeLeft).toBe(ROUND - 3);
+	});
+
+	it('starts the judge\'s countdown when the play timer runs out too', async () => {
+		const game = await makeGame();
+		const judge = judgeOf(game);
+		const [first] = sessions.filter(s => s !== judge);
+		game.playCard(cardsForPrompt(game, game.players[first]), first, vi.fn());
+		vi.advanceTimersByTime(ROUND * 1000);
+		expect(game.rounds[0].roundState).toBe(JUDGE_SELECTING);
+		expect(game.getPlayerRoundState(judge)?.timeLeft).toBe(ROUND);
+		vi.advanceTimersByTime(ROUND * 1000);
+		expect(game.rounds[0].active).toBe(false);
+	});
+
+	it('stops the countdown once the judge picks', async () => {
+		const game = await makeGame();
+		const judge = judgeOf(game);
+		playAll(game, judge);
+		game.judgeSelectCard(judge, game.rounds[0].otherPlayerCards![0].id, vi.fn());
+		vi.advanceTimersByTime(ROUND * 1000 * 3);
+		expect(game.rounds[0].roundState).toBe(VIEWING_WINNER);
+		expect(score(game)).toBe(1);
+		expect(notifier).not.toHaveBeenCalledWith(true, 'Judge ran out of time - round skipped');
+	});
+
+	it('waits for the judge in parties with no timer', async () => {
+		const game = await makeGame({}, null);
+		const judge = judgeOf(game);
+		playAll(game, judge);
+		vi.advanceTimersByTime(60 * 60 * 1000);
+		expect(game.rounds[0].roundState).toBe(JUDGE_SELECTING);
+		expect(game.getPlayerRoundState(judge)?.timeLeft).toBe(0);
+	});
+
+	it('has no judge countdown in God is Dead, where everyone votes', async () => {
+		const game = await makeGame({ godIsDead: true });
+		playAll(game);
+		expect(game.rounds[0].roundState).toBe(JUDGE_SELECTING);
+		expect(game.getPlayerRoundState('s1')?.timeLeft).toBe(0);
+		vi.advanceTimersByTime(ROUND * 1000 * 3);
+		expect(game.rounds[0].roundState).toBe(JUDGE_SELECTING);
+		expect(game.rounds[0].active).toBe(true);
+	});
+
+	it('does not skip again when the judge leaves first', async () => {
+		const game = await makeGame();
+		const judge = judgeOf(game);
+		const present = new Set(sessions);
+		game.setPresenceProvider(() => present);
+		playAll(game, judge);
+		await flush();
+		present.delete(judge);
+		game.checkPresence();
+		expect(game.rounds[0].active).toBe(false);
+
+		vi.advanceTimersByTime(ROUND * 1000);
+		expect(notifier).not.toHaveBeenCalledWith(true, 'Judge ran out of time - round skipped');
+	});
+
+	it('ends the game when the judge runs out of time on the Happy Ending haiku', async () => {
+		const game = await makeGame({ happyEnding: true });
+		game.endGameWithHaiku('s1', vi.fn());
+		const haiku = game.rounds.slice(-1)[0];
+		const judge = sessions.find(s => game.players[s].pID === haiku.roundJudge?.pID)!;
+		const roundsBefore = game.rounds.length;
+		playAll(game, judge);
+		expect(haiku.roundState).toBe(JUDGE_SELECTING);
+
+		vi.advanceTimersByTime(ROUND * 1000);
+
+		expect(haiku.roundState).toBe(VIEWING_WINNER);
+		expect(game.rounds).toHaveLength(roundsBefore);
+		expect(notifier).toHaveBeenCalledWith(true, 'Judge ran out of time - game over');
 	});
 });
