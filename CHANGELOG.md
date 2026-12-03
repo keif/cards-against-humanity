@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.0](https://github.com/keif/cards-against-humanity/compare/v1.4.2...v1.5.0) (2026-12-03)
+
+
+### Features
+
+* make party codes on the server ([7f9922c](https://github.com/keif/cards-against-humanity/commit/7f9922c48e0ecab368de555537207a2883ffdbd5))
+* make party codes on the server ([4d9fe4d](https://github.com/keif/cards-against-humanity/commit/4d9fe4d55a806941064b533b2b6297e6042d2437))
+
+
+### Bug Fixes
+
+* **server:** match party codes in any case in every socket handler ([dc0f36f](https://github.com/keif/cards-against-humanity/commit/dc0f36f11e9b027f2dd0dbe2bdaad828dc45b5c3))
+
 ## [1.4.2](https://github.com/keif/cards-against-humanity/compare/v1.4.1...v1.4.2) (2026-12-02)
 
 
