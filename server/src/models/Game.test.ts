@@ -1629,3 +1629,42 @@ describe('Game - voting timer', () => {
 		});
 	});
 });
+
+describe('Game - seating a new player', () => {
+	let game: Game;
+
+	beforeEach(async () => {
+		game = new Game('SEAT01', 60, vi.fn<CallbackType>(), DEFAULT_GAME_CONFIG);
+		await game.initialize();
+	});
+
+	it('seats a player with a full hand and says so', () => {
+		expect(game.addNewPlayer('Alice', 'seat-1')).toBe(true);
+		expect(game.players['seat-1'].cards).toHaveLength(DEFAULT_GAME_CONFIG.handSize);
+	});
+
+	it('refuses a player the deck cannot deal a full hand, taking no cards', () => {
+		game.ACardDeck = game.ACardDeck.slice(0, DEFAULT_GAME_CONFIG.handSize - 1);
+		expect(game.addNewPlayer('Alice', 'seat-1')).toBe(false);
+		expect(game.players['seat-1']).toBeUndefined();
+		expect(game.ACardDeck).toHaveLength(DEFAULT_GAME_CONFIG.handSize - 1);
+	});
+
+	it('seats a player when the deck holds exactly one hand', () => {
+		game.ACardDeck = game.ACardDeck.slice(0, DEFAULT_GAME_CONFIG.handSize);
+		expect(game.addNewPlayer('Alice', 'seat-1')).toBe(true);
+		expect(game.ACardDeck).toHaveLength(0);
+	});
+
+	it('still counts a seated player as seated once the deck runs out', () => {
+		game.addNewPlayer('Alice', 'seat-1');
+		game.ACardDeck = [];
+		expect(game.addNewPlayer('Alice', 'seat-1')).toBe(true);
+		expect(game.players['seat-1'].cards).toHaveLength(DEFAULT_GAME_CONFIG.handSize);
+	});
+
+	it('refuses a missing name or session', () => {
+		expect(game.addNewPlayer(undefined as unknown as string, 'seat-1')).toBe(false);
+		expect(game.addNewPlayer('Alice', undefined as unknown as string)).toBe(false);
+	});
+});

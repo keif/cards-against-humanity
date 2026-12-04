@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GAME_CONFIG } from '@/models/types';
-import game, { checkGameForAdvancement, createPartyCode, IDLE_GAME_TTL_MS, partyExists, PARTY_CODE_ALPHABET, PARTY_RESERVATION_MS, startGameAsHost, sweepIdleGames } from '@/schema';
+import game, { checkGameForAdvancement, createPartyCode, IDLE_GAME_TTL_MS, JOIN_DECK_EMPTY_MESSAGE, partyExists, PARTY_CODE_ALPHABET, PARTY_RESERVATION_MS, startGameAsHost, sweepIdleGames } from '@/schema';
 
 const noop = () => {};
 
@@ -45,6 +45,28 @@ describe('starting from the lobby', () => {
 	it('refuses a party with no game, and reports it as not started', async () => {
 		expect(startGameAsHost('no-such-party', 'sess-1', everyone)).toBe(false);
 		expect(await game.getLobbyState('no-such-party', 'sess-1', noop)).toEqual({ exists: false, players: [], currentPlayer: null, started: false, hostName: null, isHost: false });
+	});
+});
+
+describe('joining a party', () => {
+	it('reports a seated player', async () => {
+		expect(await game.joinGame('joinA', 'join-1', 'Alice')).toBe(true);
+	});
+
+	it("reports a player the deck can't deal a hand, and leaves them out of the lobby", async () => {
+		// Big hands drain the deck within a few dozen joins.
+		const bigHands = { ...DEFAULT_GAME_CONFIG, handSize: 20 };
+		let joins = 0;
+		while (joins < 1000 && await game.joinGame('joinB', `join-${joins}`, `P${joins}`, bigHands)) joins++;
+		expect(joins).toBeGreaterThan(0);
+		expect(joins).toBeLessThan(1000);
+		const lobby = await game.getLobbyState('joinB', `join-${joins}`, noop);
+		expect(lobby.players).toHaveLength(joins);
+		expect(lobby.currentPlayer).toBeNull();
+	});
+
+	it('gives the player a message that says what to do', () => {
+		expect(JOIN_DECK_EMPTY_MESSAGE).toMatch(/add more packs/);
 	});
 });
 

@@ -127,7 +127,7 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 
 	return (
 		<div className="fixed inset-0 bg-ink/70 flex items-center justify-center z-50 p-4">
-			<div className="bg-paper text-ink rounded-lg shadow-card max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+			<div className="bg-paper text-ink rounded-lg shadow-card max-w-2xl w-full max-h-[90dvh] overflow-y-auto">
 				<div className="sticky top-0 bg-paper border-b-2 border-paper-shade px-6 py-4 flex items-center justify-between">
 					<h2 className="font-display-tight text-[32px] leading-none m-0">Game Configuration</h2>
 					<button
@@ -303,7 +303,8 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 				</div>
 
 				{/* Footer */}
-				<div className="sticky bottom-0 bg-paper border-t-2 border-paper-shade px-6 py-4 flex items-center justify-between">
+				{/* On phones the three buttons don't fit one row: Reset sits above, Cancel and Save share the row below. */}
+				<div className="sticky bottom-0 bg-paper border-t-2 border-paper-shade px-6 py-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
 					<button
 						onClick={handleReset}
 						className="px-4 min-h-[44px] text-ink-muted hover:text-ink font-bold underline underline-offset-4"
@@ -313,13 +314,13 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 					<div className="flex gap-3">
 						<button
 							onClick={onClose}
-							className="px-6 min-h-[48px] border-2 border-ink rounded-lg hover:bg-paper-shade font-bold"
+							className="px-4 sm:px-6 min-h-[48px] border-2 border-ink rounded-lg hover:bg-paper-shade font-bold"
 						>
 							Cancel
 						</button>
 						<button
 							onClick={handleSave}
-							className="px-6 min-h-[48px] bg-pink text-ink rounded-lg shadow-press hover:bg-pink-hover active:translate-y-0.5 active:shadow-none font-bold"
+							className="flex-1 sm:flex-none px-4 sm:px-6 min-h-[48px] bg-pink text-ink rounded-lg shadow-press hover:bg-pink-hover active:translate-y-0.5 active:shadow-none font-bold"
 						>
 							Save Configuration
 						</button>
