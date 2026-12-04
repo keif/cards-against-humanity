@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.8.0](https://github.com/keif/cards-against-humanity/compare/v1.7.0...v1.8.0) (2026-12-03)
+
+
+### Features
+
+* **server:** time out God is Dead and Survival votes ([fbfa390](https://github.com/keif/cards-against-humanity/commit/fbfa3902c05c455431aff894305c5dca1bc95e27))
+* **server:** time out God is Dead and Survival votes ([ca5867a](https://github.com/keif/cards-against-humanity/commit/ca5867a02255d1d65f5eeb1b084403e2ca38ad47))
+
 ## [1.7.0](https://github.com/keif/cards-against-humanity/compare/v1.6.0...v1.7.0) (2026-12-03)
 
 
