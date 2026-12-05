@@ -91,7 +91,8 @@ const getGame = async (partyCode: string, cb?: CallbackType, gameConfig?: GameCo
     return games[partyCode];
 };
 
-export const JOIN_DECK_EMPTY_MESSAGE = "There aren't enough answer cards left to deal you a hand. Ask the host to add more packs.";
+// A party's packs are fixed when it's created, so the way out is a new party.
+export const JOIN_DECK_EMPTY_MESSAGE = 'There aren\'t enough answer cards left to deal you a hand. Start a new party with more packs to play.';
 
 // Resolves false when the player couldn't be seated (the deck can't deal them a full hand).
 export const joinGame = async (partyCode: string, sessionID: string, name: string, gameConfig?: GameConfig): Promise<boolean> => {

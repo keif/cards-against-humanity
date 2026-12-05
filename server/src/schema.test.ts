@@ -66,7 +66,7 @@ describe('joining a party', () => {
 	});
 
 	it('gives the player a message that says what to do', () => {
-		expect(JOIN_DECK_EMPTY_MESSAGE).toMatch(/add more packs/);
+		expect(JOIN_DECK_EMPTY_MESSAGE).toMatch(/new party with more packs/);
 	});
 });
 

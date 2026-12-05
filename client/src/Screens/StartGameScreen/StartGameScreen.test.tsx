@@ -148,7 +148,7 @@ describe('StartGameScreen host controls', () => {
 });
 
 describe('StartGameScreen server errors', () => {
-	const fullDeck = "There aren't enough answer cards left to deal you a hand. Ask the host to add more packs.";
+	const fullDeck = "There aren't enough answer cards left to deal you a hand. Start a new party with more packs to play.";
 
 	beforeEach(() => {
 		lobbyCallback = undefined;
