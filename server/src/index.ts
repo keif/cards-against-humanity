@@ -16,7 +16,7 @@ import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { RoundInterface } from '@/models/types';
-import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, IDLE_SWEEP_INTERVAL_MS, partyExists, setPresenceProvider, startGameAsHost, sweepIdleGames } from '@/schema';
+import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, IDLE_SWEEP_INTERVAL_MS, JOIN_DECK_EMPTY_MESSAGE, partyExists, setPresenceProvider, startGameAsHost, sweepIdleGames } from '@/schema';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
 import { createPresence } from '@/utils/presence';
@@ -408,8 +408,12 @@ io.on('connection', (socket) => {
 		}
 
 		try {
-			await game.joinGame(sanitizedPartyCode, sessionID, sanitizedName, gameConfig);
+			const seated = await game.joinGame(sanitizedPartyCode, sessionID, sanitizedName, gameConfig);
 			socket.join(sanitizedPartyCode);
+			if (!seated) {
+				socket.emit('error', { message: JOIN_DECK_EMPTY_MESSAGE });
+				return;
+			}
 			io.to(sanitizedPartyCode).emit('newLobbyState');
 		} catch (error) {
 			socket.emit('error', { message: 'Failed to join party' });

@@ -121,7 +121,8 @@ class Game implements GameInterface {
 		return { QCardDeck, ACardDeck };
 	}
 
-	addNewPlayer(name: string, sessionID: string): void {
+	// Returns whether the player is seated, so the caller can tell them when there's no hand to deal.
+	addNewPlayer(name: string, sessionID: string): boolean {
 		console.group(`addNewPlayer: name: ${name} | sessionID: ${sessionID}`);
 		const handSize = this.gameConfig.handSize;
 		if (name == undefined || sessionID == undefined) {
@@ -139,6 +140,7 @@ class Game implements GameInterface {
 			};
 		}
 		console.groupEnd();
+		return !!this.players[sessionID];
 	}
 
 	// return the player in the game, if exists, else return null

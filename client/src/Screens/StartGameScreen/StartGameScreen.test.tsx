@@ -13,6 +13,7 @@ let resyncHandler: (() => void) | undefined;
 const requestLobbyState = vi.fn();
 const stopLobbyUpdates = vi.fn();
 const leaveParty = vi.fn();
+let serverErrorHandler: ((message: string) => void) | undefined;
 
 vi.mock('@/api', () => ({
 	getLobbyState: (_code: string, cb: (response: LobbyStateResponse) => void) => { lobbyCallback = cb; return () => { lobbyCallback = undefined; }; },
@@ -24,6 +25,7 @@ vi.mock('@/api', () => ({
 	offGameStarted: vi.fn(),
 	onResync: (handler: () => void) => { resyncHandler = handler; return () => { resyncHandler = undefined; }; },
 	requestLobbyState: (...args: unknown[]) => requestLobbyState(...args),
+	onServerError: (handler: (message: string) => void) => { serverErrorHandler = handler; return () => { serverErrorHandler = undefined; }; },
 }));
 
 const { default: StartGameScreen } = await import('./StartGameScreen');
@@ -142,6 +144,49 @@ describe('StartGameScreen host controls', () => {
 		await broadcast({ players: ['<b>x</b>', 'Bob', 'Cath'], currentPlayer: { name: 'Bob', pID: 1 }, isHost: false, hostName: '<img src=x onerror=alert(1)>' });
 		expect(screen.getByRole('status')).toHaveTextContent('Waiting for <img src=x onerror=alert(1)> to start the game.');
 		expect(document.querySelector('img[src="x"]')).toBeNull();
+	});
+});
+
+describe('StartGameScreen server errors', () => {
+	const fullDeck = "There aren't enough answer cards left to deal you a hand. Start a new party with more packs to play.";
+
+	beforeEach(() => {
+		lobbyCallback = undefined;
+		joinParty.mockClear();
+	});
+
+	it('tells the player why their join was refused', async () => {
+		renderLobby();
+		broadcast({ currentPlayer: null, players: ['Alice'] });
+		await userEvent.type(screen.getByPlaceholderText('Enter Name Here'), 'Cat');
+		await userEvent.click(screen.getByRole('button', { name: 'Join party' }));
+		act(() => serverErrorHandler?.(fullDeck));
+		expect(screen.getByRole('alert')).toHaveTextContent(fullDeck);
+		// Still not joined, so they can try again.
+		expect(screen.getByRole('button', { name: 'Join party' })).toBeEnabled();
+	});
+
+	it('clears the message when the player tries again', async () => {
+		renderLobby();
+		broadcast({ currentPlayer: null, players: [] });
+		act(() => serverErrorHandler?.(fullDeck));
+		await userEvent.type(screen.getByPlaceholderText('Enter Name Here'), 'Cat');
+		await userEvent.click(screen.getByRole('button', { name: 'Join party' }));
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('shows a server message as text, not markup', () => {
+		renderLobby();
+		broadcast({ currentPlayer: null, players: [] });
+		act(() => serverErrorHandler?.('<img src=x onerror=alert(1)>'));
+		expect(screen.getByRole('alert')).toHaveTextContent('<img src=x onerror=alert(1)>');
+		expect(document.querySelector('img[src="x"]')).toBeNull();
+	});
+
+	it('stops listening when the lobby closes', () => {
+		const { unmount } = renderLobby();
+		unmount();
+		expect(serverErrorHandler).toBeUndefined();
 	});
 });
 

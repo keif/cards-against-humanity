@@ -11,7 +11,7 @@ import Top from '@/components/Top/Top';
 import FooterSection from '../HomeScreen/FooterSection';
 import GameConfigModal from '@/components/GameConfigModal/GameConfigModal';
 
-import { getLobbyState, joinParty, leaveParty, newLobbyState, startGame, onGameStarted, offGameStarted, onResync, requestLobbyState } from '@/api';
+import { getLobbyState, joinParty, leaveParty, newLobbyState, startGame, onGameStarted, offGameStarted, onResync, onServerError, requestLobbyState } from '@/api';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { LobbyStateResponse, GameConfig, DEFAULT_GAME_CONFIG } from '@/types';
 
@@ -35,6 +35,8 @@ const StartGameScreen = () => {
 	const [hostName, setHostName] = useState<string | null>(null);
 	// Unknown until the first lobby reply; false for a code no party has (a typo, or an expired link).
 	const [partyFound, setPartyFound] = useState<boolean | null>(null);
+	// Why the server refused the last join or start, until the player tries again.
+	const [serverError, setServerError] = useState<string | null>(null);
 
 	useEffect(() => {
 		// Removed on unmount: a lobby left open in the socket would otherwise react to another
@@ -71,11 +73,13 @@ const StartGameScreen = () => {
 
 		// After a reconnect or wake, fetch the lobby again (this also puts the socket back in the room).
 		const stopResync = partyCode ? onResync(() => requestLobbyState(partyCode)) : undefined;
+		const stopServerErrors = onServerError(setServerError);
 
 		// Cleanup listener on unmount
 		return () => {
 			offGameStarted();
 			stopResync?.();
+			stopServerErrors();
 			stopLobby?.();
 			stopLobbyUpdates?.();
 			if (partyCode) leaveParty(partyCode);
@@ -98,6 +102,7 @@ const StartGameScreen = () => {
 				configToSend,
 				rebootingEnabled: configToSend?.enabledRules?.rebootingTheUniverse
 			});
+			setServerError(null);
 			joinParty({ name, partyCode, gameConfig: configToSend });
 		}
 	}
@@ -113,6 +118,7 @@ const StartGameScreen = () => {
 
 	const handleStartGame = () => {
 		if (partyCode) {
+			setServerError(null);
 			startGame(partyCode);
 		}
 	};
@@ -249,6 +255,12 @@ const StartGameScreen = () => {
 						<form className="mx-auto text-center max-w-[20rem]" onSubmit={handleFormSubmit}>
 							<PlayerList players={state.players} joined={state.joined} className="center"
 								onChange={updatePlayerName} />
+							{serverError && (
+								<p role="alert" className="m-0 mb-3 flex items-start gap-2 text-left text-paper">
+									<span className="font-mono font-bold text-xs bg-error text-ink px-1.5 py-0.5 rounded-sm">NOPE</span>
+									<span>{serverError}</span>
+								</p>
+							)}
 							{state.joined ? renderStartButton() : renderButton()}
 						</form>
 						<Footer>

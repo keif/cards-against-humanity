@@ -175,6 +175,13 @@ export function newLobbyState(partyCode: string): () => void {
 	return () => socket.off('newLobbyState', handler);
 }
 
+// The server reports refused requests (a bad name, a full deck, not the host) as 'error'.
+export function onServerError(cb: (message: string) => void): () => void {
+	const handler = (error?: { message?: string }) => { if (error?.message) cb(error.message); };
+	socket.on('error', handler);
+	return () => socket.off('error', handler);
+}
+
 export function startGame(partyCode: string) {
 	socket.emit('startGame', partyCode);
 }

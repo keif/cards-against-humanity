@@ -37,7 +37,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
 export interface GameInterface {
     ACardDeck: Card[];
     active: boolean;
-    addNewPlayer: (name: string, sessionID: string) => void;
+    addNewPlayer: (name: string, sessionID: string) => boolean;
     discardCard: (sessionID: string, cardID: number, cb: CallbackType) => void;
     endGameWithHaiku: (sessionID: string, cb: CallbackType) => void;
     endRound: (cb: CallbackType) => void;

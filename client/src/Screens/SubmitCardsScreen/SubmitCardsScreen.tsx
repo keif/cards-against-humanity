@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import DocumentationLayout from '../../components/DocumentationLayout/DocumentationLayout';
 import { Link } from 'react-router-dom';
+import { plainText } from '@/components/Card/Card';
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? 'http://localhost:8080';
 
@@ -213,7 +214,7 @@ const SubmitCardsScreen: React.FC = () => {
 									{result.duplicate && (
 										<div className="mt-3 p-3 bg-white rounded border border-red-400">
 											<p className="text-sm font-semibold m-0 mb-1">This card already exists:</p>
-											<p className="m-0 italic">"{result.duplicate.text}"</p>
+											<p className="m-0 italic">"{plainText(result.duplicate.text)}"</p>
 											<p className="text-xs mt-1 m-0">
 												Source: {result.duplicate.source}
 												{result.duplicate.expansion && ` (${result.duplicate.expansion})`}
