@@ -399,9 +399,11 @@ describe('Serious Business ranking', () => {
 			],
 		}));
 		const list = await screen.findByRole('list', { name: 'Ranking' });
-		expect(list).toHaveTextContent('1STP3Cats+3');
-		expect(list).toHaveTextContent('2NDP1Ants+2');
-		expect(list).toHaveTextContent('3RDP4Dogs+1');
+		expect(list).toHaveTextContent('1STP3 Cats+3');
+		expect(list).toHaveTextContent('2NDP1 Ants+2');
+		expect(list).toHaveTextContent('3RDP4 Dogs+1');
+		// Answers wrap rather than truncate (DESIGN.md "Long text").
+		expect(list.querySelector('.truncate')).toBeNull();
 	});
 
 	it('shows ranked answers as text, never markup', async () => {
