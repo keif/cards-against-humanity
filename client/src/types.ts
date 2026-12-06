@@ -30,7 +30,6 @@ export interface PlayerInfo {
 	name: string;
 	pID: number;
 	roundState: string;
-	roundsWon: number[];
 	type: string;
 }
 
@@ -103,7 +102,7 @@ export interface GameConfig {
 		neverHaveIEver: boolean; // Discard cards you don't understand
 		godIsDead: boolean; // Play without Card Czar
 		survivalOfTheFittest: boolean; // First player submits wins
-		seriousBusiness: boolean; // Point penalties for terrible answers
+		seriousBusiness: boolean; // Judge ranks the top three answers for 3, 2 and 1 points
 	};
 }
 

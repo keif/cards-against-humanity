@@ -16,10 +16,10 @@ const renderModal = (initialConfig: GameConfig = DEFAULT_GAME_CONFIG) => {
 const save = () => userEvent.click(screen.getByRole('button', { name: 'Save Configuration' }));
 
 describe('GameConfigModal winner mode', () => {
-	it('offers the three winner modes as one choice, with the Card Czar selected by default', () => {
+	it('offers the four winner modes as one choice, with the Card Czar selected by default', () => {
 		renderModal();
 		expect(screen.getByRole('group', { name: 'How the winner is picked' })).toBeInTheDocument();
-		expect(screen.getAllByRole('radio')).toHaveLength(3);
+		expect(screen.getAllByRole('radio')).toHaveLength(4);
 		expect(screen.getByRole('radio', { name: /Card Czar picks/ })).toBeChecked();
 		// No longer offered as independent checkboxes.
 		expect(screen.queryByRole('checkbox', { name: /God is Dead/ })).toBeNull();
@@ -36,13 +36,21 @@ describe('GameConfigModal winner mode', () => {
 		expect(saved.enabledRules.survivalOfTheFittest).toBe(true);
 	});
 
-	it('no longer offers Serious Business, and saves it off even if a saved config had it on', async () => {
-		const onSave = renderModal({ ...DEFAULT_GAME_CONFIG, enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, seriousBusiness: true } });
+	it('offers Serious Business as a winner mode, with a hint about the winning score', async () => {
+		const onSave = renderModal();
+		const serious = screen.getByRole('radio', { name: /Serious Business/ });
+		expect(serious.closest('label')).toHaveTextContent(/raising the Winning Score/);
 		expect(screen.queryByRole('checkbox', { name: /Serious Business/ })).toBeNull();
+		await userEvent.click(serious);
+		await save();
+		expect(onSave.mock.calls[0][0].enabledRules).toMatchObject({ seriousBusiness: true, godIsDead: false, survivalOfTheFittest: false });
+	});
+
+	it('keeps a saved Serious Business choice selected', () => {
+		renderModal({ ...DEFAULT_GAME_CONFIG, enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, seriousBusiness: true } });
+		expect(screen.getByRole('radio', { name: /Serious Business/ })).toBeChecked();
 		const packCheckboxes = within(screen.getByRole('group', { name: 'Card packs' })).getAllByRole('checkbox');
 		expect(screen.getAllByRole('checkbox').length - packCheckboxes.length).toBe(4);
-		await save();
-		expect(onSave.mock.calls[0][0].enabledRules.seriousBusiness).toBe(false);
 	});
 
 	it('cleans up a saved config that has both judge-less modes on', async () => {

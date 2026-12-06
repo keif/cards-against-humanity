@@ -16,6 +16,7 @@ const leaveParty = vi.fn();
 let serverErrorHandler: ((message: string) => void) | undefined;
 
 vi.mock('@/api', () => ({
+	getCommunityPackCount: () => Promise.resolve({ answers: 0, prompts: 0 }),
 	getLobbyState: (_code: string, cb: (response: LobbyStateResponse) => void) => { lobbyCallback = cb; return () => { lobbyCallback = undefined; }; },
 	newLobbyState: () => stopLobbyUpdates,
 	leaveParty: (...args: unknown[]) => leaveParty(...args),
@@ -215,5 +216,20 @@ describe('StartGameScreen for a code no party has', () => {
 		renderLobby();
 		broadcast({ currentPlayer: null, players: [] });
 		expect(screen.getByPlaceholderText('Enter Name Here')).toBeInTheDocument();
+	});
+});
+
+describe('StartGameScreen house rules button', () => {
+	beforeEach(() => {
+		lobbyCallback = undefined;
+	});
+
+	it('says rules are set once the host picks Serious Business', async () => {
+		renderLobby();
+		broadcast({ currentPlayer: null, players: [] });
+		await userEvent.click(screen.getByRole('button', { name: /Set house rules/ }));
+		await userEvent.click(await screen.findByRole('radio', { name: /Serious Business/ }));
+		await userEvent.click(screen.getByRole('button', { name: 'Save Configuration' }));
+		expect(screen.getByRole('button', { name: /House rules set/ })).toBeInTheDocument();
 	});
 });

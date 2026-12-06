@@ -90,6 +90,11 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 			description: 'Standard play. The judge role rotates, and the judge picks the winning card.'
 		},
 		{
+			mode: 'seriousBusiness',
+			label: 'Serious Business',
+			description: 'The judge ranks the top three cards: 3 points for first, 2 for second, 1 for third. Points pile up faster, so consider raising the Winning Score.'
+		},
+		{
 			mode: 'godIsDead',
 			label: 'God is Dead',
 			description: 'Play with no Card Czar. Each player picks their favorite card. Most votes wins.'

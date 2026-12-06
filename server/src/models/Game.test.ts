@@ -597,7 +597,7 @@ describe('Game - ending the game', () => {
 			expect(cb).toHaveBeenCalledWith(false, 'The game is over');
 		}
 		// Bob still has the winning point.
-		expect(game.players.s2.roundsWon).toHaveLength(1);
+		expect(game.players.s2.score).toBe(1);
 	});
 });
 
@@ -687,7 +687,7 @@ describe('Game - Survival of the Fittest when the round stops early', () => {
 		vi.advanceTimersByTime(61_000);
 		expect(round.roundState).toBe(VIEWING_WINNER);
 		expect(round.winner).toBe('Bob');
-		expect(game.players.s2.roundsWon).toHaveLength(1);
+		expect(game.players.s2.score).toBe(1);
 	});
 
 	it('starts elimination voting from round 1 when two players played', async () => {
@@ -789,7 +789,7 @@ describe('Game - play again', () => {
 		expect(cb).toHaveBeenCalledWith(true, 'New game started');
 		expect(game.getGameWinners()).toBeNull();
 		expect(game.gameConfig).toBe(config);
-		expect(Object.values(game.players).map((p: any) => [p.name, p.roundsWon.length, p.cards.length]))
+		expect(Object.values(game.players).map((p: any) => [p.name, p.score, p.cards.length]))
 			.toEqual([['Alice', 0, 7], ['Bob', 0, 7], ['Cath', 0, 7]]);
 		const state = game.getPlayerRoundState('s2')!;
 		expect(state.roundNum).toBe(1);
@@ -877,7 +877,7 @@ describe('Game - play again', () => {
 		const game = await finishedGame({}, ['Dan']);
 		await restart(game, 's1', new Set(['s1', 's3', 's4']));
 		game.addNewPlayer('Bob', 's2');
-		expect(game.getPlayer('s2')).toMatchObject({ pID: 3, roundsWon: [] });
+		expect(game.getPlayer('s2')).toMatchObject({ pID: 3, score: 0 });
 	});
 
 	it('refuses while the game is still going', async () => {
@@ -1023,7 +1023,7 @@ describe('Game - judge-less votes on Pick 2 prompts', () => {
 		expect(round.roundState).toBe(VIEWING_WINNER);
 		expect(round.winner).toBe('Bob');
 		expect(round.winningCards!.map(c => c.id)).toEqual(answer('Bob'));
-		expect(game.players.s2.roundsWon).toHaveLength(1);
+		expect(game.players.s2.score).toBe(1);
 	});
 
 	it('Survival of the Fittest knocks out a whole answer and ends when one answer is left', async () => {
@@ -1092,7 +1092,7 @@ describe('Game - players, voters and judges who have left', () => {
 	};
 	// checkPresence runs from a microtask once a round reaches judging.
 	const flush = () => new Promise<void>(resolve => queueMicrotask(resolve));
-	const score = (game: Game) => sessions.map(s => game.players[s].roundsWon.length).reduce((a, b) => a + b, 0);
+	const score = (game: Game) => sessions.map(s => game.players[s].score).reduce((a, b) => a + b, 0);
 
 	describe('Card Czar', () => {
 		it('skips the round once the judge has gone, with nobody scoring', async () => {
@@ -1322,7 +1322,7 @@ describe('Game - judging timer', () => {
 	const playAll = (game: Game, except?: string) => {
 		for (const s of sessions) if (s !== except) game.playCard(cardsForPrompt(game, game.players[s]), s, vi.fn());
 	};
-	const score = (game: Game) => sessions.map(s => game.players[s].roundsWon.length).reduce((a, b) => a + b, 0);
+	const score = (game: Game) => sessions.map(s => game.players[s].score).reduce((a, b) => a + b, 0);
 	const flush = () => new Promise<void>(resolve => queueMicrotask(resolve));
 
 	beforeEach(() => vi.useFakeTimers());
@@ -1446,7 +1446,7 @@ describe('Game - voting timer', () => {
 	const answerOf = (game: Game, session: string) =>
 		game.getLatestRound()!.otherPlayerCards!.filter(card => card.owner?.pID === game.players[session].pID).map(card => card.id);
 	const vote = (game: Game, voter: string, forAnswerOf: string) => game.judgeSelectCard(voter, cardOf(game, forAnswerOf), vi.fn());
-	const score = (game: Game) => sessions.map(s => game.players[s].roundsWon.length).reduce((a, b) => a + b, 0);
+	const score = (game: Game) => sessions.map(s => game.players[s].score).reduce((a, b) => a + b, 0);
 
 	beforeEach(() => vi.useFakeTimers());
 	afterEach(() => vi.useRealTimers());
@@ -1475,7 +1475,7 @@ describe('Game - voting timer', () => {
 
 			expect(game.rounds[0].roundState).toBe(VIEWING_WINNER);
 			expect(game.rounds[0].winner).toBe('P3');
-			expect(game.players.s3.roundsWon).toHaveLength(1);
+			expect(game.players.s3.score).toBe(1);
 			expect(notifier).toHaveBeenCalledWith(true, 'P3 won with 2 votes!');
 		});
 
@@ -1512,7 +1512,7 @@ describe('Game - voting timer', () => {
 
 			vi.advanceTimersByTime(ROUND * 1000 * 3);
 			expect(game.rounds[0].roundState).toBe(VIEWING_WINNER);
-			expect(game.players.s4.roundsWon).toHaveLength(1);
+			expect(game.players.s4.score).toBe(1);
 			expect(score(game)).toBe(1);
 			expect(notifier).not.toHaveBeenCalled();
 		});
@@ -1666,5 +1666,182 @@ describe('Game - seating a new player', () => {
 	it('refuses a missing name or session', () => {
 		expect(game.addNewPlayer(undefined as unknown as string, 'seat-1')).toBe(false);
 		expect(game.addNewPlayer('Alice', undefined as unknown as string)).toBe(false);
+	});
+});
+
+describe('Game - Serious Business', () => {
+	const sessions = ['s1', 's2', 's3', 's4', 's5'];
+
+	const newGame = async (players = 5, config: Partial<typeof DEFAULT_GAME_CONFIG> = {}, rules: Partial<typeof DEFAULT_GAME_CONFIG.enabledRules> = {}) => {
+		const game = new Game('SRS1', 60, vi.fn<CallbackType>(), {
+			...DEFAULT_GAME_CONFIG,
+			...config,
+			enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, seriousBusiness: true, ...rules },
+		});
+		await game.initialize();
+		sessions.slice(0, players).forEach((s, i) => game.addNewPlayer(`P${i + 1}`, s));
+		return game;
+	};
+	const judgeSession = (game: Game) => {
+		const judgePID = game.getLatestRound()?.roundJudge?.pID;
+		return Object.keys(game.players).find(s => game.players[s].pID === judgePID)!;
+	};
+	// Everyone but the judge plays, which moves the round to judging.
+	const playAll = (game: Game) => {
+		const judge = judgeSession(game);
+		for (const s of Object.keys(game.players)) {
+			if (s !== judge) game.playCard(cardsForPrompt(game, game.players[s]), s, vi.fn());
+		}
+		return game.getLatestRound()!;
+	};
+	// One played card per given session, in that order.
+	const cardOf = (game: Game, session: string) =>
+		game.getLatestRound()!.otherPlayerCards!.find(c => c.owner?.pID === game.players[session].pID)!.id;
+	const rank = (game: Game, cardIDs: unknown, session = judgeSession(game)) => {
+		const cb = vi.fn<CallbackType>();
+		game.judgeRankCards(session, cardIDs, cb);
+		return cb;
+	};
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('scores the top three answers 3, 2 and 1 and names first place the winner', async () => {
+		const game = await newGame();
+		const round = playAll(game);
+		expect(round.roundState).toBe(JUDGE_SELECTING);
+		const cb = rank(game, ['s4', 's2', 's5'].map(s => cardOf(game, s)));
+
+		expect(cb).toHaveBeenCalledWith(true, 'P4 won this round!');
+		expect(round.roundState).toBe(VIEWING_WINNER);
+		expect(round.winner).toBe('P4');
+		expect(round.rankings?.map(r => [r.name, r.points])).toEqual([['P4', 3], ['P2', 2], ['P5', 1]]);
+		expect(sessions.map(s => game.players[s].score)).toEqual([0, 2, 0, 3, 1]);
+		expect(game.getPlayerRoundState('s3')?.rankings).toEqual(round.rankings);
+		expect(game.getPlayerRoundState('s3')?.playerScores?.find(p => p.name === 'P4')?.score).toBe(3);
+	});
+
+	it('ranks every answer when fewer than three players played', async () => {
+		const game = await newGame(3);
+		playAll(game);
+		expect(rank(game, [cardOf(game, 's2')])).toHaveBeenCalledWith(false, 'Rank the top 2 answers');
+		const cb = rank(game, [cardOf(game, 's3'), cardOf(game, 's2')]);
+		expect(cb).toHaveBeenCalledWith(true, 'P3 won this round!');
+		expect([game.players.s2.score, game.players.s3.score]).toEqual([2, 3]);
+	});
+
+	it('ranks a Pick 2 answer as one entry, with both cards', async () => {
+		const game = await newGame(4);
+		const round = game.getLatestRound()!;
+		round.QCard = { ...round.QCard!, numAnswers: 2 };
+		playAll(game);
+		rank(game, ['s2', 's3', 's4'].map(s => cardOf(game, s)));
+		expect(round.rankings?.map(r => r.cards.length)).toEqual([2, 2, 2]);
+		expect(round.winningCards).toHaveLength(2);
+		expect(round.rankings?.[0].cards.every(c => c.owner?.pID === game.players.s2.pID)).toBe(true);
+	});
+
+	it('refuses a ranking that names the same player twice', async () => {
+		const game = await newGame(4);
+		const round = game.getLatestRound()!;
+		round.QCard = { ...round.QCard!, numAnswers: 2 };
+		playAll(game);
+		const [a, b] = round.otherPlayerCards!.filter(c => c.owner?.pID === game.players.s2.pID).map(c => c.id);
+		expect(rank(game, [a, b, cardOf(game, 's3')])).toHaveBeenCalledWith(false, 'Each answer can only be ranked once');
+		expect(rank(game, [a, a, cardOf(game, 's3')])).toHaveBeenCalledWith(false, 'Each answer can only be ranked once');
+		expect(round.roundState).toBe(JUDGE_SELECTING);
+		expect(sessions.slice(0, 4).map(s => game.players[s].score)).toEqual([0, 0, 0, 0]);
+	});
+
+	it('refuses rankings of the wrong length, unplayed cards and malformed input', async () => {
+		const game = await newGame();
+		const round = playAll(game);
+		const ids = ['s2', 's3', 's4', 's5'].map(s => cardOf(game, s));
+		expect(rank(game, ids)).toHaveBeenCalledWith(false, 'Rank the top 3 answers');
+		expect(rank(game, ids.slice(0, 2))).toHaveBeenCalledWith(false, 'Rank the top 3 answers');
+		expect(rank(game, [ids[0], ids[1], -1])).toHaveBeenCalledWith(false, 'Selected card was not played this round');
+		for (const bad of [null, undefined, 'abc', "1; DROP TABLE cards", { 0: ids[0] }, [String(ids[0]), ids[1], ids[2]]]) {
+			expect(rank(game, bad).mock.calls[0][0]).toBe(false);
+		}
+		expect(round.roundState).toBe(JUDGE_SELECTING);
+		expect(round.rankings).toBeUndefined();
+	});
+
+	it('only lets the judge rank, and only while judging', async () => {
+		const game = await newGame();
+		const early = rank(game, []);
+		expect(early).toHaveBeenCalledWith(false, 'Cannot rank answers in current game phase');
+		playAll(game);
+		const ids = ['s2', 's3', 's4'].map(s => cardOf(game, s));
+		expect(rank(game, ids, 's2')).toHaveBeenCalledWith(false, 'You are not the judge for this round');
+		expect(rank(game, ids, 'nobody')).toHaveBeenCalledWith(false, 'No active round found');
+		rank(game, ids);
+		expect(rank(game, ids)).toHaveBeenCalledWith(false, 'Cannot rank answers in current game phase');
+		expect(game.players.s2.score).toBe(3);
+	});
+
+	it('refuses an empty ranking when no answers are in', async () => {
+		const game = await newGame();
+		const round = game.getLatestRound()!;
+		round.roundState = JUDGE_SELECTING;
+		expect(rank(game, [])).toHaveBeenCalledWith(false, 'There are no answers to rank');
+		expect(round.rankings).toBeUndefined();
+	});
+
+	it('makes the judge rank instead of picking one winner', async () => {
+		const game = await newGame();
+		playAll(game);
+		const cb = vi.fn<CallbackType>();
+		game.judgeSelectCard(judgeSession(game), cardOf(game, 's2'), cb);
+		expect(cb).toHaveBeenCalledWith(false, 'Serious Business is on: rank the top answers instead');
+	});
+
+	it('refuses a ranking when the rule is off', async () => {
+		const game = await newGame(5, {}, { seriousBusiness: false });
+		playAll(game);
+		expect(rank(game, ['s2', 's3', 's4'].map(s => cardOf(game, s)))).toHaveBeenCalledWith(false, 'Serious Business is not on');
+	});
+
+	it('skips the round, scoring nobody, when the judge runs out of time', async () => {
+		vi.useFakeTimers();
+		const game = await newGame();
+		const round = playAll(game);
+		vi.advanceTimersByTime(61_000);
+		expect(round.rankings).toBeUndefined();
+		expect(sessions.map(s => game.players[s].score)).toEqual([0, 0, 0, 0, 0]);
+		game.getLatestRound();
+		expect(game.getLatestRound()).not.toBe(round);
+		expect(game.getLatestRound()?.notice).toMatch(/ran out of time/);
+	});
+
+	it('ends the game when a ranking takes someone to the winning score', async () => {
+		const game = await newGame(5, { winningScore: 3 });
+		playAll(game);
+		rank(game, ['s3', 's2', 's4'].map(s => cardOf(game, s)));
+		expect(game.getGameWinners()).toEqual(['P3']);
+	});
+
+	it('lets Rebooting the Universe spend one of a ranked win\'s points', async () => {
+		const game = await newGame(5, {}, { rebootingTheUniverse: true });
+		playAll(game);
+		rank(game, ['s2', 's3', 's4'].map(s => cardOf(game, s)));
+		const cb = vi.fn<CallbackType>();
+		game.rebootHand('s2', cb);
+		expect(cb.mock.calls[0][0]).toBe(true);
+		expect(game.players.s2.score).toBe(2);
+		game.rebootHand('s4', vi.fn());
+		expect(game.players.s4.score).toBe(0);
+		const broke = vi.fn<CallbackType>();
+		game.rebootHand('s4', broke);
+		expect(broke).toHaveBeenCalledWith(false, 'You need at least 1 point to reboot your hand');
+	});
+
+	it('starts every player at zero again for a rematch', async () => {
+		const game = await newGame(5, { winningScore: 3 });
+		playAll(game);
+		rank(game, ['s2', 's3', 's4'].map(s => cardOf(game, s)));
+		await game.restartGame(judgeSession(game), vi.fn());
+		expect(sessions.map(s => game.players[s].score)).toEqual([0, 0, 0, 0, 0]);
 	});
 });

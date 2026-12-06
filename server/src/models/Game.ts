@@ -8,6 +8,9 @@ import { CallbackType, GameInterface, PlayerInterface, RoundInterface, GameConfi
 import logger from '@/utils/logger';
 import { normalizeGameConfig } from '@/utils/gameConfig';
 
+// Serious Business: points for 1st, 2nd and 3rd place.
+export const RANKED_POINTS = [3, 2, 1];
+
 class Game implements GameInterface {
 	ACardDeck: Card[];
 	active: boolean;
@@ -134,7 +137,7 @@ class Game implements GameInterface {
 			this.players[sessionID] = {
 				name,
 				pID: Object.keys(this.players).length,
-				roundsWon: [],
+				score: 0,
 				cards: this.ACardDeck.splice(0, handSize),
 				roundState: 'lobby'
 			};
@@ -260,11 +263,7 @@ class Game implements GameInterface {
 			round.winningCards = played;
 			round.winner = winningCard.owner?.name;
 			round.roundEndTime = new Date();
-			find(this.players, p => p.pID === winningCard.owner?.pID)?.roundsWon.push({
-				roundNum: round.roundNum,
-				ACard: winningCard,
-				QCard: round.QCard
-			});
+			this.awardPoints(round, winningCard, 1);
 			return;
 		}
 
@@ -318,6 +317,12 @@ class Game implements GameInterface {
 		const startedAt = deciding ? round.judgingStartTime : round.roundStartTime;
 		if (!startedAt) return 0;
 		return Math.max(0, Math.floor(this.roundLength - (Date.now() - Number(startedAt)) / 1000));
+	}
+
+	// Give the player who played this card its points for the round.
+	private awardPoints(round: RoundInterface, card: Card, points: number): void {
+		const player = find(this.players, p => p.pID === card.owner?.pID);
+		if (player) player.score += points;
 	}
 
 	// Judging rotates one seat per round, and each rematch starts one seat later than the last game.
@@ -392,7 +397,7 @@ class Game implements GameInterface {
 			players[session] = {
 				...this.players[session],
 				pID: seat,
-				roundsWon: [],
+				score: 0,
 				cards: this.ACardDeck.splice(0, this.gameConfig.handSize),
 			};
 		});
@@ -434,7 +439,7 @@ class Game implements GameInterface {
 		const latestRound = this.rounds[this.rounds.length - 1];
 		if (latestRound?.roundState !== VIEWING_WINNER) return null;
 
-		const scores = Object.values(this.players).map(p => ({ name: p.name as string, score: p.roundsWon.length as number }));
+		const scores = Object.values(this.players).map(p => ({ name: p.name as string, score: p.score }));
 		const topScore = Math.max(0, ...scores.map(s => s.score));
 		const haikuDecided = latestRound.QCard?.id === HAIKU_CARD_ID;
 		if (!haikuDecided && topScore < this.gameConfig.winningScore) return null;
@@ -497,7 +502,7 @@ class Game implements GameInterface {
 		// Build player scores array for leaderboard
 		const playerScores = Object.values(this.players).map(p => ({
 			name: p.name,
-			score: p.roundsWon.length,
+			score: p.score,
 			pID: p.pID
 		}));
 
@@ -518,6 +523,7 @@ class Game implements GameInterface {
 			eliminatedCards: latestRound?.eliminatedCards,
 			eliminationRound: latestRound?.eliminationRound,
 			notice: latestRound?.notice,
+			rankings: latestRound?.rankings,
 			winner,
 			winningCard,
 			winningCards,
@@ -860,6 +866,11 @@ class Game implements GameInterface {
 			return;
 		}
 
+  		if (this.gameConfig.enabledRules.seriousBusiness) {
+  			cb(false, 'Serious Business is on: rank the top answers instead');
+  			return;
+  		}
+
   		// Traditional mode: Judge selects winner
   		// Validate player is the judge
   		if (!this.isRoundJudge(sessionID, latestRound)) {
@@ -920,14 +931,7 @@ class Game implements GameInterface {
   			latestRound.winner = winningCard.owner?.name;
   			latestRound.roundEndTime = new Date();
 
-  			let winningPlayer = find(this.players, player => player.pID === winningCard?.owner?.pID);
-  			if (winningPlayer) {
-  				winningPlayer.roundsWon.push({
-  					roundNum: latestRound.roundNum,
-  					ACard: winningCard,
-  					QCard: latestRound.QCard
-  				});
-  			}
+  			this.awardPoints(latestRound, winningCard, 1);
 
   			this.roundsIdle = 0;
 
@@ -959,6 +963,61 @@ class Game implements GameInterface {
   		}
   	}
 	
+	/**
+	 * Serious Business: the judge ranks the best answers, best first, for 3, 2 and 1 points.
+	 * Each card ID stands for its player's whole answer (both cards on a Pick 2). The judge
+	 * ranks three answers, or every answer when fewer than three players played.
+	 */
+	judgeRankCards(sessionID: string, cardIDs: unknown, cb: CallbackType): void {
+		const round = this.getLatestRound();
+		const reject = (reason: string, message: string) => {
+			logger.warn('Invalid judgeRankCards attempt', { sessionID, cardIDs, reason, partyCode: this.partyCode });
+			cb(false, message);
+		};
+		if (!this.gameConfig.enabledRules.seriousBusiness) return reject('rule_off', 'Serious Business is not on');
+		if (!round || !this.getPlayer(sessionID)) return reject('no_round_or_player', 'No active round found');
+		if (!this.isRoundJudge(sessionID, round)) return reject('not_judge', 'You are not the judge for this round');
+		if (round.roundState !== JUDGE_SELECTING) return reject('wrong_round_state', 'Cannot rank answers in current game phase');
+
+		const played = round.otherPlayerCards ?? [];
+		const answers = new Set(played.map(card => card.owner?.pID)).size;
+		const needed = Math.min(RANKED_POINTS.length, answers);
+		if (needed === 0) return reject('no_answers', 'There are no answers to rank');
+		if (!Array.isArray(cardIDs) || cardIDs.length !== needed) {
+			return reject('wrong_length', `Rank the top ${needed} answers`);
+		}
+		const ranked = cardIDs.map(id => find(played, card => card.id === id));
+		if (ranked.some(card => !card)) return reject('card_not_found', 'Selected card was not played this round');
+		const owners = ranked.map(card => card?.owner?.pID);
+		if (new Set(owners).size !== owners.length) return reject('duplicate_player', 'Each answer can only be ranked once');
+
+		clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
+		this.roundTimer = null;
+		round.rankings = (ranked as Card[]).map((card, place) => {
+			this.awardPoints(round, card, RANKED_POINTS[place]);
+			return {
+				name: card.owner?.name ?? '',
+				points: RANKED_POINTS[place],
+				cards: played.filter(c => c.owner?.pID === card.owner?.pID),
+			};
+		});
+		const [first] = round.rankings;
+		round.roundState = VIEWING_WINNER;
+		round.winningCard = first.cards[0];
+		round.winningCards = first.cards;
+		round.winner = first.name;
+		round.roundEndTime = new Date();
+		this.roundsIdle = 0;
+
+		logger.info('Judge ranked answers', {
+			sessionID,
+			ranking: round.rankings.map(r => ({ name: r.name, points: r.points })),
+			roundNum: round.roundNum,
+			partyCode: this.partyCode
+		});
+		cb(true, `${round.winner} won this round!`);
+	}
+
 	endRound(cb: CallbackType) {
 		if (this.getGameWinners()) {
 			cb(false, 'The game is over');
@@ -1069,13 +1128,12 @@ class Game implements GameInterface {
 		}
 
 		// Check if player has points to trade
-		if (player.roundsWon.length === 0) {
+		if (player.score < 1) {
 			cb(false, 'You need at least 1 point to reboot your hand');
 			return;
 		}
 
-		// Remove last point
-		const removedRound = player.roundsWon.pop();
+		player.score -= 1;
 
 		// Return current hand to deck
 		this.ACardDeck.push(...player.cards);
@@ -1096,7 +1154,7 @@ class Game implements GameInterface {
 		logger.info('Rebooting the Universe: Player traded point for new hand', {
 			partyCode: this.partyCode,
 			playerName: player.name,
-			pointsRemaining: player.roundsWon.length,
+			pointsRemaining: player.score,
 			newHandSize: player.cards.length
 		});
 
@@ -1326,14 +1384,7 @@ class Game implements GameInterface {
 			latestRound.winner = winningCard.owner?.name;
 			latestRound.roundEndTime = new Date();
 
-			let winningPlayer = find(this.players, p => p.pID === winningCard?.owner?.pID);
-			if (winningPlayer) {
-				winningPlayer.roundsWon.push({
-					roundNum: latestRound.roundNum,
-					ACard: winningCard,
-					QCard: latestRound.QCard
-				});
-			}
+			this.awardPoints(latestRound, winningCard, 1);
 
 			this.roundsIdle = 0;
 
@@ -1403,14 +1454,7 @@ class Game implements GameInterface {
 			latestRound.winner = winningCard.owner?.name;
 			latestRound.roundEndTime = new Date();
 
-			let winningPlayer = find(this.players, p => p.pID === winningPlayerPID);
-			if (winningPlayer) {
-				winningPlayer.roundsWon.push({
-					roundNum: latestRound.roundNum,
-					ACard: winningCard,
-					QCard: latestRound.QCard
-				});
-			}
+			this.awardPoints(latestRound, winningCard, 1);
 
 			this.roundsIdle = 0;
 
