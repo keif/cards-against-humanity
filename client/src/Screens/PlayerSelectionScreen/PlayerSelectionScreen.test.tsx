@@ -341,7 +341,7 @@ describe('Serious Business ranking', () => {
 	it('lets the judge rank by tapping, then locks the ranking in', async () => {
 		mountScreen();
 		await broadcast(judging());
-		expect(screen.getByText(/your top 3, best first/)).toBeInTheDocument();
+		expect(await screen.findByText(/your top 3, best first/)).toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Lock in ranking' })).toBeNull();
 
 		await userEvent.click(await screen.findByText('Cats'));
@@ -363,7 +363,7 @@ describe('Serious Business ranking', () => {
 	it('tells the other players the judge is ranking, without the ranking controls', async () => {
 		mountScreen();
 		await broadcast(judging({ roundRole: 'player' }));
-		expect(screen.getByText('Bob is ranking the top answers')).toBeInTheDocument();
+		expect(await screen.findByText('Bob is ranking the top answers')).toBeInTheDocument();
 		expect(screen.queryByText(/Ranked:/)).toBeNull();
 	});
 

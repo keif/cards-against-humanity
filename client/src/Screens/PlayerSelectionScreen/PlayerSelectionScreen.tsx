@@ -727,7 +727,7 @@ const PlayerSelectionScreen = () => {
 					{state.roundState === VIEWING_WINNER && state.rankings && state.rankings.length > 1 && (
 						<ol className="list-none m-0 mt-4 px-4 py-0 mx-auto max-w-md text-paper" aria-label="Ranking">
 							{state.rankings.map((entry, place) => (
-								<li key={entry.name} className="flex items-baseline gap-3 py-1.5 border-b border-table-line last:border-b-0">
+								<li key={place} className="flex items-baseline gap-3 py-1.5 border-b border-table-line last:border-b-0">
 									<span className="font-mono font-bold text-xs tracking-[0.06em] bg-pink text-ink px-2 py-0.5 rounded-sm">{RANK_LABELS[place]}</span>
 									<span className="font-bold">{entry.name}</span>
 									<span className="flex-1 min-w-0 truncate text-sm text-muted">{entry.cards.map(card => plainText(card.text ?? '')).join(' / ')}</span>

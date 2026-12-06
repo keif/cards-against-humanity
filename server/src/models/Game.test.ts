@@ -1781,6 +1781,14 @@ describe('Game - Serious Business', () => {
 		expect(game.players.s2.score).toBe(3);
 	});
 
+	it('refuses an empty ranking when no answers are in', async () => {
+		const game = await newGame();
+		const round = game.getLatestRound()!;
+		round.roundState = JUDGE_SELECTING;
+		expect(rank(game, [])).toHaveBeenCalledWith(false, 'There are no answers to rank');
+		expect(round.rankings).toBeUndefined();
+	});
+
 	it('makes the judge rank instead of picking one winner', async () => {
 		const game = await newGame();
 		playAll(game);

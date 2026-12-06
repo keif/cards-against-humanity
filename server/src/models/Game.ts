@@ -982,6 +982,7 @@ class Game implements GameInterface {
 		const played = round.otherPlayerCards ?? [];
 		const answers = new Set(played.map(card => card.owner?.pID)).size;
 		const needed = Math.min(RANKED_POINTS.length, answers);
+		if (needed === 0) return reject('no_answers', 'There are no answers to rank');
 		if (!Array.isArray(cardIDs) || cardIDs.length !== needed) {
 			return reject('wrong_length', `Rank the top ${needed} answers`);
 		}
