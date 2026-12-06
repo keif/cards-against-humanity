@@ -360,6 +360,25 @@ describe('Serious Business ranking', () => {
 		expect(judgeRankCards).toHaveBeenCalledWith('qaround1', [11, 14, 12]);
 	});
 
+	it('drops picks from an earlier round when judging jumps straight to the next one', async () => {
+		mountScreen();
+		await broadcast(judging());
+		await userEvent.click(await screen.findByText('Ants'));
+		await userEvent.click(screen.getByText('Bees'));
+		await userEvent.click(screen.getByText('Cats'));
+		expect(screen.getByText('Ranked: 3 / 3')).toBeInTheDocument();
+
+		// A reconnect lands on round 2's judging without passing through the winner screen.
+		const next = [answer(21, 1, 'Eels'), answer(22, 2, 'Fish'), answer(23, 3, 'Goats')];
+		await broadcast(judging({ roundNum: 2, otherPlayerCards: next }));
+		expect(await screen.findByText('Ranked: 0 / 3')).toBeInTheDocument();
+		await userEvent.click(screen.getByText('Goats'));
+		await userEvent.click(screen.getByText('Eels'));
+		await userEvent.click(screen.getByText('Fish'));
+		await userEvent.click(screen.getByRole('button', { name: 'Lock in ranking' }));
+		expect(judgeRankCards).toHaveBeenCalledWith('qaround1', [23, 21, 22]);
+	});
+
 	it('tells the other players the judge is ranking, without the ranking controls', async () => {
 		mountScreen();
 		await broadcast(judging({ roundRole: 'player' }));

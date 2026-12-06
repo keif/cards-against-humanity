@@ -302,6 +302,11 @@ const PlayerSelectionScreen = () => {
 			if (roundState.roundState !== JUDGE_SELECTING && roundState.roundState !== ELIMINATION_VOTING) {
 				setSelectedVoteCardId(null);
 				setRanking([]);
+			} else {
+				// Keep only picks that are still answers in this round: a reconnect can jump straight
+				// into the next round's judging, and stale picks would block new ones.
+				const inRound = new Set((roundState.otherPlayerCards ?? []).map(card => card.id));
+				setRanking(prev => prev.filter(id => inRound.has(id)));
 			}
 			// Clear vote selection when elimination round number changes (new elimination round started)
 			if (roundState.roundState === ELIMINATION_VOTING) {
