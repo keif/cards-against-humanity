@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.9.0](https://github.com/keif/cards-against-humanity/compare/v1.8.1...v1.9.0) (2026-12-06)
+
+
+### Features
+
+* add Serious Business, where the judge ranks the top three answers ([872c8f0](https://github.com/keif/cards-against-humanity/commit/872c8f06e0341a9afc5b406d427e30a49527a6da))
+* add Serious Business, where the judge ranks the top three answers ([281e244](https://github.com/keif/cards-against-humanity/commit/281e24407ed1932c5b771b068a61819d900e9588))
+
+
+### Bug Fixes
+
+* **client:** drop stale ranking picks when judging jumps to a new round ([ca44f1d](https://github.com/keif/cards-against-humanity/commit/ca44f1d34f1e1753f92da4f428bd11ecb0d1619f))
+* **client:** start the ranking over when the round changes ([125f43e](https://github.com/keif/cards-against-humanity/commit/125f43e82c6963a1d584ee75e7ee673e40e21c2e))
+* **client:** wrap ranked answers and stamp places in yellow on the winner screen ([dc755ba](https://github.com/keif/cards-against-humanity/commit/dc755babf2c2819e866dbebb4caf242378f069a5))
+* key ranking rows by place, refuse an empty ranking, steady two ranking tests ([fd334ee](https://github.com/keif/cards-against-humanity/commit/fd334ee1a398e3d4b47ee6557fc032732fb26203))
+
 ## [1.8.1](https://github.com/keif/cards-against-humanity/compare/v1.8.0...v1.8.1) (2026-12-05)
 
 
