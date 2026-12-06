@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.8.1](https://github.com/keif/cards-against-humanity/compare/v1.8.0...v1.8.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **server:** point refused joiners at a new party, since packs can't change mid-party ([beb02c0](https://github.com/keif/cards-against-humanity/commit/beb02c0c4dccb2ea331f2104bcb62cfcab679764))
+* show join refusals, fit the config modal on phones, decode duplicate card text ([1452a41](https://github.com/keif/cards-against-humanity/commit/1452a41cfc7ee114db14f615987b96693439d552))
+* show join refusals, fit the config modal on phones, decode duplicate card text ([0d179cb](https://github.com/keif/cards-against-humanity/commit/0d179cb592522bc8d29cd8d5841c71598c4dabb2))
+
 ## [1.8.0](https://github.com/keif/cards-against-humanity/compare/v1.7.0...v1.8.0) (2026-12-03)
 
 
