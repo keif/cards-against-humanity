@@ -17,6 +17,11 @@ describe('getWinnerMode', () => {
 		expect(getWinnerMode(withRules({ survivalOfTheFittest: true }).enabledRules)).toBe('survivalOfTheFittest');
 	});
 
+	it('reads Serious Business, giving way to either judge-less mode like the server', () => {
+		expect(getWinnerMode(withRules({ seriousBusiness: true }).enabledRules)).toBe('seriousBusiness');
+		expect(getWinnerMode(withRules({ seriousBusiness: true, survivalOfTheFittest: true }).enabledRules)).toBe('survivalOfTheFittest');
+	});
+
 	it('picks God is Dead when a config has both, matching the server', () => {
 		expect(getWinnerMode(withRules({ godIsDead: true, survivalOfTheFittest: true }).enabledRules)).toBe('godIsDead');
 	});
@@ -29,10 +34,11 @@ describe('setWinnerMode', () => {
 		expect(enabledRules.survivalOfTheFittest).toBe(true);
 	});
 
-	it('always clears Serious Business, which is no longer offered', () => {
-		const serious = withRules({ seriousBusiness: true });
-		expect(setWinnerMode(serious, 'godIsDead').enabledRules.seriousBusiness).toBe(false);
-		expect(setWinnerMode(serious, 'czar').enabledRules.seriousBusiness).toBe(false);
+	it('turns Serious Business on only as its own mode', () => {
+		const serious = setWinnerMode(withRules({ godIsDead: true }), 'seriousBusiness').enabledRules;
+		expect(serious).toMatchObject({ seriousBusiness: true, godIsDead: false, survivalOfTheFittest: false });
+		expect(setWinnerMode(withRules({ seriousBusiness: true }), 'godIsDead').enabledRules.seriousBusiness).toBe(false);
+		expect(setWinnerMode(withRules({ seriousBusiness: true }), 'czar').enabledRules.seriousBusiness).toBe(false);
 	});
 
 	it('leaves the other rules and settings alone', () => {

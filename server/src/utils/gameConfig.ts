@@ -20,7 +20,8 @@ export const normalizePacks = (packs: unknown): string[] => {
  * rejected every vote and softlocked the party.
  *
  * Precedence when a client sends conflicting rules: God is Dead, then Survival of
- * the Fittest. Serious Business is always turned off: it has no implementation.
+ * the Fittest. Serious Business needs a judge to rank answers, so either judge-less
+ * mode turns it off.
  */
 export const normalizeGameConfig = (config: GameConfig | undefined, partyCode?: string): GameConfig => {
 	if (!config) {
@@ -39,9 +40,9 @@ export const normalizeGameConfig = (config: GameConfig | undefined, partyCode?: 
 	if (rules.godIsDead) {
 		rules.survivalOfTheFittest = false;
 	}
-	// Serious Business isn't implemented (nothing reads it) and isn't offered in settings,
-	// so it's always off until it has a defined rule.
-	rules.seriousBusiness = false;
+	if (rules.godIsDead || rules.survivalOfTheFittest) {
+		rules.seriousBusiness = false;
+	}
 
 	const changed = (Object.keys(rules) as (keyof typeof rules)[]).filter((rule) => rules[rule] !== requested[rule]);
 	if (changed.length > 0) {

@@ -136,6 +136,7 @@ const StartGameScreen = () => {
 			gameConfig.enabledRules.neverHaveIEver ||
 			gameConfig.enabledRules.godIsDead ||
 			gameConfig.enabledRules.survivalOfTheFittest ||
+			gameConfig.enabledRules.seriousBusiness ||
 			(gameConfig.packs?.length ?? 1) > 1;
 
 		return (

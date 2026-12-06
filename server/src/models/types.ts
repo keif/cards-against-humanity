@@ -15,7 +15,7 @@ export interface GameConfig {
 		neverHaveIEver: boolean; // Discard cards you don't understand
 		godIsDead: boolean; // Play without Card Czar
 		survivalOfTheFittest: boolean; // First player submits wins
-		seriousBusiness: boolean; // Point penalties for terrible answers
+		seriousBusiness: boolean; // Judge ranks the top three answers for 3, 2 and 1 points
 	};
 }
 
@@ -49,6 +49,7 @@ export interface GameInterface {
     getPlayerRoundState: (sessionID: string, connectedSessionIDs?: Set<string>) => RoundInterface | null;
     restartGame: (sessionID: string, cb: CallbackType, getConnectedSessionIDs?: () => Set<string>) => Promise<void>;
     judgeSelectCard: (sessionID: string, cardID: number, cb: CallbackType) => void;
+    judgeRankCards: (sessionID: string, cardIDs: unknown, cb: CallbackType) => void;
     partyCode: string;
     playCard: (cardIDs: number | number[], sessionID: string, cb: CallbackType) => void;
     players: { [index: string]: any };
@@ -102,6 +103,7 @@ export interface RoundInterface {
     eliminationVotes?: { [sessionID: string]: number }; // Survival of the Fittest: votes to eliminate
     eliminatedCards?: number[]; // Survival of the Fittest: eliminated card IDs
     eliminationRound?: number; // Survival of the Fittest: current elimination round number
+    rankings?: RoundRanking[]; // Serious Business: the judge's ranking, best first
     winner?: string;
     winningCard?: Card | null;
     winningCards?: Card[] | null; // All cards from winning player (for multi-card submissions)
@@ -112,11 +114,18 @@ export interface RoundInterface {
     playerScores?: Array<{ name: string; score: number; pID: number }>;
 }
 
+// Serious Business: one ranked answer (a player's card, or both cards on a Pick 2) and its points.
+export interface RoundRanking {
+    name: string;
+    points: number;
+    cards: Card[];
+}
+
 export interface PlayerInterface {
     cards: Card[];
     name: string;
     pID: number;
     roundState: string;
-    roundsWon: [];
+    score: number; // points: 1 per win, or 3/2/1 under Serious Business; Rebooting spends 1
     type: string;
 }

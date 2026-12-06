@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 // Import SharedComponents
 import Bottom from '@/components/Bottom/Bottom';
-import CardCarousel from '@/components/CardCarousel/CardCarousel';
+import CardCarousel, { RANK_LABELS } from '@/components/CardCarousel/CardCarousel';
 import DropCardSpace from '@/components/DropCardSpace/DropCardSpace';
 import Footer from '@/components/Footer/Footer';
 import HeaderMenu from '@/components/HeaderMenu/HeaderMenu';
@@ -15,7 +15,7 @@ import Top from '@/components/Top/Top';
 
 // Import Helper Libraries
 import { ROUTE_PARAM } from '@/App';
-import { discardCard, endGameWithHaiku, endRound, restartGame, getPlayerRoundState, judgeSelectCard, leaveParty, newGameState, offCardDiscarded, onCardDiscarded, onResync, playCard, rebootHand, requestPlayerRoundState } from '@/api';
+import { discardCard, endGameWithHaiku, endRound, restartGame, getPlayerRoundState, judgeRankCards, judgeSelectCard, leaveParty, newGameState, offCardDiscarded, onCardDiscarded, onResync, playCard, rebootHand, requestPlayerRoundState } from '@/api';
 import { A, CardProps, Q, plainText } from '@/components/Card/Card';
 import { ELIMINATION_VOTING, HAIKU_CARD_ID, JUDGE_SELECTING, JUDGE_WAITING, PLAYER_SELECTING, VIEWING_WINNER } from '@/constants/constants';
 import { DndProvider } from 'react-dnd';
@@ -48,12 +48,27 @@ export interface RoundInterface {
 	winner: string,
 	winningCard: CardProps | null,
 	winningCards?: CardProps[] | null, // All cards from winning player (for multi-card submissions)
+	rankings?: Array<{ name: string; points: number; cards: CardProps[] }>; // Serious Business: best first
 	playerScores?: Array<{ name: string; score: number; pID: number }>;
 	gameWinners?: string[] | null; // set once the game is over; ties share the win
 	gameNum?: number; // which game this party is on; a rematch restarts round numbers at 1
 	hostName?: string; // who can start a rematch
 	isHost?: boolean;
 }
+
+// Serious Business: the judge ranks this many answers (three, or all of them when fewer were played).
+export const answersToRank = (played: CardProps[]): number =>
+	Math.min(3, new Set(played.map(card => card.owner?.pID ?? card.id)).size);
+
+// Tapping an answer adds it to the ranking in the next place; tapping a ranked answer takes it out.
+// One card stands for its player's whole answer, so a Pick 2 pair can only be ranked once.
+export const toggleRanking = (ranking: number[], cardID: number, played: CardProps[]): number[] => {
+	const ownerOf = (id: number) => played.find(card => card.id === id)?.owner?.pID;
+	const owner = ownerOf(cardID);
+	if (ranking.some(id => ownerOf(id) === owner)) return ranking.filter(id => ownerOf(id) !== owner);
+	if (ranking.length >= answersToRank(played)) return ranking;
+	return [...ranking, cardID];
+};
 
 // "Bob wins the game!", or "Alice and Bob tie!" / "Alice, Bob and Cath tie!" when the top score is shared.
 export const gameOverHeadline = (winners: string[]): string => {
@@ -75,6 +90,7 @@ const PlayerSelectionScreen = () => {
 	const [timeoutNotification, setTimeoutNotification] = useState<{ message: string; submittedCount: number; totalCount: number } | null>(null);
 	const [restartRefusal, setRestartRefusal] = useState<string | null>(null); // why Play again didn't start a game
 	const [selectedVoteCardId, setSelectedVoteCardId] = useState<number | null>(null); // Track voted card in God is Dead mode
+	const [ranking, setRanking] = useState<number[]>([]); // Serious Business: the judge's picks so far, best first
 	const previousRoundRef = useRef<{ gameNum?: number; roundNum: number; roundState: string; eliminationRound?: number }>({ roundNum: 0, roundState: '', eliminationRound: undefined });
 	const timerRef = useRef<number | null>(null);
 	const timeoutDetectedRef = useRef(false);
@@ -101,7 +117,6 @@ const PlayerSelectionScreen = () => {
 			name: 'Keith',
 			pID: 0,
 			roundState: '',
-			roundsWon: [],
 			type: '',
 		},
 		roundNum: 0,
@@ -192,6 +207,7 @@ const PlayerSelectionScreen = () => {
 			let directions = '';
 			const isGodIsDeadMode = roundState.gameConfig?.enabledRules?.godIsDead;
 			const isSurvivalMode = roundState.gameConfig?.enabledRules?.survivalOfTheFittest;
+			const isSeriousBusiness = roundState.gameConfig?.enabledRules?.seriousBusiness;
 
 			if (roundState.gameWinners?.length) {
 				headerText = gameOverHeadline(roundState.gameWinners);
@@ -227,7 +243,8 @@ const PlayerSelectionScreen = () => {
 				headerText = `You are the Judge`;
 				if (roundState.roundState === 'judge-waiting') directions = 'Waiting for players to choose Cards';
 				else if (roundState.roundState === JUDGE_SELECTING) {
-					directions = isTouchDevice ? 'Tap your favorite card' : 'Choose your favorite card';
+					if (isSeriousBusiness) directions = `${isTouchDevice ? 'Tap' : 'Choose'} your top ${answersToRank(roundState.otherPlayerCards ?? [])}, best first`;
+					else directions = isTouchDevice ? 'Tap your favorite card' : 'Choose your favorite card';
 				}
 			} else {
 				headerText = `${roundState.roundJudge?.name || 'Judge'} is the Judge`;
@@ -241,7 +258,7 @@ const PlayerSelectionScreen = () => {
 				} else if (roundState.roundState === 'player-waiting') {
 					directions = 'Waiting for other players';
 				} else if (roundState.roundState === JUDGE_SELECTING) {
-					directions = `${roundState.roundJudge?.name || 'Judge'} is choosing their favorite`;
+					directions = `${roundState.roundJudge?.name || 'Judge'} is ${isSeriousBusiness ? 'ranking the top answers' : 'choosing their favorite'}`;
 				}
 			}
 
@@ -268,6 +285,7 @@ const PlayerSelectionScreen = () => {
 				winner: roundState.winner,
 				winningCard: roundState.winningCard,
 				winningCards: roundState.winningCards,
+				rankings: roundState.rankings,
 				playerScores: roundState.playerScores,
 				gameWinners: roundState.gameWinners,
 				gameNum: roundState.gameNum,
@@ -283,6 +301,7 @@ const PlayerSelectionScreen = () => {
 			// Clear vote selection when round state changes or elimination round changes
 			if (roundState.roundState !== JUDGE_SELECTING && roundState.roundState !== ELIMINATION_VOTING) {
 				setSelectedVoteCardId(null);
+				setRanking([]);
 			}
 			// Clear vote selection when elimination round number changes (new elimination round started)
 			if (roundState.roundState === ELIMINATION_VOTING) {
@@ -501,7 +520,9 @@ const PlayerSelectionScreen = () => {
 			return; // Already selected a card
 		}
 
-		if (isEliminationVoting) {
+		if (state.gameConfig?.enabledRules?.seriousBusiness && state.roundState === JUDGE_SELECTING && state.roundRole === 'judge') {
+			setRanking(prev => toggleRanking(prev, item.id, state.otherPlayerCards));
+		} else if (isEliminationVoting) {
 			console.log('✅ Elimination voting - calling judgeSelectCard', item.id);
 			// Elimination voting: everyone votes to eliminate
 			setSelectedVoteCardId(item.id); // Track which card was selected
@@ -703,6 +724,18 @@ const PlayerSelectionScreen = () => {
 						roundRole={state.roundRole}
 						roundState={state.roundState}
 					/>
+					{state.roundState === VIEWING_WINNER && state.rankings && state.rankings.length > 1 && (
+						<ol className="list-none m-0 mt-4 px-4 py-0 mx-auto max-w-md text-paper" aria-label="Ranking">
+							{state.rankings.map((entry, place) => (
+								<li key={entry.name} className="flex items-baseline gap-3 py-1.5 border-b border-table-line last:border-b-0">
+									<span className="font-mono font-bold text-xs tracking-[0.06em] bg-pink text-ink px-2 py-0.5 rounded-sm">{RANK_LABELS[place]}</span>
+									<span className="font-bold">{entry.name}</span>
+									<span className="flex-1 min-w-0 truncate text-sm text-muted">{entry.cards.map(card => plainText(card.text ?? '')).join(' / ')}</span>
+									<span className="font-mono font-bold">+{entry.points}</span>
+								</li>
+							))}
+						</ol>
+					)}
 					{state.roundState === VIEWING_WINNER && (
 						<div className="text-center mt-5">
 							{state.gameWinners?.length ? (
@@ -734,6 +767,16 @@ const PlayerSelectionScreen = () => {
 				</Top>
 				<Bottom>
 					<Status message={state.directions} />
+					{state.gameConfig?.enabledRules?.seriousBusiness && state.roundState === JUDGE_SELECTING && state.roundRole === 'judge' && (
+						<div className="text-center p-2.5">
+							<span className="mr-2.5 text-paper font-mono font-bold">
+								Ranked: {ranking.length} / {answersToRank(state.otherPlayerCards)}
+							</span>
+							{ranking.length === answersToRank(state.otherPlayerCards) && (
+								<Button className="mx-auto mt-2" onClick={() => partyCode && judgeRankCards(partyCode, ranking)} text="Lock in ranking" />
+							)}
+						</div>
+					)}
 					{state.roundState === PLAYER_SELECTING && state.roundRole === 'player' && (state.QCard?.numAnswers || 1) > 1 && (
 						<div className="text-center p-2.5">
 							{droppedCards.length > 0 && (
@@ -782,6 +825,7 @@ const PlayerSelectionScreen = () => {
 									? (id: number) => handleCardDrop({ id, type: ItemTypes.CARD })
 									: undefined
 						}
+						rankedCards={state.roundState === JUDGE_SELECTING ? ranking : undefined}
 						selectedCards={
 							selectedVoteCardId !== null
 								? [selectedVoteCardId]

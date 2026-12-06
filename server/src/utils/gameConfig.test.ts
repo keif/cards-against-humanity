@@ -24,9 +24,19 @@ describe('normalizeGameConfig', () => {
 		expect(enabledRules.survivalOfTheFittest).toBe(false);
 	});
 
-	it('always turns Serious Business off, since it has no implementation', () => {
-		expect(normalizeGameConfig(withRules({ seriousBusiness: true })).enabledRules.seriousBusiness).toBe(false);
+	it('keeps Serious Business on when a judge decides rounds', () => {
+		expect(normalizeGameConfig(withRules({ seriousBusiness: true })).enabledRules.seriousBusiness).toBe(true);
+	});
+
+	it('turns Serious Business off with either judge-less mode, since there is no judge to rank', () => {
 		expect(normalizeGameConfig(withRules({ godIsDead: true, seriousBusiness: true })).enabledRules.seriousBusiness).toBe(false);
+		expect(normalizeGameConfig(withRules({ survivalOfTheFittest: true, seriousBusiness: true })).enabledRules.seriousBusiness).toBe(false);
+	});
+
+	it('only accepts a literal true for Serious Business', () => {
+		const sent = withRules({});
+		(sent.enabledRules as Record<string, unknown>).seriousBusiness = 'true';
+		expect(normalizeGameConfig(sent).enabledRules.seriousBusiness).toBe(false);
 	});
 
 	it('leaves the other rules and settings alone', () => {

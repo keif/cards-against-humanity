@@ -15,6 +15,7 @@ const restartGame = vi.fn();
 const leaveParty = vi.fn();
 const stopRoundState = vi.fn();
 const stopGameUpdates = vi.fn();
+const judgeRankCards = vi.fn();
 
 vi.mock('@/api', () => ({
 	getPlayerRoundState: (_code: string, cb: (state: RoundInterface | null) => void) => { roundCallback = cb; return stopRoundState; },
@@ -26,6 +27,7 @@ vi.mock('@/api', () => ({
 	endGameWithHaiku: vi.fn(),
 	endRound: vi.fn(),
 	judgeSelectCard: vi.fn(),
+	judgeRankCards: (...args: unknown[]) => judgeRankCards(...args),
 	playCard: vi.fn(),
 	rebootHand: (...args: unknown[]) => rebootHand(...args),
 	restartGame: (...args: unknown[]) => restartGame(...args),
@@ -33,7 +35,7 @@ vi.mock('@/api', () => ({
 	requestPlayerRoundState: (...args: unknown[]) => requestPlayerRoundState(...args),
 }));
 
-const { default: PlayerSelectionScreen, gameOverHeadline } = await import('./PlayerSelectionScreen');
+const { default: PlayerSelectionScreen, gameOverHeadline, answersToRank, toggleRanking } = await import('./PlayerSelectionScreen');
 
 const round = (overrides: Partial<RoundInterface> = {}): RoundInterface => ({
 	cards: [{ cardType: 'A', id: 1, text: 'Puppies!' }],
@@ -294,5 +296,108 @@ describe('PlayerSelectionScreen judging countdown', () => {
 		await broadcast(round({ roundState: 'judge-selecting', roundRole: 'judge', timeLeft: 0 }));
 		expect(await screen.findByText('What ruined the party? _', { exact: false })).toBeInTheDocument();
 		expect(screen.queryByRole('timer')).toBeNull();
+	});
+});
+
+describe('Serious Business ranking', () => {
+	const answer = (id: number, pID: number, text: string) => ({ cardType: 'A' as const, id, text, owner: { name: `P${pID}`, pID } });
+	const played = [answer(11, 1, 'Ants'), answer(12, 2, 'Bees'), answer(13, 3, 'Cats'), answer(14, 4, 'Dogs')];
+	const seriousRules = { ...DEFAULT_GAME_CONFIG, enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, seriousBusiness: true } };
+	const judging = (overrides: Partial<RoundInterface> = {}) => round({
+		gameConfig: seriousRules,
+		roundState: 'judge-selecting',
+		roundRole: 'judge',
+		otherPlayerCards: played,
+		...overrides,
+	});
+
+	beforeEach(() => {
+		roundCallback = undefined;
+		judgeRankCards.mockClear();
+	});
+
+	it('ranks three answers, or every answer when fewer were played', () => {
+		expect(answersToRank(played)).toBe(3);
+		expect(answersToRank(played.slice(0, 2))).toBe(2);
+		expect(answersToRank([])).toBe(0);
+		// A Pick 2 pair is one answer.
+		expect(answersToRank([answer(1, 1, 'a'), answer(2, 1, 'b'), answer(3, 2, 'c')])).toBe(2);
+	});
+
+	it('adds answers in order, takes a tapped one back out, and stops at the limit', () => {
+		let ranking = toggleRanking([], 12, played);
+		ranking = toggleRanking(ranking, 11, played);
+		ranking = toggleRanking(ranking, 14, played);
+		expect(ranking).toEqual([12, 11, 14]);
+		expect(toggleRanking(ranking, 13, played)).toEqual([12, 11, 14]);
+		expect(toggleRanking(ranking, 11, played)).toEqual([12, 14]);
+	});
+
+	it('treats either card of a Pick 2 pair as the same answer', () => {
+		const pairs = [answer(1, 1, 'a'), answer(2, 1, 'b'), answer(3, 2, 'c'), answer(4, 2, 'd')];
+		expect(toggleRanking([1], 2, pairs)).toEqual([]);
+	});
+
+	it('lets the judge rank by tapping, then locks the ranking in', async () => {
+		mountScreen();
+		await broadcast(judging());
+		expect(screen.getByText(/your top 3, best first/)).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Lock in ranking' })).toBeNull();
+
+		await userEvent.click(await screen.findByText('Cats'));
+		await userEvent.click(screen.getByText('Ants'));
+		expect(screen.getByText('Ranked: 2 / 3')).toBeInTheDocument();
+		expect(screen.getByText('1ST')).toBeInTheDocument();
+		expect(screen.getByText('2ND')).toBeInTheDocument();
+
+		// Tapping a ranked answer again takes it out.
+		await userEvent.click(screen.getByText('Cats'));
+		expect(screen.getByText('Ranked: 1 / 3')).toBeInTheDocument();
+
+		await userEvent.click(screen.getByText('Dogs'));
+		await userEvent.click(screen.getByText('Bees'));
+		await userEvent.click(screen.getByRole('button', { name: 'Lock in ranking' }));
+		expect(judgeRankCards).toHaveBeenCalledWith('qaround1', [11, 14, 12]);
+	});
+
+	it('tells the other players the judge is ranking, without the ranking controls', async () => {
+		mountScreen();
+		await broadcast(judging({ roundRole: 'player' }));
+		expect(screen.getByText('Bob is ranking the top answers')).toBeInTheDocument();
+		expect(screen.queryByText(/Ranked:/)).toBeNull();
+	});
+
+	it('shows the whole ranking with points once the round is decided', async () => {
+		mountScreen();
+		await broadcast(round({
+			gameConfig: seriousRules,
+			roundState: 'viewing-winner',
+			winner: 'P3',
+			rankings: [
+				{ name: 'P3', points: 3, cards: [played[2]] },
+				{ name: 'P1', points: 2, cards: [played[0]] },
+				{ name: 'P4', points: 1, cards: [played[3]] },
+			],
+		}));
+		const list = await screen.findByRole('list', { name: 'Ranking' });
+		expect(list).toHaveTextContent('1STP3Cats+3');
+		expect(list).toHaveTextContent('2NDP1Ants+2');
+		expect(list).toHaveTextContent('3RDP4Dogs+1');
+	});
+
+	it('shows ranked answers as text, never markup', async () => {
+		mountScreen();
+		await broadcast(round({
+			gameConfig: seriousRules,
+			roundState: 'viewing-winner',
+			rankings: [
+				{ name: '<b>P1</b>', points: 3, cards: [answer(1, 1, '<img src=x onerror=alert(1)>Boo&trade;')] },
+				{ name: 'P2', points: 2, cards: [answer(2, 2, 'Fine')] },
+			],
+		}));
+		const list = await screen.findByRole('list', { name: 'Ranking' });
+		expect(list).toHaveTextContent('<b>P1</b>');
+		expect(list).toHaveTextContent('Boo™');
+		expect(list.querySelector('img, b')).toBeNull();
 	});
 });

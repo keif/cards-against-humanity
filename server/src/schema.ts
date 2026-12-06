@@ -177,6 +177,10 @@ export const judgeSelectCard = async (partyCode: string, cardID: number, session
     findGame(partyCode, cb)?.judgeSelectCard(sessionID, cardID, cb);
 };
 
+export const judgeRankCards = async (partyCode: string, cardIDs: unknown, sessionID: string, cb: CallbackType): Promise<void> => {
+    findGame(partyCode, cb)?.judgeRankCards(sessionID, cardIDs, cb);
+};
+
 export const shuffleCards = async (partyCode: string, sourceIdx: number, destIdx: number, sessionID: string, cb: CallbackType): Promise<void> => {
     findGame(partyCode, cb)?.shuffleCard(sessionID, sourceIdx, destIdx, cb);
 };
@@ -258,4 +262,4 @@ export const sweepIdleGames = (presentIn: (partyCode: string) => Set<string>, no
     return removed;
 };
 
-export default { joinGame, getLobbyState, getPlayerRoundState, playCard, judgeSelectCard, shuffleCards, endRound, discardCard, rebootHand, endGameWithHaiku, restartGame };
+export default { joinGame, getLobbyState, getPlayerRoundState, playCard, judgeSelectCard, judgeRankCards, shuffleCards, endRound, discardCard, rebootHand, endGameWithHaiku, restartGame };

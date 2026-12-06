@@ -16,7 +16,11 @@ interface CardCarouselProps {
 	onCardRemove?: (item: { id: number }) => void;
 	selectedCards?: number[];
 	eliminatedCards?: number[];
+	rankedCards?: number[]; // Serious Business: the judge's picks so far, best first
 }
+
+// Serious Business place badges, indexed by rank.
+export const RANK_LABELS = ['1ST', '2ND', '3RD'];
 
 // Draggable wrapper for card groups
 interface DraggableCardGroupProps {
@@ -25,9 +29,10 @@ interface DraggableCardGroupProps {
 	onCardClick?: (id: number) => void;
 	selectedCards: number[];
 	eliminatedCards?: number[];
+	rankedCards?: number[];
 }
 
-const DraggableCardGroup = ({ group, groupIndex, onCardClick, selectedCards, eliminatedCards = [] }: DraggableCardGroupProps) => {
+const DraggableCardGroup = ({ group, groupIndex, onCardClick, selectedCards, eliminatedCards = [], rankedCards = [] }: DraggableCardGroupProps) => {
 	// Use the first non-eliminated card's ID to represent the group
 	const representativeCard = group.cards.find(card =>
 		card.id !== undefined && !eliminatedCards.includes(card.id)
@@ -68,7 +73,8 @@ const DraggableCardGroup = ({ group, groupIndex, onCardClick, selectedCards, eli
 	};
 
 	// Check if this group has any selected cards
-	const isGroupSelected = group.cards.some(card =>
+	const rank = rankedCards.findIndex(id => group.cards.some(card => card.id === id));
+	const isGroupSelected = rank !== -1 || group.cards.some(card =>
 		card.id !== undefined && selectedCards.includes(card.id)
 	);
 
@@ -87,6 +93,11 @@ const DraggableCardGroup = ({ group, groupIndex, onCardClick, selectedCards, eli
 				opacity: isDragging ? 0.5 : isGroupEliminated ? 0.5 : 1
 			}}
 		>
+			{rank !== -1 && (
+				<span className="absolute -top-3 left-3 z-10 pointer-events-none font-mono font-bold text-xs tracking-[0.06em] bg-pink text-ink px-2 py-0.5 rounded-sm">
+					{RANK_LABELS[rank]}
+				</span>
+			)}
 			{isGroupEliminated && (
 				<div className="absolute inset-0 flex items-center justify-center z-10 pointer-events-none">
 					<span className="font-mono font-bold text-sm tracking-[0.06em] bg-error text-ink px-3 py-1.5 rounded-sm">ELIMINATED</span>
@@ -125,7 +136,7 @@ const DraggableCardGroup = ({ group, groupIndex, onCardClick, selectedCards, eli
 	);
 };
 
-const CardCarousel = ({ cards, cardGroups, onCardClick, onCardDiscard, onCardRemove, selectedCards = [], eliminatedCards = [] }: CardCarouselProps) => {
+const CardCarousel = ({ cards, cardGroups, onCardClick, onCardDiscard, onCardRemove, selectedCards = [], eliminatedCards = [], rankedCards = [] }: CardCarouselProps) => {
 	const [, drop] = useDrop(
 		() => ({
 			accept: ItemTypes.CARD,
@@ -157,6 +168,7 @@ const CardCarousel = ({ cards, cardGroups, onCardClick, onCardDiscard, onCardRem
 						onCardClick={onCardClick}
 						selectedCards={selectedCards}
 						eliminatedCards={eliminatedCards}
+						rankedCards={rankedCards}
 					/>
 				))}
 			</div>

@@ -222,6 +222,11 @@ export function judgeSelectCard(partyCode: string, cardID: number) {
 	socket.emit('judgeSelectCard', partyCode, cardID);
 }
 
+// Serious Business: the judge's ranking, best first, one card per answer.
+export function judgeRankCards(partyCode: string, cardIDs: number[]) {
+	socket.emit('judgeRankCards', partyCode, cardIDs);
+}
+
 export function shuffleCards(partyCode: string, sourceIdx: number, destIdx: number) {
 	socket.emit('shuffleCards', partyCode, sourceIdx, destIdx);
 }

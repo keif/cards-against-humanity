@@ -599,6 +599,15 @@ io.on('connection', (socket) => {
 		});
 	});
 
+	socket.on('judgeRankCards', async (rawPartyCode, cardIDs) => {
+		const partyCode = normalizePartyCode(rawPartyCode);
+		if (!partyCode) return;
+		await game.judgeRankCards(partyCode, cardIDs, sessionID, (success, message) => {
+			if (success) io.to(partyCode).emit('newGameState');
+			else socket.emit('error', { message });
+		});
+	});
+
 	socket.on('shuffleCards', async (rawPartyCode, sourceIdx, destIdx) => {
 		const partyCode = normalizePartyCode(rawPartyCode);
 		if (!partyCode) return;
