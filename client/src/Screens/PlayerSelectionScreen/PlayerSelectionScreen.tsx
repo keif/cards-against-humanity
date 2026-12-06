@@ -91,6 +91,7 @@ const PlayerSelectionScreen = () => {
 	const [restartRefusal, setRestartRefusal] = useState<string | null>(null); // why Play again didn't start a game
 	const [selectedVoteCardId, setSelectedVoteCardId] = useState<number | null>(null); // Track voted card in God is Dead mode
 	const [ranking, setRanking] = useState<number[]>([]); // Serious Business: the judge's picks so far, best first
+	const rankingRoundRef = useRef(''); // which game and round the ranking belongs to
 	const previousRoundRef = useRef<{ gameNum?: number; roundNum: number; roundState: string; eliminationRound?: number }>({ roundNum: 0, roundState: '', eliminationRound: undefined });
 	const timerRef = useRef<number | null>(null);
 	const timeoutDetectedRef = useRef(false);
@@ -303,10 +304,14 @@ const PlayerSelectionScreen = () => {
 				setSelectedVoteCardId(null);
 				setRanking([]);
 			} else {
-				// Keep only picks that are still answers in this round: a reconnect can jump straight
-				// into the next round's judging, and stale picks would block new ones.
+				// A reconnect can jump straight into a later round's judging. Played cards go back in
+				// the deck, so an old pick's ID can turn up again: start over when the round changes,
+				// and within a round keep only picks that are still answers.
+				const roundKey = `${roundState.gameNum}:${roundState.roundNum}`;
 				const inRound = new Set((roundState.otherPlayerCards ?? []).map(card => card.id));
-				setRanking(prev => prev.filter(id => inRound.has(id)));
+				const sameRound = rankingRoundRef.current === roundKey;
+				rankingRoundRef.current = roundKey;
+				setRanking(prev => sameRound ? prev.filter(id => inRound.has(id)) : []);
 			}
 			// Clear vote selection when elimination round number changes (new elimination round started)
 			if (roundState.roundState === ELIMINATION_VOTING) {

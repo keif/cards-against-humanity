@@ -379,6 +379,27 @@ describe('Serious Business ranking', () => {
 		expect(judgeRankCards).toHaveBeenCalledWith('qaround1', [23, 21, 22]);
 	});
 
+	it('starts over when the next round deals a card that was ranked last round', async () => {
+		mountScreen();
+		await broadcast(judging());
+		await userEvent.click(await screen.findByText('Ants'));
+		expect(screen.getByText('Ranked: 1 / 3')).toBeInTheDocument();
+
+		// Card 11 went back in the deck and was played again in round 2, by someone else.
+		const next = [answer(11, 3, 'Ants'), answer(22, 2, 'Fish'), answer(23, 4, 'Goats')];
+		await broadcast(judging({ roundNum: 2, otherPlayerCards: next }));
+		expect(await screen.findByText('Ranked: 0 / 3')).toBeInTheDocument();
+		expect(screen.queryByText('1ST')).toBeNull();
+	});
+
+	it('keeps picks when the same round is sent again', async () => {
+		mountScreen();
+		await broadcast(judging());
+		await userEvent.click(await screen.findByText('Ants'));
+		await broadcast(judging());
+		expect(await screen.findByText('Ranked: 1 / 3')).toBeInTheDocument();
+	});
+
 	it('tells the other players the judge is ranking, without the ranking controls', async () => {
 		mountScreen();
 		await broadcast(judging({ roundRole: 'player' }));
