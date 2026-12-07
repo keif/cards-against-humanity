@@ -32,7 +32,7 @@ const PlayerList = ({className, joined, onChange, players, playerIDs = [], curre
 									type="button"
 									onClick={() => onRemove(playerIDs[index])}
 									aria-label={`Remove ${player}`}
-									className="shrink-0 min-h-[44px] px-3 text-sm font-bold bg-transparent text-paper border-2 border-table-line rounded-lg cursor-pointer hover:border-muted"
+									className="shrink-0 min-h-[48px] px-3 text-sm font-bold bg-transparent text-paper border-2 border-table-line rounded-lg cursor-pointer hover:border-muted"
 								>
 									Remove
 								</button>

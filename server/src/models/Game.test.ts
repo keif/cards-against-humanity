@@ -2079,6 +2079,16 @@ describe('Game - the host removes a player', () => {
 		expect(nextRound(game).notice).toBe('P2 was removed by the host.');
 	});
 
+	it('tells everyone about each of several removals between rounds', async () => {
+		const game = await newGame(5);
+		game.getLatestRound();
+		play(game, 's2', 's3', 's4', 's5');
+		vote(game, 's1', 's2');
+		remove(game, 's4');
+		remove(game, 's5');
+		expect(nextRound(game).notice).toBe('P4 was removed by the host. P5 was removed by the host.');
+	});
+
 	describe('with fewer than three players left', () => {
 		it('goes back to the lobby, then carries on with scores and judge order kept', async () => {
 			const game = await newGame(3);
@@ -2127,6 +2137,19 @@ describe('Game - the host removes a player', () => {
 			vote(game, 's2', 's1');
 			expect(game.getGameWinners()).toEqual(['P1']);
 			expect(game.getPlayerRoundState('s1')!.gameWinners).toEqual(['P1']);
+		});
+
+		it('ends the haiku when only its judge is left', async () => {
+			const game = await newGame(3, { happyEnding: true });
+			game.getLatestRound();
+			nextRound(game);
+			nextRound(game); // P3 judges, so the haiku's judge is P1
+			game.endGameWithHaiku('s1', vi.fn());
+			expect(judgeName(game)).toBe('P1');
+			remove(game, 's2');
+			expect(game.getGameWinners()).toBeNull();
+			remove(game, 's3');
+			expect(game.getGameWinners()).toEqual(['P1']);
 		});
 
 		it('only shortens the list before the game has started', async () => {

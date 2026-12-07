@@ -275,6 +275,15 @@ describe('StartGameScreen removing players', () => {
 		expect(screen.queryByRole('alertdialog')).toBeNull();
 	});
 
+	it('does not bring the confirmation back when hosting passes away and returns', async () => {
+		renderLobby();
+		broadcast(lobby);
+		await userEvent.click(screen.getAllByRole('button', { name: 'Remove Bob' })[0]);
+		broadcast({ ...lobby, isHost: false });
+		broadcast(lobby);
+		expect(screen.queryByRole('alertdialog')).toBeNull();
+	});
+
 	it('shows no Remove buttons to anyone else', () => {
 		renderLobby();
 		broadcast({ ...lobby, currentPlayer: { name: 'Bob', pID: 2 }, isHost: false });

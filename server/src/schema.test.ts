@@ -277,9 +277,15 @@ describe('removing a player', () => {
 		expect(await game.getLobbyState('kickA', 'kick-1', noop, undefined, everyone)).toMatchObject({
 			players: ['Name kick-1', 'Name kick-3', 'Name kick-4'],
 			playerIDs: [0, 2, 3],
-			notice: 'Name kick-2 was removed by the host.',
+			notice: undefined, // the game is on, so only the round's notice says it
 		});
 		expect(await game.getLobbyState('kickA', 'kick-2', noop, undefined, everyone)).toMatchObject({ exists: true, removed: true, players: [], hostName: null, started: false });
+	});
+
+	it('says who was removed when the party is still in the lobby', async () => {
+		for (const s of everyone) await game.joinGame('kickF', s, `Name ${s}`);
+		removePlayer('kickF', 'kick-1', 1, everyone);
+		expect((await game.getLobbyState('kickF', 'kick-3', noop, undefined, everyone)).notice).toBe('Name kick-2 was removed by the host.');
 	});
 
 	it('blocks them from that party only', async () => {

@@ -98,6 +98,13 @@ const StartGameScreen = () => {
 		};
 	}, []);
 
+	// Looked up on every render, so the dialog closes if they leave or hosting passes on.
+	const removingName = isHost && removingID !== null ? state.players[state.playerIDs.indexOf(removingID)] : undefined;
+	// Then forget it, so the dialog can't come back if hosting does.
+	useEffect(() => {
+		if (removingID !== null && removingName === undefined) setRemovingID(null);
+	}, [removingID, removingName]);
+
 	const handleFormSubmit = (event: React.FormEvent<HTMLFormElement | HTMLButtonElement>) => {
 		event.preventDefault();
 		if (!state.joined && partyCode) {
@@ -251,9 +258,6 @@ const StartGameScreen = () => {
 			</div>
 		);
 	}
-
-	// Looked up on every render, so the dialog closes if they leave or hosting passes on.
-	const removingName = isHost && removingID !== null ? state.players[state.playerIDs.indexOf(removingID)] : undefined;
 
 	if (partyFound === false) {
 		return (

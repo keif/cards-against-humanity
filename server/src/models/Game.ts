@@ -385,7 +385,8 @@ class Game implements GameInterface {
 		this.removedSessions.add(sessionID);
 		this.ACardDeck = this.ACardDeck.concat(player.cards);
 		const notice = `${player.name} was removed by the host.`;
-		this.lobbyNotice = notice;
+		// Mid-game the round's notice says it; the lobby would only show it to newcomers.
+		if (!this.started) this.lobbyNotice = notice;
 		logger.info('Player removed by host', { partyCode: this.partyCode, pID: player.pID, playersLeft: Object.keys(this.players).length });
 
 		// The haiku is the last round, so it plays out with whoever is left.
@@ -400,7 +401,8 @@ class Game implements GameInterface {
 			round.notice = notice;
 			this.withdrawFromRound(round, sessionID, player);
 		} else if (round) {
-			this.nextRoundNotice = notice;
+			// Keep what's already waiting to be shown: another removal, or why the last round was skipped.
+			this.nextRoundNotice = this.nextRoundNotice ? `${this.nextRoundNotice} ${notice}` : notice;
 		}
 		return null;
 	}
@@ -418,7 +420,9 @@ class Game implements GameInterface {
 		if (round.votes) round.votes = pickBy(round.votes, stillCounts);
 		if (round.eliminationVotes) round.eliminationVotes = pickBy(round.eliminationVotes, stillCounts);
 
-		if (round.roundJudge?.pID === player.pID) {
+		// No judge, or (in the haiku, which any number can finish) nobody left but the judge.
+		const judgeAlone = !!round.roundJudge && Object.keys(this.players).length === 1;
+		if (round.roundJudge?.pID === player.pID || judgeAlone) {
 			this.skipRound(round, 'removed', player.name);
 			return;
 		}
