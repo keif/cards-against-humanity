@@ -25,7 +25,7 @@ const ModeratorStatsDisplay: React.FC<ModeratorStatsDisplayProps> = ({ stats }) 
 					<div className="text-5xl font-bold text-black mb-2">{stats.pending.total}</div>
 					<div className="flex flex-col gap-1 text-sm text-gray-600">
 						<span>{stats.pending.answerCards} Answer Cards</span>
-						<span>{stats.pending.questionCards} Question Cards</span>
+						<span>{stats.pending.questionCards} Prompt Cards</span>
 					</div>
 				</div>
 			</div>
@@ -38,7 +38,7 @@ const ModeratorStatsDisplay: React.FC<ModeratorStatsDisplayProps> = ({ stats }) 
 					<div className="text-5xl font-bold text-black mb-2">{stats.approved.total}</div>
 					<div className="flex flex-col gap-1 text-sm text-gray-600">
 						<span>{stats.approved.answerCards} Answer Cards</span>
-						<span>{stats.approved.questionCards} Question Cards</span>
+						<span>{stats.approved.questionCards} Prompt Cards</span>
 					</div>
 				</div>
 			</div>

@@ -1,5 +1,17 @@
 import React from 'react';
 import DocumentationLayout from '../../components/DocumentationLayout/DocumentationLayout';
+import { DEFAULT_GAME_CONFIG } from '@/types';
+import { HOUSE_RULES, WINNER_MODES } from '@/utils/gameConfig';
+
+const { winningScore, handSize, roundTimer } = DEFAULT_GAME_CONFIG;
+
+const RuleList: React.FC<{ rules: { label: string; description: string }[] }> = ({ rules }) => (
+	<ul className="list-disc pl-6 mb-6 space-y-2 text-lg">
+		{rules.map(({ label, description }) => (
+			<li key={label}><strong>{label}:</strong> {description}</li>
+		))}
+	</ul>
+);
 
 const GameRulesScreen: React.FC = () => {
 	return (
@@ -22,27 +34,29 @@ const GameRulesScreen: React.FC = () => {
 			<section className="mb-8">
 				<h2 className="text-3xl font-bold mb-4">Setup</h2>
 				<ul className="list-disc pl-6 mb-4 space-y-2 text-lg">
-					<li><strong>Minimum players:</strong> 3 (but 4-8 players is ideal)</li>
-					<li><strong>Maximum players:</strong> 10</li>
-					<li><strong>Winning score:</strong> First player to 10 Awesome Points wins</li>
-					<li><strong>Starting hand:</strong> Each player begins with 10 White Cards</li>
+					<li><strong>Players:</strong> At least 3, and best with 4–8</li>
+					<li><strong>Winning score:</strong> First player to {winningScore} Awesome Points wins</li>
+					<li><strong>Starting hand:</strong> Each player begins with {handSize} answer cards</li>
 				</ul>
+				<p className="text-lg leading-relaxed mb-4">
+					Those are the defaults. Your party can change them in the <a href="#settings" className="text-brand-blue hover:underline">game settings</a>.
+				</p>
 			</section>
 
 			<section className="mb-8">
 				<h2 className="text-3xl font-bold mb-4">The Cards</h2>
 
-				<div className="bg-black text-white p-6 rounded-lg mb-6">
-					<h3 className="text-2xl font-semibold mb-3">Black Cards (Questions)</h3>
+				<div className="bg-pink text-ink p-6 rounded-lg mb-6">
+					<h3 className="text-2xl font-semibold mb-3">Prompt Cards</h3>
 					<p className="text-lg leading-relaxed">
-						Black Cards contain questions or fill-in-the-blank statements. The Card Czar reads these aloud each round. Some Black Cards require multiple White Cards to complete (indicated by the number of blank spaces).
+						Prompt cards are pink. They contain questions or fill-in-the-blank statements. The Card Czar reads these aloud each round. Some prompt cards require multiple answer cards to complete (indicated by the number of blank spaces).
 					</p>
 				</div>
 
-				<div className="bg-white border-4 border-black p-6 rounded-lg mb-6">
-					<h3 className="text-2xl font-semibold mb-3 text-black">White Cards (Answers)</h3>
-					<p className="text-lg leading-relaxed text-black">
-						White Cards contain words, phrases, or concepts that players use to answer the Black Card. These range from silly to deeply inappropriate. Choose wisely (or not).
+				<div className="bg-paper text-ink border-2 border-ink p-6 rounded-lg mb-6">
+					<h3 className="text-2xl font-semibold mb-3">Answer Cards</h3>
+					<p className="text-lg leading-relaxed">
+						Answer cards are cream. They contain words, phrases, or concepts that players use to answer the prompt card. These range from silly to deeply inappropriate. Choose wisely (or not).
 					</p>
 				</div>
 			</section>
@@ -54,12 +68,12 @@ const GameRulesScreen: React.FC = () => {
 					<h3 className="text-2xl font-semibold mb-3">Round Structure</h3>
 					<ol className="list-decimal pl-6 space-y-4 text-lg">
 						<li>
-							<strong>Card Czar draws a Black Card</strong><br />
+							<strong>Card Czar draws a prompt card</strong><br />
 							<span className="text-base">The Card Czar reads the question or fill-in-the-blank statement aloud to the group.</span>
 						</li>
 						<li>
 							<strong>Players select their answers</strong><br />
-							<span className="text-base">All other players choose one White Card from their hand that best (or worst) completes the Black Card. Click your chosen card to submit it.</span>
+							<span className="text-base">All other players choose one answer card from their hand that best (or worst) completes the prompt card. Click your chosen card to submit it.</span>
 						</li>
 						<li>
 							<strong>Card Czar reviews submissions</strong><br />
@@ -67,15 +81,15 @@ const GameRulesScreen: React.FC = () => {
 						</li>
 						<li>
 							<strong>Winner gets an Awesome Point</strong><br />
-							<span className="text-base">The player who submitted the winning White Card earns 1 Awesome Point.</span>
+							<span className="text-base">The player who submitted the winning answer card earns 1 Awesome Point.</span>
 						</li>
 						<li>
 							<strong>Cards are replenished</strong><br />
-							<span className="text-base">All players (except the Card Czar) draw back up to 10 White Cards in their hand.</span>
+							<span className="text-base">All players (except the Card Czar) draw back up to a full hand.</span>
 						</li>
 						<li>
 							<strong>Next round begins</strong><br />
-							<span className="text-base">The Card Czar role rotates to the next player, and a new Black Card is drawn.</span>
+							<span className="text-base">The Card Czar role rotates to the next player, and a new prompt card is drawn.</span>
 						</li>
 					</ol>
 				</div>
@@ -86,44 +100,70 @@ const GameRulesScreen: React.FC = () => {
 
 				<h3 className="text-2xl font-semibold mb-3">Pick 2 or Pick 3</h3>
 				<p className="text-lg leading-relaxed mb-6">
-					Some Black Cards require players to submit 2 or 3 White Cards to fill in multiple blanks. When you see "Pick 2" or "Pick 3" on a Black Card, select that many White Cards from your hand. The order matters—arrange them to create the funniest combination!
-				</p>
-
-				<h3 className="text-2xl font-semibold mb-3">Rebooting the Universe</h3>
-				<p className="text-lg leading-relaxed mb-6">
-					At any time, players may trade in 1 Awesome Point to discard their entire hand and draw 10 new White Cards. Use this when your hand is terrible (which happens more often than you'd think).
-				</p>
-
-				<h3 className="text-2xl font-semibold mb-3">Haiku Rules (Optional House Rule)</h3>
-				<p className="text-lg leading-relaxed mb-6">
-					If a Black Card asks for a haiku, it must be read aloud in haiku form (5 syllables, 7 syllables, 5 syllables). The Card Czar judges based on both humor and adherence to haiku structure.
+					Some prompt cards require players to submit 2 or 3 answer cards to fill in multiple blanks. When you see "Pick 2" or "Pick 3" on a prompt card, select that many answer cards from your hand. The order matters—arrange them to create the funniest combination!
 				</p>
 			</section>
 
 			<section className="mb-8">
 				<h2 className="text-3xl font-bold mb-4">Winning the Game</h2>
 				<p className="text-lg leading-relaxed mb-4">
-					The first player to collect <strong>10 Awesome Points</strong> wins. Celebrate their victory, then immediately question their morality and life choices.
+					The first player to reach the winning score ({winningScore} Awesome Points unless your party changed it) wins. Celebrate their victory, then immediately question their morality and life choices.
 				</p>
 				<p className="text-lg leading-relaxed mb-4">
-					<strong>Alternative winning conditions:</strong>
+					If players are tied for the top score when the game ends, they share the win.
+				</p>
+			</section>
+
+			<section id="settings" className="mb-8">
+				<h2 className="text-3xl font-bold mb-4">Game Settings</h2>
+				<p className="text-lg leading-relaxed mb-4">
+					The first person into a new party can change these with "Set house rules". They lock once that person joins.
 				</p>
 				<ul className="list-disc pl-6 mb-4 space-y-2 text-lg">
-					<li>Most points after a set number of rounds (if you have limited time)</li>
-					<li>Keep playing forever until friendships are destroyed (not recommended but common)</li>
+					<li><strong>Winning score:</strong> 1 to 50 points (default {winningScore})</li>
+					<li><strong>Hand size:</strong> 5 to 20 cards (default {handSize})</li>
+					<li><strong>Round timer:</strong> 30 seconds to 2 minutes, or no timer (default {roundTimer} seconds). Players get this long to answer, then the judge or voters get the same again to decide.</li>
+					<li><strong>Card packs:</strong> The base game is always in. Add expansions, themed packs, or Community cards written by players.</li>
+				</ul>
+			</section>
+
+			<section id="house-rules" className="mb-8">
+				<h2 className="text-3xl font-bold mb-4">House Rules</h2>
+				<p className="text-lg leading-relaxed mb-4">
+					Optional rules, chosen along with the game settings.
+				</p>
+
+				<h3 className="text-2xl font-semibold mb-3">How the Winner Is Picked</h3>
+				<p className="text-lg leading-relaxed mb-4">Choose one:</p>
+				<RuleList rules={WINNER_MODES} />
+				<p className="text-lg leading-relaxed mb-6">
+					If a vote is tied, it comes down to which answer was played first. In God is Dead that answer wins; in Survival of the Fittest it's the one voted out.
+				</p>
+
+				<h3 className="text-2xl font-semibold mb-3">Optional Extras</h3>
+				<p className="text-lg leading-relaxed mb-4">All off by default. Mix and match:</p>
+				<RuleList rules={HOUSE_RULES} />
+			</section>
+
+			<section className="mb-8">
+				<h2 className="text-3xl font-bold mb-4">When Someone Leaves or Stalls</h2>
+				<ul className="list-disc pl-6 mb-4 space-y-2 text-lg">
+					<li><strong>Time runs out on answers:</strong> The round goes on with whatever was played. If nobody played, it's skipped.</li>
+					<li><strong>The judge leaves or runs out of time:</strong> The round is skipped, nobody scores, and the next player judges.</li>
+					<li><strong>Time runs out on a vote:</strong> The votes already in decide it. If nobody voted, the round is skipped.</li>
+					<li><strong>In the final haiku round:</strong> There's no next round to skip to, so the game ends.</li>
 				</ul>
 			</section>
 
 			<section className="mb-8">
-				<h2 className="text-3xl font-bold mb-4">House Rules (Optional)</h2>
+				<h2 className="text-3xl font-bold mb-4">Removing a Player</h2>
 				<p className="text-lg leading-relaxed mb-4">
-					Cards Against Humanity is flexible. Feel free to create your own house rules:
+					The host is the first person who joined. If they leave, the next person who joined takes over. The host can remove a player from the lobby or the scoreboard until the game is over.
 				</p>
 				<ul className="list-disc pl-6 mb-4 space-y-2 text-lg">
-					<li><strong>Happy Ending:</strong> After the winning card is chosen, everyone else plays one more card for a second, lesser prize</li>
-					<li><strong>God is Dead:</strong> Play without a Card Czar; everyone votes on the funniest card each round</li>
-					<li><strong>Survival of the Fittest:</strong> The player with the fewest points at the end of each round must discard a random card</li>
-					<li><strong>Never Have I Ever:</strong> Any player who has done what the card describes must discard an Awesome Point</li>
+					<li>A removed player can't rejoin that party from the same browser</li>
+					<li>Their answer and votes are taken out of the current round. If they were the judge, the round is skipped.</li>
+					<li>If fewer than 3 players are left, everyone goes back to the lobby with their scores saved. A final haiku round plays out instead.</li>
 				</ul>
 			</section>
 

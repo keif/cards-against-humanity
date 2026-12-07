@@ -281,8 +281,8 @@ For detailed game rules, see the [official Cards Against Humanity rulebook](http
 
 **Basic Rules:**
 1. One player is the Card Czar each round
-2. Card Czar reads a question card (black)
-3. Other players submit their funniest answer card (white)
+2. Card Czar reads a prompt card (pink)
+3. Other players submit their funniest answer card (cream)
 4. Card Czar picks the best answer
 5. Winner gets a point, Card Czar rotates
 6. First to reach point goal wins

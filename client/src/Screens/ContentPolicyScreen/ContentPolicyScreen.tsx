@@ -68,7 +68,7 @@ const ContentPolicyScreen: React.FC = () => {
 				</p>
 				<ul className="list-disc pl-6 mb-6 space-y-2 text-lg">
 					<li><strong>Be Creative:</strong> Avoid submitting duplicate or near-duplicate cards</li>
-					<li><strong>Follow the Format:</strong> Cards should fit the game's format (questions for Black Cards, answers for White Cards)</li>
+					<li><strong>Follow the Format:</strong> Cards should fit the game's format (questions or blanks to fill in for prompt cards, answers for answer cards)</li>
 					<li><strong>Stay on Theme:</strong> Cards should be humorous, absurd, or thought-provoking</li>
 					<li><strong>Avoid Low Effort:</strong> Single words or gibberish typically won't be approved</li>
 					<li><strong>Check Grammar:</strong> While humor is subjective, basic spelling and grammar help cards get approved</li>

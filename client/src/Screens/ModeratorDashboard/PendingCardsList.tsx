@@ -89,15 +89,11 @@ const PendingCardsList: React.FC<PendingCardsListProps> = ({
 
 							<div className={`min-h-[280px] p-6 rounded-lg flex flex-col gap-4 relative ml-8 w-40 ${
 								card.cardType === 'Q'
-									? 'bg-black text-white'
-									: 'bg-white text-black border-2 border-black'
+									? 'bg-pink text-ink'
+									: 'bg-paper text-ink border-2 border-ink'
 							}`}>
-								<div className={`absolute top-2 right-2 px-3 py-1 rounded-xl text-xs font-bold ${
-									card.cardType === 'Q'
-										? 'bg-white/20 text-white'
-										: 'bg-black/10 text-black'
-								}`}>
-									{card.cardType === 'Q' ? 'Question' : 'Answer'}
+								<div className="absolute top-2 right-2 px-3 py-1 rounded-xl text-xs font-bold bg-ink/10 text-ink">
+									{card.cardType === 'Q' ? 'Prompt' : 'Answer'}
 								</div>
 								<p className="text-lg leading-relaxed m-0">{card.text}</p>
 							</div>
