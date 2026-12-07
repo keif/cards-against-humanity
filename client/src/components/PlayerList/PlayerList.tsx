@@ -6,9 +6,12 @@ interface PlayerListProps {
 	onChange: (playerName: string) => void;
 	onEnter?: () => void;
 	players: string[];
+	playerIDs?: number[]; // same order as players
+	currentPlayerID?: number;
+	onRemove?: (pID: number) => void; // given only to the host
 }
 
-const PlayerList = ({className, joined, onChange, players}: PlayerListProps) => {
+const PlayerList = ({className, joined, onChange, players, playerIDs = [], currentPlayerID, onRemove}: PlayerListProps) => {
 	const [playerName, setPlayerName] = useState("");
 
 	const handleOnChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -20,7 +23,23 @@ const PlayerList = ({className, joined, onChange, players}: PlayerListProps) => 
 	return (
 		<div className={className}>
 			<ol className="flex flex-col m-0 min-w-[15rem]">
-				{players.map(((player, index) => <li key={index} className="text-xl font-bold mb-2 text-left text-paper">{player}</li>))}
+				{players.map((player, index) => (
+					<li key={playerIDs[index] ?? index} className="text-xl font-bold mb-2 text-left text-paper">
+						<div className="flex items-center justify-between gap-3">
+							<span className="min-w-0 break-words">{player}</span>
+							{onRemove && playerIDs[index] !== undefined && playerIDs[index] !== currentPlayerID && (
+								<button
+									type="button"
+									onClick={() => onRemove(playerIDs[index])}
+									aria-label={`Remove ${player}`}
+									className="shrink-0 min-h-[44px] px-3 text-sm font-bold bg-transparent text-paper border-2 border-table-line rounded-lg cursor-pointer hover:border-muted"
+								>
+									Remove
+								</button>
+							)}
+						</div>
+					</li>
+				))}
 				{!joined &&
                     <li className="text-xl font-bold mb-2 text-left">
 						<input

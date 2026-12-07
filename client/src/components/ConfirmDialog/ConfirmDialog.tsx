@@ -53,7 +53,7 @@ const ConfirmDialog = ({ title, message, confirmLabel, onConfirm, onCancel }: Co
 	}, [onCancel]);
 
 	return (
-		<div className="fixed inset-0 z-[60] bg-ink/70 flex items-center justify-center p-4" onClick={onCancel}>
+		<div className="fixed inset-0 z-[1010] bg-ink/70 flex items-center justify-center p-4" onClick={onCancel}>
 			<div
 				ref={dialogRef}
 				role="alertdialog"

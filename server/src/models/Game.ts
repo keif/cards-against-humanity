@@ -1,4 +1,6 @@
 import find from 'lodash/find';
+import partition from 'lodash/partition';
+import pickBy from 'lodash/pickBy';
 import remove from 'lodash/remove';
 import shuffle from 'lodash/shuffle';
 import { ELIMINATION_VOTING, HAIKU_CARD_ID, JUDGE, JUDGE_SELECTING, JUDGE_WAITING, PLAYER, PLAYER_SELECTING, PLAYER_WAITING, VIEWING_WINNER } from '@/constants';
@@ -20,6 +22,13 @@ class Game implements GameInterface {
 	private presentSessions?: () => Set<string>;
 	// Shown with the next round, e.g. why the last one was skipped.
 	private nextRoundNotice?: string;
+	// Seat numbers (pIDs) are never reused within a game: played cards point at their owner by pID.
+	private nextPID = 0;
+	// Sessions the host removed. They can't rejoin for as long as the party exists.
+	private removedSessions = new Set<string>();
+	// A removal left too few players to go on: no rounds until the host starts again from the lobby.
+	private waitingForPlayers = false;
+	lobbyNotice?: string; // shown in the lobby, e.g. who was removed
 	partyCode: string;
 	gameConfig: GameConfig;
 	gameNum: number; // 1 for the first game, +1 for each rematch
@@ -130,17 +139,20 @@ class Game implements GameInterface {
 		const handSize = this.gameConfig.handSize;
 		if (name == undefined || sessionID == undefined) {
 			console.log(`trying to add ${name} to ${this.partyCode}`);
+		} else if (this.wasRemoved(sessionID)) {
+			console.log(`Cannot add ${name}: the host removed them from ${this.partyCode}`);
 		} else if (this.ACardDeck.length < handSize) {
 			console.log(`Cannot add new ${name} to deck, ACardDeck has ran out of cards!`);
 		} else {
 			console.log(`adding ${name} to ${this.partyCode} with hand size: ${handSize}`);
 			this.players[sessionID] = {
 				name,
-				pID: Object.keys(this.players).length,
+				pID: this.nextPID++,
 				score: 0,
 				cards: this.ACardDeck.splice(0, handSize),
 				roundState: 'lobby'
 			};
+			this.lobbyNotice = undefined;
 		}
 		console.groupEnd();
 		return !!this.players[sessionID];
@@ -157,7 +169,8 @@ class Game implements GameInterface {
 	// get the latest active round or create a new empty round (if it's the first round)
 	getLatestRound(): RoundInterface | null {
 		const playerSize = Object.keys(this.players).length;
-		if (playerSize < 3) {
+		const current = this.rounds[this.rounds.length - 1];
+		if (this.waitingForPlayers || (playerSize < 3 && !current?.active)) {
 			console.log('Cannot getLatestRound. not enough players to start a game');
 			return null;
 		} else if (this.rounds.length === 0 || (!this.rounds.slice(-1)[0].active && !this.getGameWinners())) {
@@ -170,7 +183,7 @@ class Game implements GameInterface {
 			// God is Dead / Survival of the Fittest: No judge, all players participate
 			const roundJudge = (this.gameConfig.enabledRules.godIsDead || this.gameConfig.enabledRules.survivalOfTheFittest)
 				? null
-				: find(this.players, player => player.pID === this.judgePIDFor(this.rounds.length, playerSize));
+				: find(this.players, player => player.pID === this.nextJudgePID());
 
 			// Dealt after picking the judge so judge-less modes give every player the extra card.
 			this.dealPackingHeat(qCard, roundJudge?.pID);
@@ -257,13 +270,7 @@ class Game implements GameInterface {
 		const played = round.otherPlayerCards ?? [];
 		const owners = new Set(played.map(card => card.owner?.pID));
 		if (owners.size === 1 && played.length > 0) {
-			const winningCard = played[0];
-			round.roundState = VIEWING_WINNER;
-			round.winningCard = winningCard;
-			round.winningCards = played;
-			round.winner = winningCard.owner?.name;
-			round.roundEndTime = new Date();
-			this.awardPoints(round, winningCard, 1);
+			this.winUnopposed(round, played);
 			return;
 		}
 
@@ -272,6 +279,17 @@ class Game implements GameInterface {
 		round.eliminatedCards = [];
 		round.eliminationRound = 1;
 		this.startJudgingTimer(round);
+	}
+
+	// Survival of the Fittest: only one player's answer is in the running, so it wins.
+	private winUnopposed(round: RoundInterface, answer: Card[]): void {
+		const [winningCard] = answer;
+		round.roundState = VIEWING_WINNER;
+		round.winningCard = winningCard;
+		round.winningCards = answer;
+		round.winner = winningCard.owner?.name;
+		round.roundEndTime = new Date();
+		this.awardPoints(round, winningCard, 1);
 	}
 
 	/**
@@ -325,9 +343,97 @@ class Game implements GameInterface {
 		if (player) player.score += points;
 	}
 
-	// Judging rotates one seat per round, and each rematch starts one seat later than the last game.
-	private judgePIDFor(roundsPlayed: number, playerSize: number): number {
-		return (roundsPlayed + this.gameNum - 1) % playerSize;
+	// Judging passes to the next occupied seat each round (removed players leave gaps), and each
+	// rematch starts one seat later than the last game.
+	private nextJudgePID(): number {
+		const seats = Object.values(this.players).map(p => p.pID as number).sort((a, b) => a - b);
+		const lastJudge = this.rounds[this.rounds.length - 1]?.roundJudge?.pID;
+		if (lastJudge === undefined) return seats[(this.gameNum - 1) % seats.length];
+		return seats.find(pID => pID > lastJudge) ?? seats[0];
+	}
+
+	wasRemoved(sessionID: string): boolean {
+		return this.removedSessions.has(sessionID);
+	}
+
+	// The host pressed Start in the lobby, for the first time or after a removal sent everyone back.
+	start(): void {
+		this.started = true;
+		this.waitingForPlayers = false;
+		this.lobbyNotice = undefined;
+	}
+
+	/**
+	 * The host removes a player for the life of the party. Their hand and any undecided answer go
+	 * back in the deck, and the round carries on without them. With fewer than three players left
+	 * there's no game to carry on, so everyone goes back to the lobby with their scores.
+	 * Returns why it was refused, or null once they're out.
+	 */
+	removePlayer(hostSessionID: string, pID: unknown, hostCandidates?: Set<string>): string | null {
+		if (!this.getPlayer(hostSessionID) || this.getHostSessionID(hostCandidates) !== hostSessionID) {
+			return 'Only the host can remove players. If the host just dropped out, try again in a few seconds.';
+		}
+		const sessionID = Object.keys(this.players).find(s => this.players[s].pID === pID);
+		if (!sessionID) return 'That player isn\'t in this party';
+		if (sessionID === hostSessionID) return 'You can\'t remove yourself';
+		// Scores decide who won, so taking a winner out would un-finish the game.
+		if (this.getGameWinners()) return 'The game is over. Start a new one before removing anyone.';
+
+		const player: PlayerInterface = this.players[sessionID];
+		const round = this.rounds[this.rounds.length - 1];
+		delete this.players[sessionID];
+		this.removedSessions.add(sessionID);
+		this.ACardDeck = this.ACardDeck.concat(player.cards);
+		const notice = `${player.name} was removed by the host.`;
+		this.lobbyNotice = notice;
+		logger.info('Player removed by host', { partyCode: this.partyCode, pID: player.pID, playersLeft: Object.keys(this.players).length });
+
+		// The haiku is the last round, so it plays out with whoever is left.
+		const inHaiku = round?.active && round.QCard?.id === HAIKU_CARD_ID;
+		if (Object.keys(this.players).length < 3 && (this.started || round) && !inHaiku) {
+			this.endRound(() => {});
+			this.nextRoundNotice = undefined;
+			this.started = false;
+			this.waitingForPlayers = true;
+			this.lobbyNotice = `${notice} You need at least 3 players to carry on. Scores are saved.`;
+		} else if (round?.active && round.roundState !== VIEWING_WINNER) {
+			round.notice = notice;
+			this.withdrawFromRound(round, sessionID, player);
+		} else if (round) {
+			this.nextRoundNotice = notice;
+		}
+		return null;
+	}
+
+	// Take a removed player's answer and votes out of an undecided round, then move it on if it
+	// was only waiting for them.
+	private withdrawFromRound(round: RoundInterface, sessionID: string, player: PlayerInterface): void {
+		const [withdrawn, kept] = partition(round.otherPlayerCards, card => card.owner?.pID === player.pID);
+		const withdrawnIDs = withdrawn.map(card => card.id);
+		round.otherPlayerCards = kept;
+		this.ACardDeck = this.ACardDeck.concat(withdrawn.map(({ owner, ...card }) => card));
+		round.eliminatedCards = round.eliminatedCards?.filter(id => !withdrawnIDs.includes(id));
+		// Anyone who voted for the withdrawn answer gets to vote again.
+		const stillCounts = (cardID: number, voter: string) => voter !== sessionID && !withdrawnIDs.includes(cardID);
+		if (round.votes) round.votes = pickBy(round.votes, stillCounts);
+		if (round.eliminationVotes) round.eliminationVotes = pickBy(round.eliminationVotes, stillCounts);
+
+		if (round.roundJudge?.pID === player.pID) {
+			this.skipRound(round, 'removed', player.name);
+			return;
+		}
+		if (round.roundState !== 'players-selecting') {
+			const inPlay = kept.filter(card => !round.eliminatedCards?.includes(card.id));
+			if (inPlay.length === 0) {
+				this.skipRound(round, 'removed', player.name);
+				return;
+			}
+			if (round.roundState === ELIMINATION_VOTING && new Set(inPlay.map(card => card.owner?.pID)).size === 1) {
+				this.winUnopposed(round, inPlay);
+				return;
+			}
+		}
+		this.checkPresence(this.presentSessions?.() ?? new Set(Object.keys(this.players)));
 	}
 
 	/**
@@ -402,6 +508,7 @@ class Game implements GameInterface {
 			};
 		});
 		this.players = players;
+		this.nextPID = staying.length;
 
 		logger.info('Game restarted', { partyCode: this.partyCode, gameNum: this.gameNum });
 		cb(true, 'New game started');
@@ -456,7 +563,8 @@ class Game implements GameInterface {
 	// if the player is not in the game, return null
 	getPlayerRoundState(sessionID: string, connectedSessionIDs?: Set<string>): RoundInterface | null {
 		let player = this.getPlayer(sessionID);
-		if (player == null) return null;
+		// Back in the lobby after a removal: null sends the game screen there too.
+		if (player == null || this.waitingForPlayers) return null;
 
 		let latestRound = this.getLatestRound();
 		// God is Dead / Survival of the Fittest: everyone is a player, no judge
@@ -509,6 +617,7 @@ class Game implements GameInterface {
 		return {
 			cards,
 			currentPlayerName: player.name,
+			currentPlayerID: player.pID,
 			gameConfig: this.gameConfig,
 			otherPlayerCards,
 			playerChoice,
@@ -1210,6 +1319,11 @@ class Game implements GameInterface {
 			return;
 		}
 
+		if (this.waitingForPlayers) {
+			cb(false, 'You need at least 3 players to carry on');
+			return;
+		}
+
 		logger.info('Happy Ending: Ending game with haiku', {
 			partyCode: this.partyCode,
 			initiator: player.name
@@ -1236,11 +1350,10 @@ class Game implements GameInterface {
 			expansion: 'Happy Ending'
 		};
 
-		const playerSize = Object.keys(this.players).length;
 		// Same rule as normal rounds: no judge in God is Dead or Survival of the Fittest,
 		// otherwise one player was silently made judge while their screen said to play.
 		const judgeLess = this.gameConfig.enabledRules.godIsDead || this.gameConfig.enabledRules.survivalOfTheFittest;
-		const judgeForRound = judgeLess ? undefined : find(this.players, player => player.pID === this.judgePIDFor(this.rounds.length, playerSize));
+		const judgeForRound = judgeLess ? undefined : find(this.players, player => player.pID === this.nextJudgePID());
 
 		// The haiku is a Pick 3, so Packing Heat applies like any other multi-choice round.
 		this.dealPackingHeat(haikuCard, judgeForRound?.pID);
@@ -1325,12 +1438,13 @@ class Game implements GameInterface {
 		}
 	}
 
-	// Nobody picked a winner (the judge left or ran out of time, or nobody voted), so nobody
+	// Nobody picked a winner (the judge left or ran out of time, nobody voted, or the host removed
+	// the judge or the only player with an answer in: that's who `removedName` names), so nobody
 	// scores: the played cards go back into the deck (hands were refilled when they were played)
 	// and the next round starts with the next judge.
-	private skipRound(round: RoundInterface, reason: 'left' | 'timeout' | 'noVotes'): void {
+	private skipRound(round: RoundInterface, reason: 'left' | 'timeout' | 'noVotes' | 'removed', removedName?: string): void {
 		const judgeName = round.roundJudge?.name ?? 'The judge';
-		const why = { left: 'Judge left', timeout: 'Judge ran out of time', noVotes: 'Nobody voted' }[reason];
+		const why = { left: 'Judge left', timeout: 'Judge ran out of time', noVotes: 'Nobody voted', removed: 'Player removed' }[reason];
 		if (round.QCard?.id === HAIKU_CARD_ID) {
 			// The Happy Ending haiku is the last round: there's no next round to skip to, so the
 			// game ends here, as it does when the timer runs out with no haikus played. Going
@@ -1348,7 +1462,8 @@ class Game implements GameInterface {
 		this.nextRoundNotice = {
 			left: `${judgeName} left, so this round was skipped.`,
 			timeout: `${judgeName} ran out of time, so this round was skipped.`,
-			noVotes: 'Nobody voted, so this round was skipped.'
+			noVotes: 'Nobody voted, so this round was skipped.',
+			removed: `${removedName} was removed by the host, so this round was skipped.`
 		}[reason];
 		this.endRound(success => this.roundFinishedNotifier(success, `${why} - round skipped`));
 	}

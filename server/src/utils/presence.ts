@@ -47,6 +47,9 @@ export const createPresence = ({ graceMs = DISCONNECT_GRACE_MS, onGraceExpired }
 
 		connected,
 
+		// Not connected, but dropped less than graceMs ago.
+		dropped: (): Set<string> => new Set(droppedAt.keys()),
+
 		// Connected, or dropped less than graceMs ago.
 		present(): Set<string> {
 			const sessions = connected();

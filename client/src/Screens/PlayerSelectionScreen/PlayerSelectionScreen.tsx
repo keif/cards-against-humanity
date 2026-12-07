@@ -15,7 +15,7 @@ import Top from '@/components/Top/Top';
 
 // Import Helper Libraries
 import { ROUTE_PARAM } from '@/App';
-import { discardCard, endGameWithHaiku, endRound, restartGame, getPlayerRoundState, judgeRankCards, judgeSelectCard, leaveParty, newGameState, offCardDiscarded, onCardDiscarded, onResync, playCard, rebootHand, requestPlayerRoundState } from '@/api';
+import { discardCard, endGameWithHaiku, endRound, restartGame, getPlayerRoundState, judgeRankCards, judgeSelectCard, leaveParty, newGameState, offCardDiscarded, onCardDiscarded, onResync, playCard, rebootHand, removePlayer, requestPlayerRoundState } from '@/api';
 import { A, CardProps, Q, plainText } from '@/components/Card/Card';
 import { ELIMINATION_VOTING, HAIKU_CARD_ID, JUDGE_SELECTING, JUDGE_WAITING, PLAYER_SELECTING, VIEWING_WINNER } from '@/constants/constants';
 import { DndProvider } from 'react-dnd';
@@ -31,6 +31,7 @@ export interface RoundInterface {
 	cards: CardProps[];
 	notice?: string; // why the last round ended early, e.g. the judge left
 	currentPlayerName?: string;
+	currentPlayerID?: number;
 	directions: string;
 	gameConfig?: GameConfig;
 	headerText: string;
@@ -76,6 +77,9 @@ export const gameOverHeadline = (winners: string[]): string => {
 	return `${winners.slice(0, -1).join(', ')} and ${winners[winners.length - 1]} tie!`;
 };
 
+// How long a round's notice stays up.
+export const NOTICE_MS = 8000;
+
 const PlayerSelectionScreen = () => {
 	const { partyCode } = useParams<ROUTE_PARAM>();
 	const navigate = useNavigate();
@@ -89,6 +93,8 @@ const PlayerSelectionScreen = () => {
 	const [discardNotification, setDiscardNotification] = useState<{ playerName: string; cardText: string } | null>(null);
 	const [timeoutNotification, setTimeoutNotification] = useState<{ message: string; submittedCount: number; totalCount: number } | null>(null);
 	const [restartRefusal, setRestartRefusal] = useState<string | null>(null); // why Play again didn't start a game
+	const [noticeVisible, setNoticeVisible] = useState(false);
+	const [removeRefusal, setRemoveRefusal] = useState<string | null>(null); // why the host couldn't remove someone
 	const [selectedVoteCardId, setSelectedVoteCardId] = useState<number | null>(null); // Track voted card in God is Dead mode
 	const [ranking, setRanking] = useState<number[]>([]); // Serious Business: the judge's picks so far, best first
 	const rankingRoundRef = useRef(''); // which game and round the ranking belongs to
@@ -274,6 +280,7 @@ const PlayerSelectionScreen = () => {
 			setState({
 				...state,
 				currentPlayerName: roundState.currentPlayerName,
+				currentPlayerID: roundState.currentPlayerID,
 				gameConfig: roundState.gameConfig,
 				QCard: roundState.QCard,
 				cards: roundState.cards,
@@ -362,6 +369,14 @@ const PlayerSelectionScreen = () => {
 			};
 		}
 	}, []);
+
+	// The notice sits over the prompt, so it gives way once there's been time to read it.
+	useEffect(() => {
+		setNoticeVisible(!!state.notice);
+		if (!state.notice) return;
+		const timer = setTimeout(() => setNoticeVisible(false), NOTICE_MS);
+		return () => clearTimeout(timer);
+	}, [state.notice, state.roundNum, state.gameNum]);
 
 	// Listen for card discard notifications (Never Have I Ever)
 	useEffect(() => {
@@ -577,13 +592,16 @@ const PlayerSelectionScreen = () => {
 	// In-app confirmation for house-rule actions (replaces window.confirm). Only the action is
 	// stored; the dialog text is built from the latest state on every render, and the dialog
 	// closes itself if the action stops being allowed (round ends, role changes, points spent).
-	type PendingAction = { kind: 'discard'; cardID: number } | { kind: 'reboot' } | { kind: 'haiku' };
+	type PendingAction = { kind: 'discard'; cardID: number } | { kind: 'reboot' } | { kind: 'haiku' } | { kind: 'remove'; pID: number };
 	const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
 	const closeConfirm = useCallback(() => setPendingAction(null), []);
 
 	const rules = state.gameConfig?.enabledRules;
 	const isSelectingPlayer = state.roundState === PLAYER_SELECTING && state.roundRole === 'player';
 	const currentScore = state.playerScores?.find(p => p.name === state.currentPlayerName)?.score ?? 0;
+
+	// Not once the game is over: taking out a winner would undo the result.
+	const canRemovePlayers = !!state.isHost && !state.gameWinners?.length;
 
 	const confirmDialog = ((): Omit<ConfirmDialogProps, 'onCancel'> | null => {
 		if (!pendingAction || !partyCode) return null;
@@ -615,6 +633,18 @@ const PlayerSelectionScreen = () => {
 					confirmLabel: 'End the game',
 					onConfirm: run(() => endGameWithHaiku(partyCode)),
 				};
+			case 'remove': {
+				const player = state.playerScores?.find(p => p.pID === pendingAction.pID);
+				if (!canRemovePlayers || !player) return null;
+				return {
+					title: `Remove ${player.name}?`,
+					message: (state.playerScores?.length ?? 0) <= 3 && state.QCard?.id !== HAIKU_CARD_ID
+						? 'They can\'t rejoin this party. That leaves fewer than 3 players, so everyone goes back to the lobby. Scores are saved.'
+						: 'They can\'t rejoin this party. The game goes on without them.',
+					confirmLabel: 'Remove them',
+					onConfirm: run(() => { setRemoveRefusal(null); removePlayer(partyCode, player.pID, setRemoveRefusal); }),
+				};
+			}
 		}
 	})();
 
@@ -679,8 +709,8 @@ const PlayerSelectionScreen = () => {
 				</div>
 			)}
 
-			{/* Why the last round ended early (e.g. the judge left), shown until this round is decided */}
-			{state.notice && state.roundState !== VIEWING_WINNER && (
+			{/* Why the last round ended early (e.g. the judge left), or who the host just removed */}
+			{noticeVisible && state.notice && state.roundState !== VIEWING_WINNER && (
 				// A panel, so tint and border rather than a shadow (DESIGN.md "Elevation & Depth").
 				<div className="bg-table-raised border border-table-line text-paper px-5 py-4 rounded-lg w-full max-w-md" role="status">
 					<span className="inline-block font-mono font-bold text-xs tracking-[0.06em] px-2 py-0.5 rounded-sm text-ink mb-2 bg-riso-yellow">HEADS UP</span>
@@ -722,7 +752,10 @@ const PlayerSelectionScreen = () => {
 						playerScores={state.playerScores || []}
 						currentPlayerName={state.currentPlayerName}
 						isOpen={scoreboardOpen}
-						onClose={() => setScoreboardOpen(false)}
+						onClose={() => { setScoreboardOpen(false); setRemoveRefusal(null); }}
+						currentPlayerID={state.currentPlayerID}
+						onRemove={canRemovePlayers ? pID => setPendingAction({ kind: 'remove', pID }) : undefined}
+						removeRefusal={removeRefusal}
 					/>
 					<DropCardSpace
 						playersIn={new Set(state.otherPlayerCards.map(card => card.owner?.pID ?? card.id)).size}

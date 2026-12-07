@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import Game from '@/models/Game';
-import { CallbackType, GameInterface, LobbyInterface, RoundInterface, GameConfig, DEFAULT_GAME_CONFIG } from "@/models/types";
+import { CallbackType, GameInterface, LobbyInterface, PlayerInterface, RoundInterface, GameConfig, DEFAULT_GAME_CONFIG } from "@/models/types";
 
 let games: { [index: string]: any } = {};
 // Party code -> when the idle sweep first found none of its players present. Any player action or
@@ -94,7 +94,14 @@ const getGame = async (partyCode: string, cb?: CallbackType, gameConfig?: GameCo
 // A party's packs are fixed when it's created, so the way out is a new party.
 export const JOIN_DECK_EMPTY_MESSAGE = 'There aren\'t enough answer cards left to deal you a hand. Start a new party with more packs to play.';
 
-// Resolves false when the player couldn't be seated (the deck can't deal them a full hand).
+export const JOIN_REMOVED_MESSAGE = 'The host removed you from this party.';
+
+// Whether the host removed this session. Removed players can't rejoin or follow the party's updates.
+export const wasRemoved = (partyCode: string, sessionID: string): boolean =>
+    games[partyCode]?.wasRemoved(sessionID) === true;
+
+// Resolves false when the player couldn't be seated (the host removed them, or the deck can't
+// deal them a full hand).
 export const joinGame = async (partyCode: string, sessionID: string, name: string, gameConfig?: GameConfig): Promise<boolean> => {
     console.log("joinGame", partyCode, sessionID, name, gameConfig);
     console.log('🎯 joinGame config details:', {
@@ -118,11 +125,17 @@ export const getLobbyState = async (partyCode: string, sessionID: string, cb: Ca
         return {
             exists: partyExists(partyCode),
             players: [],
+            playerIDs: [],
             currentPlayer: null,
             started: false,
             hostName: null,
             isHost: false
         };
+    }
+
+    // Enough for their screen to say so, and nothing about who is still playing.
+    if (wasRemoved(partyCode, sessionID)) {
+        return { exists: true, players: [], playerIDs: [], currentPlayer: null, started: false, hostName: null, isHost: false, removed: true };
     }
 
     emptySince.delete(partyCode);
@@ -134,19 +147,18 @@ export const getLobbyState = async (partyCode: string, sessionID: string, cb: Ca
 
     const currentPlayer = existingGame.getPlayer(sessionID);
     const hostSessionID: string | null = existingGame.getHostSessionID(connectedSessionIDs);
-    let players: string[] = [];
-    for (let [key, value] of Object.entries(existingGame.players)) {
-        players.push((value as any)?.name);
-    }
+    const seated = Object.values(existingGame.players) as PlayerInterface[];
 
     return {
         exists: true,
-        players,
+        players: seated.map(player => player.name),
+        playerIDs: seated.map(player => player.pID),
         currentPlayer: currentPlayer || null,
         started: existingGame.started === true,
         // Same rule startGameAsHost enforces, so only the player who can start sees the button.
         hostName: hostSessionID ? existingGame.players[hostSessionID]?.name ?? null : null,
-        isHost: hostSessionID !== null && hostSessionID === sessionID
+        isHost: hostSessionID !== null && hostSessionID === sessionID,
+        notice: existingGame.lobbyNotice
     };
 };
 
@@ -185,8 +197,18 @@ export const shuffleCards = async (partyCode: string, sourceIdx: number, destIdx
     findGame(partyCode, cb)?.shuffleCard(sessionID, sourceIdx, destIdx, cb);
 };
 
-export const endRound = async (partyCode: string, cb: CallbackType): Promise<void> => {
-    findGame(partyCode, cb)?.endRound(cb);
+// Players only: anyone who knows the code (a removed player included) could otherwise end rounds.
+export const endRound = async (partyCode: string, sessionID: string, cb: CallbackType): Promise<void> => {
+    const found = findGame(partyCode, cb);
+    if (!found) return;
+    if (found.getPlayer(sessionID)) found.endRound(cb);
+    else cb(false, 'You are not a player in this game');
+};
+
+// Returns why the removal was refused, or null once the player is out (see Game.removePlayer).
+export const removePlayer = (partyCode: string, hostSessionID: string, pID: unknown, hostCandidates: Set<string>): string | null => {
+    const found = games[partyCode];
+    return found ? found.removePlayer(hostSessionID, pID, hostCandidates) : 'Game not found';
 };
 
 export const discardCard = async (partyCode: string, cardID: number, sessionID: string, cb: CallbackType): Promise<void> => {
@@ -211,7 +233,7 @@ export const restartGame = async (partyCode: string, sessionID: string, getConne
 export const startGameAsHost = (partyCode: string, sessionID: string, connectedSessionIDs: Set<string>): boolean => {
     const existingGame = games[partyCode];
     if (!existingGame || existingGame.getHostSessionID(connectedSessionIDs) !== sessionID) return false;
-    existingGame.started = true;
+    existingGame.start();
     return true;
 };
 

@@ -24,6 +24,7 @@ describe('presence', () => {
 		presence.disconnect('sock-1');
 		expect(presence.connected().has('cath')).toBe(false);
 		expect(presence.present().has('cath')).toBe(true);
+		expect([...presence.dropped()]).toEqual(['cath']);
 
 		vi.advanceTimersByTime(DISCONNECT_GRACE_MS - 1);
 		expect(onGraceExpired).not.toHaveBeenCalled();
@@ -33,6 +34,7 @@ describe('presence', () => {
 		expect(onGraceExpired).toHaveBeenCalledTimes(1);
 		expect(onGraceExpired).toHaveBeenCalledWith('cath');
 		expect(presence.present().has('cath')).toBe(false);
+		expect(presence.dropped().size).toBe(0);
 
 		vi.advanceTimersByTime(DISCONNECT_GRACE_MS * 3);
 		expect(onGraceExpired).toHaveBeenCalledTimes(1);

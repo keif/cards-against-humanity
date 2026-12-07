@@ -19,10 +19,13 @@ export interface LobbyStateResponse {
 		pID: number;
 	} | null;
 	players: string[];
+	playerIDs?: number[]; // each player's pID, in the same order as players
 	exists?: boolean; // false when no party has this code
 	started?: boolean; // the host has pressed Start
 	hostName?: string | null; // who can start the game
 	isHost?: boolean; // whether this player is that host
+	notice?: string; // e.g. who was removed
+	removed?: boolean; // the host removed this player from the party
 }
 
 export interface PlayerInfo {

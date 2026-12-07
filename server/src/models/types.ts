@@ -47,6 +47,7 @@ export interface GameInterface {
     getLatestRound: () => RoundInterface | null;
     getPlayer: (sessionID: string) => PlayerInterface | null;
     getPlayerRoundState: (sessionID: string, connectedSessionIDs?: Set<string>) => RoundInterface | null;
+    removePlayer: (hostSessionID: string, pID: unknown, hostCandidates?: Set<string>) => string | null;
     restartGame: (sessionID: string, cb: CallbackType, getConnectedSessionIDs?: () => Set<string>) => Promise<void>;
     judgeSelectCard: (sessionID: string, cardID: number, cb: CallbackType) => void;
     judgeRankCards: (sessionID: string, cardIDs: unknown, cb: CallbackType) => void;
@@ -67,16 +68,20 @@ export interface GameInterface {
 export interface LobbyInterface {
     exists: boolean; // false for a code the server never handed out (or that lapsed unjoined)
     players: string[];
+    playerIDs: number[]; // each player's pID, in the same order as players
     currentPlayer: PlayerInterface | null;
     started: boolean; // the host has pressed Start
     hostName: string | null; // who can start the game (see Game.getHostSessionID)
     isHost: boolean; // whether the requesting player is that host
+    notice?: string; // e.g. who was removed
+    removed?: boolean; // the host removed the requesting player from this party
 }
 
 export interface RoundInterface {
     active?: boolean;
     cards?: Card[];
     currentPlayerName?: string;
+    currentPlayerID?: number;
     gameConfig?: GameConfig;
     gameStartDate?: Date;
     otherPlayerCards: Card[] | undefined;
