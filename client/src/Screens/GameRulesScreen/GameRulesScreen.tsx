@@ -127,7 +127,7 @@ const GameRulesScreen: React.FC = () => {
 				</ul>
 			</section>
 
-			<section id="house-rules" className="mb-8">
+			<section className="mb-8">
 				<h2 className="text-3xl font-bold mb-4">House Rules</h2>
 				<p className="text-lg leading-relaxed mb-4">
 					Optional rules, chosen along with the game settings.
@@ -151,7 +151,7 @@ const GameRulesScreen: React.FC = () => {
 					<li><strong>Time runs out on answers:</strong> The round goes on with whatever was played. If nobody played, it's skipped.</li>
 					<li><strong>The judge leaves or runs out of time:</strong> The round is skipped, nobody scores, and the next player judges.</li>
 					<li><strong>Time runs out on a vote:</strong> The votes already in decide it. If nobody voted, the round is skipped.</li>
-					<li><strong>In the final haiku round:</strong> There's no next round to skip to, so the game ends.</li>
+					<li><strong>In the final haiku round:</strong> A skipped round ends the game, because there's no next round.</li>
 				</ul>
 			</section>
 

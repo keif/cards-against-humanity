@@ -42,7 +42,7 @@ const HowToPlayScreen: React.FC = () => {
 						<div>
 							<h3 className="text-2xl font-semibold mb-2">2. Share the Code</h3>
 							<p className="text-lg leading-relaxed">
-								Send your party code to friends via text, Discord, Slack, or carrier pigeon. They can join by clicking "Join a Game" and entering the code. You need at least 3 players to start.
+								Send your party code to friends via text, Discord, Slack, or carrier pigeon. They can join by entering the code on the home page and clicking "Join". You need at least 3 players to start.
 							</p>
 						</div>
 					</div>
