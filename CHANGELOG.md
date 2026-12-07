@@ -5,7 +5,6 @@
 
 ### Features
 
-* add Serious Business, where the judge ranks the top three answers ([872c8f0](https://github.com/keif/cards-against-humanity/commit/872c8f06e0341a9afc5b406d427e30a49527a6da))
 * add Serious Business, where the judge ranks the top three answers ([281e244](https://github.com/keif/cards-against-humanity/commit/281e24407ed1932c5b771b068a61819d900e9588))
 
 
