@@ -146,6 +146,12 @@ export function onConnectionChange(listener: (connected: boolean) => void): () =
 	return () => { connectionListeners.delete(listener); };
 }
 
+// Host only, in the lobby or mid-game: remove a player, who can't rejoin this party.
+// The server calls `onRefused` with the reason when nobody is removed.
+export function removePlayer(partyCode: string, pID: number, onRefused: (message: string) => void) {
+	socket.emit('removePlayer', partyCode, pID, onRefused);
+}
+
 // StartGameScreen
 export function joinParty({ partyCode, name, gameConfig }: { partyCode: string; name: string; gameConfig?: import('./types').GameConfig }) {
 	socket.emit('joinParty', { partyCode, name, gameConfig });

@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 
 import Bottom from '@/components/Bottom/Bottom';
 import Button from '@/components/Button/Button';
+import ConfirmDialog from '@/components/ConfirmDialog/ConfirmDialog';
 import Card, { LINK } from '@/components/Card/Card';
 import Footer from '@/components/Footer/Footer';
 import PlayerList from '@/components/PlayerList/PlayerList';
@@ -11,7 +12,7 @@ import Top from '@/components/Top/Top';
 import FooterSection from '../HomeScreen/FooterSection';
 import GameConfigModal from '@/components/GameConfigModal/GameConfigModal';
 
-import { getLobbyState, joinParty, leaveParty, newLobbyState, startGame, onGameStarted, offGameStarted, onResync, onServerError, requestLobbyState } from '@/api';
+import { getLobbyState, joinParty, leaveParty, newLobbyState, startGame, onGameStarted, offGameStarted, onResync, onServerError, removePlayer, requestLobbyState } from '@/api';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { LobbyStateResponse, GameConfig, DEFAULT_GAME_CONFIG } from '@/types';
 
@@ -19,6 +20,9 @@ interface GameState {
 	currentPlayerName: string;
 	joined: boolean;
 	players: string[];
+	playerIDs: number[]; // same order as players
+	currentPlayerID?: number;
+	notice?: string;
 }
 
 const StartGameScreen = () => {
@@ -28,6 +32,7 @@ const StartGameScreen = () => {
 		currentPlayerName: '',
 		joined: false,
 		players: [],
+		playerIDs: [],
 	});
 	const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
 	const [gameConfig, setGameConfig] = useState<GameConfig>(DEFAULT_GAME_CONFIG);
@@ -35,6 +40,9 @@ const StartGameScreen = () => {
 	const [hostName, setHostName] = useState<string | null>(null);
 	// Unknown until the first lobby reply; false for a code no party has (a typo, or an expired link).
 	const [partyFound, setPartyFound] = useState<boolean | null>(null);
+	const [removed, setRemoved] = useState(false); // the host removed this player
+	const [removingID, setRemovingID] = useState<number | null>(null); // who the host is being asked to confirm
+	const closeRemoveDialog = useCallback(() => setRemovingID(null), []);
 	// Why the server refused the last join or start, until the player tries again.
 	const [serverError, setServerError] = useState<string | null>(null);
 
@@ -52,8 +60,12 @@ const StartGameScreen = () => {
 					...prev,
 					currentPlayerName: response?.currentPlayer?.name || prev.currentPlayerName,
 					joined: !!response?.currentPlayer,
-					players: response?.players || []
+					players: response?.players || [],
+					playerIDs: response?.playerIDs || [],
+					currentPlayerID: response?.currentPlayer?.pID,
+					notice: response?.notice
 				}));
+				setRemoved(response?.removed === true);
 				// The server picks the host (earliest seat still here) and only accepts Start from them.
 				setPartyFound(response?.exists !== false);
 				setIsHost(response?.isHost === true);
@@ -85,6 +97,13 @@ const StartGameScreen = () => {
 			if (partyCode) leaveParty(partyCode);
 		};
 	}, []);
+
+	// Looked up on every render, so the dialog closes if they leave or hosting passes on.
+	const removingName = isHost && removingID !== null ? state.players[state.playerIDs.indexOf(removingID)] : undefined;
+	// Then forget it, so the dialog can't come back if hosting does.
+	useEffect(() => {
+		if (removingID !== null && removingName === undefined) setRemovingID(null);
+	}, [removingID, removingName]);
 
 	const handleFormSubmit = (event: React.FormEvent<HTMLFormElement | HTMLButtonElement>) => {
 		event.preventDefault();
@@ -217,6 +236,29 @@ const StartGameScreen = () => {
 		</div>
 	)
 
+	if (removed) {
+		return (
+			<div className="flex flex-col flex-1">
+				<div className="flex-1">
+					<Screen>
+						<div className="max-w-[28rem] mx-auto px-4 py-16 text-center">
+							<p role="alert" className="m-0 mb-6 inline-flex items-start gap-2 text-left">
+								<span className="font-mono font-bold text-xs bg-error text-ink px-1.5 py-0.5 rounded-sm">REMOVED</span>
+								<span>The host removed you from this party, so you can't rejoin it.</span>
+							</p>
+							<div className="flex flex-col gap-3">
+								<Link to="/" className="inline-flex items-center justify-center min-h-[52px] px-6 bg-pink text-ink rounded-lg shadow-press font-bold no-underline hover:bg-pink-hover">
+									Start a new party
+								</Link>
+							</div>
+						</div>
+					</Screen>
+				</div>
+				<FooterSection />
+			</div>
+		);
+	}
+
 	if (partyFound === false) {
 		return (
 			<div className="flex flex-col flex-1">
@@ -255,7 +297,15 @@ const StartGameScreen = () => {
 						<Title text="Players Joined" />
 						<form className="mx-auto text-center max-w-[20rem]" onSubmit={handleFormSubmit}>
 							<PlayerList players={state.players} joined={state.joined} className="center"
+								playerIDs={state.playerIDs} currentPlayerID={state.currentPlayerID}
+								onRemove={state.joined && isHost ? setRemovingID : undefined}
 								onChange={updatePlayerName} />
+							{state.notice && (
+								<p role="status" className="m-0 mb-3 flex items-start gap-2 text-left text-paper">
+									<span className="shrink-0 font-mono font-bold text-xs bg-riso-yellow text-ink px-1.5 py-0.5 rounded-sm">HEADS UP</span>
+									<span className="min-w-0 break-words">{state.notice}</span>
+								</p>
+							)}
 							{serverError && (
 								<p role="alert" className="m-0 mb-3 flex items-start gap-2 text-left text-paper">
 									<span className="font-mono font-bold text-xs bg-error text-ink px-1.5 py-0.5 rounded-sm">NOPE</span>
@@ -271,6 +321,19 @@ const StartGameScreen = () => {
 				</Screen>
 			</div>
 			<FooterSection />
+			{removingID !== null && removingName !== undefined && partyCode && (
+				<ConfirmDialog
+					title={`Remove ${removingName}?`}
+					message="They can't rejoin this party."
+					confirmLabel="Remove them"
+					onConfirm={() => {
+						setServerError(null);
+						removePlayer(partyCode, removingID, setServerError);
+						closeRemoveDialog();
+					}}
+					onCancel={closeRemoveDialog}
+				/>
+			)}
 			<GameConfigModal
 				isOpen={isConfigModalOpen}
 				onClose={() => setIsConfigModalOpen(false)}

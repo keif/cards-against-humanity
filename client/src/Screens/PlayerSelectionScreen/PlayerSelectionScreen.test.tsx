@@ -17,6 +17,8 @@ const stopRoundState = vi.fn();
 const stopGameUpdates = vi.fn();
 const judgeRankCards = vi.fn();
 
+const removePlayer = vi.fn();
+
 vi.mock('@/api', () => ({
 	getPlayerRoundState: (_code: string, cb: (state: RoundInterface | null) => void) => { roundCallback = cb; return stopRoundState; },
 	newGameState: () => stopGameUpdates,
@@ -30,12 +32,13 @@ vi.mock('@/api', () => ({
 	judgeRankCards: (...args: unknown[]) => judgeRankCards(...args),
 	playCard: vi.fn(),
 	rebootHand: (...args: unknown[]) => rebootHand(...args),
+	removePlayer: (...args: unknown[]) => removePlayer(...args),
 	restartGame: (...args: unknown[]) => restartGame(...args),
 	onResync: (handler: () => void) => { resyncHandler = handler; return () => { resyncHandler = undefined; }; },
 	requestPlayerRoundState: (...args: unknown[]) => requestPlayerRoundState(...args),
 }));
 
-const { default: PlayerSelectionScreen, gameOverHeadline, answersToRank, toggleRanking } = await import('./PlayerSelectionScreen');
+const { default: PlayerSelectionScreen, gameOverHeadline, NOTICE_MS, answersToRank, toggleRanking } = await import('./PlayerSelectionScreen');
 
 const round = (overrides: Partial<RoundInterface> = {}): RoundInterface => ({
 	cards: [{ cardType: 'A', id: 1, text: 'Puppies!' }],
@@ -441,5 +444,73 @@ describe('Serious Business ranking', () => {
 		expect(list).toHaveTextContent('<b>P1</b>');
 		expect(list).toHaveTextContent('Boo™');
 		expect(list.querySelector('img, b')).toBeNull();
+	});
+});
+
+describe('removing a player mid-game', () => {
+	const scores = [{ name: 'Alice', score: 1, pID: 0 }, { name: 'Bob', score: 2, pID: 1 }, { name: 'Cath', score: 0, pID: 2 }, { name: 'Dan', score: 0, pID: 3 }];
+	const hosting = (overrides: Partial<RoundInterface> = {}) => round({ isHost: true, currentPlayerID: 0, playerScores: scores, ...overrides });
+	const openScores = async (state: RoundInterface) => {
+		mountScreen();
+		await broadcast(state);
+		await userEvent.click((await screen.findAllByText('Alice'))[0]);
+		expect(await screen.findByText('Scores')).toBeInTheDocument();
+	};
+
+	beforeEach(() => {
+		roundCallback = undefined;
+		removePlayer.mockClear();
+	});
+
+	it('lets the host remove someone from the scoreboard, after confirming', async () => {
+		await openScores(hosting());
+		expect(screen.queryByRole('button', { name: 'Remove Alice' })).toBeNull();
+		await userEvent.click(screen.getByRole('button', { name: 'Remove Bob' }));
+		expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(/The game goes on without them/);
+		expect(removePlayer).not.toHaveBeenCalled();
+		await userEvent.click(screen.getByRole('button', { name: 'Remove them' }));
+		expect(removePlayer).toHaveBeenCalledWith(expect.any(String), 1, expect.any(Function));
+
+		act(() => removePlayer.mock.calls[0][2]('Try again in a few seconds.'));
+		expect(screen.getByRole('alert')).toHaveTextContent('Try again in a few seconds.');
+	});
+
+	it('warns that a three-player game goes back to the lobby', async () => {
+		await openScores(hosting({ playerScores: scores.slice(0, 3) }));
+		await userEvent.click(screen.getByRole('button', { name: 'Remove Cath' }));
+		expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(/goes back to the lobby/);
+	});
+
+	it('closes the confirmation when hosting passes to someone else', async () => {
+		await openScores(hosting());
+		await userEvent.click(screen.getByRole('button', { name: 'Remove Bob' }));
+		await broadcast(hosting({ isHost: false }));
+		expect(screen.queryByRole('alertdialog')).toBeNull();
+	});
+
+	it.each<[string, Partial<RoundInterface>]>([
+		['players who aren\'t the host', { isHost: false }],
+		['the host once the game is over', { roundState: 'viewing-winner', gameWinners: ['Bob'] }],
+	])('shows no Remove buttons to %s', async (_who, overrides) => {
+		await openScores(hosting(overrides));
+		expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
+	});
+
+	it('shows who was removed, then uncovers the prompt, even if the round refetches', async () => {
+		mountScreen();
+		await broadcast(hosting());
+		await screen.findAllByText('Alice');
+		vi.useFakeTimers();
+		try {
+			const notice = 'Bob was removed by the host.';
+			act(() => roundCallback?.(hosting({ notice })));
+			expect(screen.getByText(notice)).toBeInTheDocument();
+			act(() => { vi.advanceTimersByTime(NOTICE_MS); });
+			expect(screen.queryByText(notice)).toBeNull();
+			act(() => roundCallback?.(hosting({ notice })));
+			expect(screen.queryByText(notice)).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

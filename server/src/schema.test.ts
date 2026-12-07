@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GAME_CONFIG } from '@/models/types';
-import game, { checkGameForAdvancement, createPartyCode, IDLE_GAME_TTL_MS, JOIN_DECK_EMPTY_MESSAGE, partyExists, PARTY_CODE_ALPHABET, PARTY_RESERVATION_MS, startGameAsHost, sweepIdleGames } from '@/schema';
+import game, { checkGameForAdvancement, createPartyCode, IDLE_GAME_TTL_MS, JOIN_DECK_EMPTY_MESSAGE, partyExists, PARTY_CODE_ALPHABET, PARTY_RESERVATION_MS, removePlayer, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
 
 const noop = () => {};
 
@@ -44,7 +44,7 @@ describe('starting from the lobby', () => {
 
 	it('refuses a party with no game, and reports it as not started', async () => {
 		expect(startGameAsHost('no-such-party', 'sess-1', everyone)).toBe(false);
-		expect(await game.getLobbyState('no-such-party', 'sess-1', noop)).toEqual({ exists: false, players: [], currentPlayer: null, started: false, hostName: null, isHost: false });
+		expect(await game.getLobbyState('no-such-party', 'sess-1', noop)).toEqual({ exists: false, players: [], playerIDs: [], currentPlayer: null, started: false, hostName: null, isHost: false });
 	});
 });
 
@@ -230,7 +230,7 @@ describe('removing idle games', () => {
 		await game.playCard('idleF', 1, 'idle-f1', cb);
 		await game.judgeSelectCard('idleF', 1, 'idle-f1', cb);
 		await game.shuffleCards('idleF', 0, 1, 'idle-f1', cb);
-		await game.endRound('idleF', cb);
+		await game.endRound('idleF', 'idle-1', cb);
 		await game.discardCard('idleF', 1, 'idle-f1', cb);
 		await game.rebootHand('idleF', 'idle-f1', cb);
 		await game.endGameWithHaiku('idleF', 'idle-f1', cb);
@@ -258,5 +258,63 @@ describe('removing idle games', () => {
 		const removed = sweepIdleGames(inPartyI, start + IDLE_GAME_TTL_MS);
 		expect(removed).toContain('idleH');
 		expect(removed).not.toContain('idleI');
+	});
+});
+
+describe('removing a player', () => {
+	const everyone = new Set(['kick-1', 'kick-2', 'kick-3', 'kick-4']);
+	const setUp = async (code: string) => {
+		for (const s of everyone) await game.joinGame(code, s, `Name ${s}`);
+		startGameAsHost(code, 'kick-1', everyone);
+	};
+
+	it('takes them out of the lobby list and tells them, without showing them the party', async () => {
+		await setUp('kickA');
+		const lobby = await game.getLobbyState('kickA', 'kick-1', noop, undefined, everyone);
+		expect(lobby.playerIDs).toEqual([0, 1, 2, 3]);
+		expect(removePlayer('kickA', 'kick-1', lobby.playerIDs[1], everyone)).toBeNull();
+
+		expect(await game.getLobbyState('kickA', 'kick-1', noop, undefined, everyone)).toMatchObject({
+			players: ['Name kick-1', 'Name kick-3', 'Name kick-4'],
+			playerIDs: [0, 2, 3],
+			notice: undefined, // the game is on, so only the round's notice says it
+		});
+		expect(await game.getLobbyState('kickA', 'kick-2', noop, undefined, everyone)).toMatchObject({ exists: true, removed: true, players: [], hostName: null, started: false });
+	});
+
+	it('says who was removed when the party is still in the lobby', async () => {
+		for (const s of everyone) await game.joinGame('kickF', s, `Name ${s}`);
+		removePlayer('kickF', 'kick-1', 1, everyone);
+		expect((await game.getLobbyState('kickF', 'kick-3', noop, undefined, everyone)).notice).toBe('Name kick-2 was removed by the host.');
+	});
+
+	it('blocks them from that party only', async () => {
+		await setUp('kickB');
+		removePlayer('kickB', 'kick-1', 1, everyone);
+		expect(wasRemoved('kickB', 'kick-2')).toBe(true);
+		expect(await game.joinGame('kickB', 'kick-2', 'New name')).toBe(false);
+		expect(await game.joinGame('kickC', 'kick-2', 'New name')).toBe(true);
+		expect(wasRemoved('no-such-party', 'kick-2')).toBe(false);
+	});
+
+	it('refuses anyone but the host, and an unknown party', async () => {
+		await setUp('kickD');
+		expect(removePlayer('kickD', 'kick-2', 2, everyone)).toMatch(/Only the host/);
+		expect(removePlayer('no-such-party', 'kick-1', 1, everyone)).toBe('Game not found');
+	});
+
+	it('lets only seated players end a round', async () => {
+		await setUp('kickE');
+		const roundNum = async () => (await game.getPlayerRoundState('kickE', 'kick-1'))?.roundNum;
+		expect(await roundNum()).toBe(1);
+		removePlayer('kickE', 'kick-1', 1, everyone);
+		for (const outsider of ['kick-2', 'never-joined']) {
+			const cb = vi.fn();
+			await game.endRound('kickE', outsider, cb);
+			expect(cb).toHaveBeenCalledWith(false, 'You are not a player in this game');
+		}
+		expect(await roundNum()).toBe(1);
+		await game.endRound('kickE', 'kick-3', noop);
+		expect(await roundNum()).toBe(2);
 	});
 });

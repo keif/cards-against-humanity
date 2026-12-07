@@ -1845,3 +1845,321 @@ describe('Game - Serious Business', () => {
 		expect(sessions.map(s => game.players[s].score)).toEqual([0, 0, 0, 0, 0]);
 	});
 });
+
+describe('Game - the host removes a player', () => {
+	const sessions = ['s1', 's2', 's3', 's4', 's5'];
+	type Rules = Partial<typeof DEFAULT_GAME_CONFIG.enabledRules>;
+
+	const newGame = async (players = 4, rules: Rules = {}) => {
+		const notifier = vi.fn<CallbackType>();
+		const game = new Game('KICK1', 60, notifier, {
+			...DEFAULT_GAME_CONFIG,
+			roundTimer: null,
+			enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, ...rules },
+		});
+		await game.initialize();
+		sessions.slice(0, players).forEach((s, i) => game.addNewPlayer(`P${i + 1}`, s));
+		game.start();
+		return game;
+	};
+	const pIDOf = (game: Game, session: string) => game.players[session].pID as number;
+	const remove = (game: Game, session: string) => game.removePlayer('s1', pIDOf(game, session));
+	const play = (game: Game, ...who: string[]) => who.forEach(s => game.playCard(cardsForPrompt(game, game.players[s]), s, vi.fn()));
+	const cardOf = (game: Game, session: string) =>
+		game.getLatestRound()!.otherPlayerCards!.find(c => c.owner?.pID === pIDOf(game, session))!.id;
+	const vote = (game: Game, voter: string, forSession: string) => game.judgeSelectCard(voter, cardOf(game, forSession), vi.fn());
+	const judgeName = (game: Game) => game.getLatestRound()!.roundJudge?.name;
+	const nextRound = (game: Game) => { game.endRound(vi.fn()); return game.getLatestRound()!; };
+	const answerCards = (game: Game) => game.ACardDeck.length
+		+ Object.values(game.players).reduce((n: number, p: any) => n + p.cards.length, 0)
+		+ (game.rounds.at(-1)?.active ? game.rounds.at(-1)!.otherPlayerCards!.length : 0);
+
+	describe('who can remove whom', () => {
+		it('lets only the host remove players', async () => {
+			const game = await newGame();
+			for (const session of ['s2', 'outsider', '', '__proto__x']) {
+				expect(game.removePlayer(session, pIDOf(game, 's3'))).toMatch(/Only the host/);
+			}
+			expect(game.getPlayer('s3')).not.toBeNull();
+		});
+
+		it('refuses the stand-in host while the real one still counts, and allows them after', async () => {
+			const game = await newGame();
+			expect(game.removePlayer('s2', pIDOf(game, 's1'), new Set(['s1', 's2', 's3']))).toMatch(/Only the host/);
+			expect(game.removePlayer('s2', pIDOf(game, 's1'), new Set(['s2', 's3']))).toBeNull();
+			expect(game.getPlayer('s1')).toBeNull();
+		});
+
+		it('refuses removing yourself', async () => {
+			const game = await newGame();
+			expect(remove(game, 's1')).toMatch(/yourself/);
+		});
+
+		it.each([99, -1, null, undefined, '1', '', NaN, {}, [1], "1'; DROP TABLE players;--"])('refuses %j, which is nobody\'s seat', async (pID) => {
+			const game = await newGame();
+			expect(game.removePlayer('s1', pID)).toMatch(/isn't in this party/);
+			expect(Object.keys(game.players)).toHaveLength(4);
+		});
+
+		it('refuses once the game is over, so a win can\'t be undone', async () => {
+			const game = await newGame();
+			game.getLatestRound();
+			play(game, 's2', 's3', 's4');
+			game.players.s2.score = 9;
+			vote(game, 's1', 's2');
+			expect(game.getGameWinners()).toEqual(['P2']);
+			expect(remove(game, 's2')).toMatch(/game is over/);
+			expect(game.getGameWinners()).toEqual(['P2']);
+		});
+
+		it('keeps them out of the party, and out of later rounds and rematches', async () => {
+			const game = await newGame();
+			expect(remove(game, 's3')).toBeNull();
+			expect(game.addNewPlayer('Back again', 's3')).toBe(false);
+			expect(game.getPlayerRoundState('s3')).toBeNull();
+			const cb = vi.fn();
+			game.playCard(1, 's3', cb);
+			expect(cb).toHaveBeenCalledWith(false, expect.any(String));
+		});
+	});
+
+	describe('seats', () => {
+		it('never gives a new player a seat someone else has or had', async () => {
+			const game = await newGame();
+			remove(game, 's2');
+			game.addNewPlayer('P5', 's5');
+			expect(Object.values(game.players).map((p: any) => p.pID)).toEqual([0, 2, 3, 4]);
+		});
+
+		it('passes judging to the next occupied seat, with no turn skipped or repeated', async () => {
+			const game = await newGame(5);
+			expect(judgeName(game)).toBe('P1');
+			nextRound(game);
+			expect(judgeName(game)).toBe('P2');
+			remove(game, 's3');
+			const judges = [1, 2, 3, 4, 5].map(() => nextRound(game).roundJudge?.name);
+			expect(judges).toEqual(['P4', 'P5', 'P1', 'P2', 'P4']);
+		});
+	});
+
+	describe('while playing', () => {
+		it('skips the round when they were the judge, and says why', async () => {
+			const game = await newGame();
+			game.getLatestRound();
+			nextRound(game); // P2 judges
+			play(game, 's3');
+			remove(game, 's2');
+			const round = game.getLatestRound()!;
+			expect(round.roundNum).toBe(3);
+			expect(round.roundJudge?.name).toBe('P3');
+			expect(round.notice).toBe('P2 was removed by the host, so this round was skipped.');
+			expect(Object.values(game.players).every((p: any) => p.score === 0)).toBe(true);
+		});
+
+		it('moves on to judging when they were the last one to play', async () => {
+			const game = await newGame();
+			game.getLatestRound();
+			play(game, 's2', 's3');
+			remove(game, 's4');
+			const round = game.getLatestRound()!;
+			expect(round.roundState).toBe(JUDGE_SELECTING);
+			expect(round.notice).toBe('P4 was removed by the host.');
+		});
+
+		it('puts their hand and answer back in the deck, with no owner on them', async () => {
+			const game = await newGame();
+			game.getLatestRound();
+			play(game, 's2');
+			const before = answerCards(game);
+			remove(game, 's2');
+			expect(game.getLatestRound()!.otherPlayerCards).toEqual([]);
+			expect(answerCards(game)).toBe(before);
+			expect(game.ACardDeck.every(card => !('owner' in card))).toBe(true);
+			expect(game.getLatestRound()!.roundState).toBe('players-selecting');
+		});
+	});
+
+	describe('while the judge is picking', () => {
+		it('takes their answer away and leaves the rest to the judge', async () => {
+			const game = await newGame();
+			game.getLatestRound();
+			play(game, 's2', 's3', 's4');
+			const gone = cardOf(game, 's2');
+			remove(game, 's2');
+			const cb = vi.fn();
+			game.judgeSelectCard('s1', gone, cb);
+			expect(cb).toHaveBeenCalledWith(false, expect.any(String));
+			vote(game, 's1', 's3');
+			expect(game.players.s3.score).toBe(1);
+		});
+
+		it('skips the round when theirs was the only answer', async () => {
+			const game = await newGame();
+			game.setPresenceProvider(() => new Set(['s1', 's2']));
+			game.getLatestRound();
+			play(game, 's2');
+			game.checkPresence();
+			expect(game.getLatestRound()!.roundState).toBe(JUDGE_SELECTING);
+			game.setPresenceProvider(() => new Set(sessions));
+			remove(game, 's2');
+			expect(game.getLatestRound()!.notice).toMatch(/P2 was removed by the host, so this round was skipped/);
+			expect(game.getLatestRound()!.roundState).toBe('players-selecting');
+		});
+
+		it('asks for a shorter Serious Business ranking', async () => {
+			const game = await newGame(4, { seriousBusiness: true });
+			game.getLatestRound();
+			play(game, 's2', 's3', 's4');
+			remove(game, 's4');
+			const cb = vi.fn();
+			game.judgeRankCards('s1', [cardOf(game, 's3'), cardOf(game, 's2')], cb);
+			expect(cb).toHaveBeenCalledWith(true, expect.any(String));
+			expect([game.players.s3.score, game.players.s2.score]).toEqual([3, 2]);
+		});
+	});
+
+	describe('while everyone is voting', () => {
+		it('God is Dead: drops their vote and votes for them, whose voters vote again', async () => {
+			const game = await newGame(4, { godIsDead: true });
+			game.getLatestRound();
+			play(game, 's1', 's2', 's3', 's4');
+			vote(game, 's4', 's3');
+			vote(game, 's1', 's4');
+			vote(game, 's2', 's3');
+			remove(game, 's4');
+			expect(Object.keys(game.getLatestRound()!.votes!)).toEqual(['s2']);
+			vote(game, 's3', 's2');
+			expect(game.getLatestRound()!.roundState).toBe(JUDGE_SELECTING);
+			vote(game, 's1', 's2');
+			expect(game.getLatestRound()!.winner).toBe('P2');
+		});
+
+		it('God is Dead: decides the round when only their vote was missing', async () => {
+			const game = await newGame(4, { godIsDead: true });
+			game.getLatestRound();
+			play(game, 's1', 's2', 's3', 's4');
+			vote(game, 's1', 's2');
+			vote(game, 's2', 's3');
+			vote(game, 's3', 's2');
+			remove(game, 's4');
+			expect(game.getLatestRound()!).toMatchObject({ roundState: VIEWING_WINNER, winner: 'P2' });
+		});
+
+		it('Survival: the last other answer wins when theirs goes', async () => {
+			const game = await newGame(4, { survivalOfTheFittest: true });
+			game.getLatestRound();
+			play(game, 's1', 's2', 's3', 's4');
+			for (const out of ['s1', 's2']) sessions.slice(0, 4).forEach(s => vote(game, s, out));
+			expect(game.getLatestRound()!.roundState).toBe(ELIMINATION_VOTING);
+			remove(game, 's4');
+			expect(game.getLatestRound()!).toMatchObject({ roundState: VIEWING_WINNER, winner: 'P3' });
+			expect(game.players.s3.score).toBe(1);
+		});
+
+		it('Survival: removing someone already eliminated keeps the vote going', async () => {
+			const game = await newGame(4, { survivalOfTheFittest: true });
+			game.getLatestRound();
+			play(game, 's1', 's2', 's3', 's4');
+			sessions.slice(0, 4).forEach(s => vote(game, s, 's4'));
+			remove(game, 's4');
+			const round = game.getLatestRound()!;
+			expect(round.roundState).toBe(ELIMINATION_VOTING);
+			expect(round.eliminatedCards).toEqual([]);
+		});
+	});
+
+	it('leaves a decided round on screen, and tells everyone next round', async () => {
+		const game = await newGame();
+		game.getLatestRound();
+		play(game, 's2', 's3', 's4');
+		vote(game, 's1', 's2');
+		remove(game, 's2');
+		expect(game.getLatestRound()!).toMatchObject({ roundState: VIEWING_WINNER, winner: 'P2' });
+		expect(game.getPlayerRoundState('s1')!.playerScores!.map(p => p.name)).toEqual(['P1', 'P3', 'P4']);
+		expect(nextRound(game).notice).toBe('P2 was removed by the host.');
+	});
+
+	it('tells everyone about each of several removals between rounds', async () => {
+		const game = await newGame(5);
+		game.getLatestRound();
+		play(game, 's2', 's3', 's4', 's5');
+		vote(game, 's1', 's2');
+		remove(game, 's4');
+		remove(game, 's5');
+		expect(nextRound(game).notice).toBe('P4 was removed by the host. P5 was removed by the host.');
+	});
+
+	describe('with fewer than three players left', () => {
+		it('goes back to the lobby, then carries on with scores and judge order kept', async () => {
+			const game = await newGame(3);
+			game.getLatestRound();
+			play(game, 's2', 's3');
+			vote(game, 's1', 's2');
+			nextRound(game); // P2 judges
+			play(game, 's3');
+			const before = answerCards(game);
+			remove(game, 's3');
+			expect(game.started).toBe(false);
+			expect(game.lobbyNotice).toMatch(/P3 was removed by the host.*at least 3 players/);
+			expect(game.getPlayerRoundState('s1')).toBeNull();
+			expect(answerCards(game)).toBe(before);
+
+			// A third player joining isn't enough: a stale game screen mustn't start a round early.
+			game.addNewPlayer('P4', 's4');
+			expect(game.lobbyNotice).toBeUndefined();
+			const rounds = game.rounds.length;
+			game.endRound(vi.fn());
+			expect(game.getPlayerRoundState('s1')).toBeNull();
+			expect(game.rounds).toHaveLength(rounds);
+
+			game.start();
+			expect(game.getPlayerRoundState('s1')!.playerScores!.map(p => p.score)).toEqual([0, 1, 0]);
+			expect(judgeName(game)).toBe('P4');
+		});
+
+		it('refuses to start the haiku while waiting', async () => {
+			const game = await newGame(3, { happyEnding: true });
+			game.getLatestRound();
+			remove(game, 's3');
+			const cb = vi.fn();
+			game.endGameWithHaiku('s1', cb);
+			expect(cb).toHaveBeenCalledWith(false, expect.stringMatching(/3 players/));
+		});
+
+		it('lets the haiku, the last round, play out', async () => {
+			const game = await newGame(3, { happyEnding: true });
+			game.getLatestRound();
+			game.endGameWithHaiku('s1', vi.fn());
+			expect(judgeName(game)).toBe('P2');
+			play(game, 's1');
+			remove(game, 's3');
+			expect(game.getLatestRound()!.roundState).toBe(JUDGE_SELECTING);
+			vote(game, 's2', 's1');
+			expect(game.getGameWinners()).toEqual(['P1']);
+			expect(game.getPlayerRoundState('s1')!.gameWinners).toEqual(['P1']);
+		});
+
+		it('ends the haiku when only its judge is left', async () => {
+			const game = await newGame(3, { happyEnding: true });
+			game.getLatestRound();
+			nextRound(game);
+			nextRound(game); // P3 judges, so the haiku's judge is P1
+			game.endGameWithHaiku('s1', vi.fn());
+			expect(judgeName(game)).toBe('P1');
+			remove(game, 's2');
+			expect(game.getGameWinners()).toBeNull();
+			remove(game, 's3');
+			expect(game.getGameWinners()).toEqual(['P1']);
+		});
+
+		it('only shortens the list before the game has started', async () => {
+			const game = new Game('KICK2', 60, vi.fn<CallbackType>(), DEFAULT_GAME_CONFIG);
+			await game.initialize();
+			['s1', 's2'].forEach(s => game.addNewPlayer(s, s));
+			expect(remove(game, 's2')).toBeNull();
+			expect(game.lobbyNotice).toBe('s2 was removed by the host.');
+			['s3', 's4'].forEach(s => game.addNewPlayer(s, s));
+			expect(game.getLatestRound()).not.toBeNull();
+		});
+	});
+});

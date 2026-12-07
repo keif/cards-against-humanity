@@ -321,26 +321,26 @@ describe('Socket.IO Event Handlers - Critical Game Flow', () => {
 		it('should end round successfully', async () => {
 			const partyCode = 'ABC123';
 
-			(game.endRound as any).mockImplementation((code, callback) => {
+			(game.endRound as any).mockImplementation((code, session, callback) => {
 				callback(true, 'Round ended');
 			});
 
-			await game.endRound(partyCode, (success, message) => {
+			await game.endRound(partyCode, sessionID, (success, message) => {
 				expect(success).toBe(true);
 				expect(message).toBe('Round ended');
 			});
 
-			expect(game.endRound).toHaveBeenCalledWith(partyCode, expect.any(Function));
+			expect(game.endRound).toHaveBeenCalledWith(partyCode, sessionID, expect.any(Function));
 		});
 
 		it('should handle end round failure', async () => {
 			const partyCode = 'ABC123';
 
-			(game.endRound as any).mockImplementation((code, callback) => {
+			(game.endRound as any).mockImplementation((code, session, callback) => {
 				callback(false, 'Not all players have played');
 			});
 
-			await game.endRound(partyCode, (success, message) => {
+			await game.endRound(partyCode, sessionID, (success, message) => {
 				expect(success).toBe(false);
 				expect(message).toBe('Not all players have played');
 			});

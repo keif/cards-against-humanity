@@ -16,7 +16,7 @@ import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { RoundInterface } from '@/models/types';
-import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, IDLE_SWEEP_INTERVAL_MS, JOIN_DECK_EMPTY_MESSAGE, partyExists, setPresenceProvider, startGameAsHost, sweepIdleGames } from '@/schema';
+import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, IDLE_SWEEP_INTERVAL_MS, JOIN_DECK_EMPTY_MESSAGE, JOIN_REMOVED_MESSAGE, partyExists, removePlayer, setPresenceProvider, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
 import { createPresence } from '@/utils/presence';
@@ -348,9 +348,11 @@ io.on('connection', (socket) => {
 		console.log("partyCode:", partyCode);
 		// A socket arriving in the room (first visit or after a reconnect) can change who is host,
 		// so the rest of the lobby refetches once. Fetches from sockets already here don't broadcast.
-		const arriving = !socket.rooms.has(partyCode);
-		socket.join(partyCode);
-		if (arriving) socket.to(partyCode).emit('newLobbyState');
+		const arriving = !socket.rooms.has(partyCode) && !wasRemoved(partyCode, sessionID);
+		if (arriving) {
+			socket.join(partyCode);
+			socket.to(partyCode).emit('newLobbyState');
+		}
 
 		let response = await game.getLobbyState(partyCode, sessionID, (success, message) => {
 			console.log(`Round ended, going to judge-selecting ${success} | ${message}`)
@@ -409,6 +411,10 @@ io.on('connection', (socket) => {
 
 		try {
 			const seated = await game.joinGame(sanitizedPartyCode, sessionID, sanitizedName, gameConfig);
+			if (wasRemoved(sanitizedPartyCode, sessionID)) {
+				socket.emit('error', { message: JOIN_REMOVED_MESSAGE });
+				return;
+			}
 			socket.join(sanitizedPartyCode);
 			if (!seated) {
 				socket.emit('error', { message: JOIN_DECK_EMPTY_MESSAGE });
@@ -450,7 +456,7 @@ io.on('connection', (socket) => {
 		const partyCode = normalizePartyCode(rawPartyCode);
 		if (!partyCode) return;
 		console.log(`${sessionID} | getPlayerRoundState`)
-		socket.join(partyCode);
+		if (!wasRemoved(partyCode, sessionID)) socket.join(partyCode);
 		let gameState: RoundInterface | null = await game.getPlayerRoundState(partyCode, sessionID, partySessionIDs(partyCode));
 		socket.emit('getPlayerRoundState', gameState);
 	});
@@ -567,6 +573,28 @@ io.on('connection', (socket) => {
 		);
 	});
 
+	// `refused` is the client's acknowledgement callback, as for restartGame below.
+	socket.on('removePlayer', (rawPartyCode, pID, refused?: (message: string) => void) => {
+		const partyCode = normalizePartyCode(rawPartyCode);
+		if (!partyCode) return;
+		// A host whose connection just blipped is still the host here: hosting passes on at once for
+		// starting a game, but the stand-in can't remove anyone until the grace period is over.
+		const hostCandidates = new Set([...partySessionIDs(partyCode), ...presence.dropped()]);
+		const refusal = removePlayer(partyCode, sessionID, pID, hostCandidates);
+		if (refusal) {
+			if (typeof refused === 'function') refused(refusal);
+			else socket.emit('error', { message: refusal });
+			return;
+		}
+		// Everyone refetches, the removed player included: their reply is what tells them.
+		io.to(partyCode).emit('newGameState');
+		io.to(partyCode).emit('newLobbyState');
+		for (const socketID of [...(io.sockets.adapter.rooms.get(partyCode) ?? [])]) {
+			const member = presence.sessionFor(socketID);
+			if (member && wasRemoved(partyCode, member)) io.sockets.sockets.get(socketID)?.leave(partyCode);
+		}
+	});
+
 	// `refused` is the client's acknowledgement callback: it gets the reason when no rematch starts.
 	socket.on('restartGame', async (partyCode, refused?: (message: string) => void) => {
 		const reply = (message: string) => typeof refused === 'function' ? refused(message) : socket.emit('error', { message });
@@ -622,7 +650,7 @@ io.on('connection', (socket) => {
 	socket.on('endRound', async rawPartyCode => {
 		const partyCode = normalizePartyCode(rawPartyCode);
 		if (!partyCode) return;
-		await game.endRound(partyCode, (success, message) => {
+		await game.endRound(partyCode, sessionID, (success, message) => {
 			console.log(`endRound | ${success} | ${message} | ${sessionID}`);
 			if (success) {
 				io.to(partyCode).emit('newGameState');

@@ -15,12 +15,15 @@ const stopLobbyUpdates = vi.fn();
 const leaveParty = vi.fn();
 let serverErrorHandler: ((message: string) => void) | undefined;
 
+const removePlayer = vi.fn();
+
 vi.mock('@/api', () => ({
 	getCommunityPackCount: () => Promise.resolve({ answers: 0, prompts: 0 }),
 	getLobbyState: (_code: string, cb: (response: LobbyStateResponse) => void) => { lobbyCallback = cb; return () => { lobbyCallback = undefined; }; },
 	newLobbyState: () => stopLobbyUpdates,
 	leaveParty: (...args: unknown[]) => leaveParty(...args),
 	joinParty: (...args: unknown[]) => joinParty(...args),
+	removePlayer: (...args: unknown[]) => removePlayer(...args),
 	startGame: vi.fn(),
 	onGameStarted: vi.fn(),
 	offGameStarted: vi.fn(),
@@ -231,5 +234,82 @@ describe('StartGameScreen house rules button', () => {
 		await userEvent.click(await screen.findByRole('radio', { name: /Serious Business/ }));
 		await userEvent.click(screen.getByRole('button', { name: 'Save Configuration' }));
 		expect(screen.getByRole('button', { name: /House rules set/ })).toBeInTheDocument();
+	});
+});
+
+describe('StartGameScreen removing players', () => {
+	// Two players called Bob: only their IDs tell them apart.
+	const lobby: LobbyStateResponse = {
+		currentPlayer: { name: 'Alice', pID: 0 }, players: ['Alice', 'Bob', 'Bob'], playerIDs: [0, 2, 5], isHost: true, hostName: 'Alice',
+	};
+
+	beforeEach(() => {
+		lobbyCallback = undefined;
+		removePlayer.mockClear();
+	});
+
+	it('lets the host remove anyone but themselves, after confirming', async () => {
+		renderLobby();
+		broadcast(lobby);
+		expect(screen.queryByRole('button', { name: 'Remove Alice' })).toBeNull();
+		await userEvent.click(screen.getAllByRole('button', { name: 'Remove Bob' })[1]);
+		expect(removePlayer).not.toHaveBeenCalled();
+		await userEvent.click(screen.getByRole('button', { name: 'Remove them' }));
+		expect(removePlayer).toHaveBeenCalledWith('qaround1', 5, expect.any(Function));
+		expect(screen.queryByRole('alertdialog')).toBeNull();
+	});
+
+	it('removes nobody when the host cancels', async () => {
+		renderLobby();
+		broadcast(lobby);
+		await userEvent.click(screen.getAllByRole('button', { name: 'Remove Bob' })[0]);
+		await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		expect(removePlayer).not.toHaveBeenCalled();
+	});
+
+	it('closes the confirmation if that player leaves the list first', async () => {
+		renderLobby();
+		broadcast(lobby);
+		await userEvent.click(screen.getAllByRole('button', { name: 'Remove Bob' })[1]);
+		broadcast({ ...lobby, players: ['Alice', 'Bob'], playerIDs: [0, 2] });
+		expect(screen.queryByRole('alertdialog')).toBeNull();
+	});
+
+	it('does not bring the confirmation back when hosting passes away and returns', async () => {
+		renderLobby();
+		broadcast(lobby);
+		await userEvent.click(screen.getAllByRole('button', { name: 'Remove Bob' })[0]);
+		broadcast({ ...lobby, isHost: false });
+		broadcast(lobby);
+		expect(screen.queryByRole('alertdialog')).toBeNull();
+	});
+
+	it('shows no Remove buttons to anyone else', () => {
+		renderLobby();
+		broadcast({ ...lobby, currentPlayer: { name: 'Bob', pID: 2 }, isHost: false });
+		expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
+	});
+
+	it('shows why a removal was refused', async () => {
+		renderLobby();
+		broadcast(lobby);
+		await userEvent.click(screen.getAllByRole('button', { name: 'Remove Bob' })[0]);
+		await userEvent.click(screen.getByRole('button', { name: 'Remove them' }));
+		act(() => removePlayer.mock.calls[0][2]('Only the host can remove players.'));
+		expect(screen.getByRole('alert')).toHaveTextContent('Only the host can remove players.');
+	});
+
+	it('tells the lobby who was removed, as plain text', () => {
+		renderLobby();
+		broadcast({ ...lobby, notice: '<img src=x onerror=alert(1)> was removed by the host.' });
+		expect(screen.getByText('<img src=x onerror=alert(1)> was removed by the host.')).toBeInTheDocument();
+	});
+
+	it('tells a removed player, with no way to rejoin', () => {
+		renderLobby();
+		broadcast({ currentPlayer: null, players: [], playerIDs: [], exists: true, removed: true });
+		expect(screen.getByRole('alert')).toHaveTextContent(/The host removed you/);
+		expect(screen.queryByPlaceholderText('Enter Name Here')).toBeNull();
+		expect(screen.getByRole('link', { name: 'Start a new party' })).toHaveAttribute('href', '/');
 	});
 });

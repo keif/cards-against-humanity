@@ -11,9 +11,12 @@ interface ScoreboardProps {
 	currentPlayerName?: string;
 	isOpen?: boolean;
 	onClose?: () => void;
+	currentPlayerID?: number;
+	onRemove?: (pID: number) => void; // given only to the host
+	removeRefusal?: string | null; // why the last removal didn't happen
 }
 
-const Scoreboard = ({ playerScores, currentPlayerName, isOpen = true, onClose }: ScoreboardProps) => {
+const Scoreboard = ({ playerScores, currentPlayerName, isOpen = true, onClose, currentPlayerID, onRemove, removeRefusal }: ScoreboardProps) => {
 	// Debug logging
 	console.log('Scoreboard render - playerScores:', playerScores);
 	console.log('Scoreboard render - currentPlayerName:', currentPlayerName);
@@ -25,7 +28,7 @@ const Scoreboard = ({ playerScores, currentPlayerName, isOpen = true, onClose }:
 	}
 
 	const baseClasses = "bg-table-raised border border-table-line text-paper rounded-lg p-[15px] min-w-[200px] max-w-[300px] md:min-w-[150px] md:max-w-[250px] md:p-2.5";
-	const dropdownClasses = onClose ? "fixed top-[70px] left-5 z-[1000] m-0 shadow-card animate-slideDown md:m-0" : "m-2.5 md:m-[5px]";
+	const dropdownClasses = onClose ? "fixed top-[70px] left-5 z-[1000] max-h-[calc(100dvh-90px)] overflow-y-auto m-0 shadow-card animate-slideDown md:m-0" : "m-2.5 md:m-[5px]";
 
 	if (!playerScores || playerScores.length === 0) {
 		// Show scoreboard with placeholder when no scores yet
@@ -82,15 +85,26 @@ const Scoreboard = ({ playerScores, currentPlayerName, isOpen = true, onClose }:
 						<span className="text-riso-yellow font-mono font-bold text-base md:text-sm min-w-[25px]">
 							{index + 1}
 						</span>
-						<span className="text-paper flex-1 mx-2.5 text-sm md:text-[13px]">
+						<span className="text-paper flex-1 min-w-0 break-words mx-2.5 text-sm md:text-[13px]">
 							{player.name}
 						</span>
 						<span className="text-paper font-mono font-bold text-base md:text-sm min-w-[30px] text-right">
 							{player.score}
 						</span>
+						{onRemove && currentPlayerID !== undefined && player.pID !== currentPlayerID && (
+							<button
+								type="button"
+								onClick={() => onRemove(player.pID)}
+								aria-label={`Remove ${player.name}`}
+								className="shrink-0 ml-2.5 min-h-[48px] px-2 text-xs font-bold bg-transparent text-paper border-2 border-table-line rounded-lg cursor-pointer hover:border-muted"
+							>
+								Remove
+							</button>
+						)}
 					</div>
 				))}
 			</div>
+			{removeRefusal && <p className="mt-2.5 mb-0 text-paper text-sm" role="alert">{removeRefusal}</p>}
 		</div>
 	);
 };
