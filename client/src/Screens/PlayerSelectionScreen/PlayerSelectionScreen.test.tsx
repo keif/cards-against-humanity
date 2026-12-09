@@ -514,3 +514,22 @@ describe('removing a player mid-game', () => {
 		}
 	});
 });
+
+describe('answer order while deciding', () => {
+	const answer = (pID: number, id: number, text: string) => ({ cardType: 'A' as const, id, text, owner: { name: `Player ${pID}`, pID } });
+	// Played in seat order, which is also how the answers used to be shown.
+	const played = [answer(1, 40, 'Seat one'), answer(2, 12, 'Seat two'), answer(2, 90, 'Seat two again'), answer(3, 25, 'Seat three')];
+	const shown = () => screen.getAllByText(/^Seat /).map(el => el.textContent);
+
+	it.each(['judge-selecting', 'elimination-voting'] as const)('does not follow the seats in %s, and keeps each answer together', async (roundState) => {
+		mountScreen();
+		await broadcast(round({ roundState, roundRole: 'judge', otherPlayerCards: played }));
+		expect(shown()).toEqual(['Seat two', 'Seat two again', 'Seat three', 'Seat one']);
+	});
+
+	it('is the same for everyone, whatever order the answers arrive in', async () => {
+		mountScreen();
+		await broadcast(round({ roundState: 'judge-selecting', otherPlayerCards: [played[3], played[0], played[1], played[2]] }));
+		expect(shown()).toEqual(['Seat two', 'Seat two again', 'Seat three', 'Seat one']);
+	});
+});

@@ -511,7 +511,8 @@ const PlayerSelectionScreen = () => {
 			}
 		});
 
-		// Convert to array of CardGroup objects
+		// Object keys come back in seat order, which would show who played what. Hands are dealt from
+		// a shuffled deck, so card ID order gives nothing away, and it's the same on every screen.
 		return Object.keys(grouped).map(pIDStr => {
 			const pID = parseInt(pIDStr);
 			return {
@@ -519,7 +520,7 @@ const PlayerSelectionScreen = () => {
 				playerName: grouped[pID][0]?.owner?.name,
 				cards: grouped[pID]
 			};
-		});
+		}).sort((a, b) => (a.cards[0].id ?? 0) - (b.cards[0].id ?? 0));
 	};
 
 	// Drop handler for react-dnd (receives dropped item with id)
