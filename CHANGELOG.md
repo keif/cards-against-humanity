@@ -5,16 +5,13 @@
 
 ### Features
 
-* let the host remove a player ([67670d2](https://github.com/keif/cards-against-humanity/commit/67670d26316b55036e3dd14504308d71a5c35e5f))
 * let the host remove a player ([d3673a7](https://github.com/keif/cards-against-humanity/commit/d3673a7881b60ff8be27ef10a83d149612414406))
 
 
 ### Bug Fixes
 
-* **client:** bring the rules pages and card names up to date ([6091132](https://github.com/keif/cards-against-humanity/commit/6091132a368b02d49adcc490d4d92394a84a3367))
 * **client:** bring the rules pages and card names up to date ([15ebc30](https://github.com/keif/cards-against-humanity/commit/15ebc309d7ec199954027b8d1b7b002aec8fb828))
 * **client:** correct the haiku and joining instructions ([7a3fb7f](https://github.com/keif/cards-against-humanity/commit/7a3fb7f9e1a1d877449e934d147449515e4063bd))
-* **client:** stop answer order revealing who played them ([c63eb4c](https://github.com/keif/cards-against-humanity/commit/c63eb4c4553f4eb41f970317bb1e37b30cf1f249))
 * **client:** stop answer order revealing who played them ([8793342](https://github.com/keif/cards-against-humanity/commit/8793342be928b1bdd897a3192019459912515902))
 * end a haiku left with only its judge, and tidy removal notices ([58d9418](https://github.com/keif/cards-against-humanity/commit/58d94181e9cf449efe25ea7c21926fd89f196d00))
 
