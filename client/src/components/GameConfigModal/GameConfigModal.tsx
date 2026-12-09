@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { GameConfig, DEFAULT_GAME_CONFIG } from '../../types';
-import { getWinnerMode, setWinnerMode, WinnerMode } from '@/utils/gameConfig';
+import { getWinnerMode, HOUSE_RULES, setWinnerMode, WINNER_MODES } from '@/utils/gameConfig';
 import { CARD_PACKS, COMMUNITY_PACK } from '@/constants/constants';
 import { getCommunityPackCount } from '@/api';
 
@@ -82,53 +82,7 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 	const dealtPrompts = dealt.reduce((sum, p) => sum + p.prompts, 0);
 	const communityNote = community === null ? 'Loading…' : community === 'error' ? "Couldn't load community cards" : communityTotal === 0 ? 'No approved cards yet' : `${communityTotal} cards`;
 
-	// Only one of these can decide a round, so they're a single choice rather than checkboxes.
-	const winnerModes: { mode: WinnerMode; label: string; description: string }[] = [
-		{
-			mode: 'czar',
-			label: 'Card Czar picks',
-			description: 'Standard play. The judge role rotates, and the judge picks the winning card.'
-		},
-		{
-			mode: 'seriousBusiness',
-			label: 'Serious Business',
-			description: 'The judge ranks the top three cards: 3 points for first, 2 for second, 1 for third. Points pile up faster, so consider raising the Winning Score.'
-		},
-		{
-			mode: 'godIsDead',
-			label: 'God is Dead',
-			description: 'Play with no Card Czar. Each player picks their favorite card. Most votes wins.'
-		},
-		{
-			mode: 'survivalOfTheFittest',
-			label: 'Survival of the Fittest',
-			description: 'Players eliminate one white card at a time. The last card standing wins.'
-		}
-	];
 	const winnerMode = getWinnerMode(config.enabledRules);
-
-	const houseRules = [
-		{
-			name: 'rebootingTheUniverse' as const,
-			label: 'Rebooting the Universe',
-			description: 'At any time, players may trade in a point to return their entire hand and draw a new one.'
-		},
-		{
-			name: 'packingHeat' as const,
-			label: 'Packing Heat',
-			description: 'Before playing a multi-choice card (Pick 2, Pick 3, etc.), all players (except the Card Czar, duh) draw an extra card for more options.'
-		},
-		{
-			name: 'happyEnding' as const,
-			label: 'Happy Ending',
-			description: 'To finish the game, play the "Make a Haiku" black card. The haiku doesn\'t need 5-7-5 format but should be read dramatically!'
-		},
-		{
-			name: 'neverHaveIEver' as const,
-			label: 'Never Have I Ever',
-			description: 'At any time, players may discard cards they don\'t understand, but must confess their ignorance.'
-		}
-	];
 
 	return (
 		<div className="fixed inset-0 bg-ink/70 flex items-center justify-center z-50 p-4">
@@ -258,10 +212,11 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 							Enable optional rules to customize your game experience. These are based on the official Cards Against Humanity house rules.
 						</p>
 
+						{/* Only one of these can decide a round, so they're a single choice rather than checkboxes. */}
 						<fieldset className="mb-6 border-0 p-0 m-0">
 							<legend className="font-bold mb-3">How the winner is picked</legend>
 							<div className="space-y-3">
-								{winnerModes.map((option) => (
+								{WINNER_MODES.map((option) => (
 									<label
 										key={option.mode}
 										className={`flex items-start gap-3 cursor-pointer border-2 rounded-lg p-4 transition-colors ${winnerMode === option.mode ? 'border-pink' : 'border-paper-shade hover:border-ink-muted'}`}
@@ -284,7 +239,7 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 						</fieldset>
 
 						<div className="space-y-3">
-							{houseRules.map((rule) => (
+							{HOUSE_RULES.map((rule) => (
 								<div
 									key={rule.name}
 									className="border-2 border-paper-shade rounded-lg p-4 hover:border-ink-muted transition-colors"

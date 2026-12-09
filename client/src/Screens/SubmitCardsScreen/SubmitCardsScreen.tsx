@@ -115,23 +115,23 @@ const SubmitCardsScreen: React.FC = () => {
 								onClick={() => setCardType('A')}
 								className={`flex-1 p-4 rounded-lg border-2 font-semibold transition-all ${
 									cardType === 'A'
-										? 'bg-white border-black text-black shadow-lg'
+										? 'bg-paper border-ink text-ink shadow-lg'
 										: 'bg-brand-gray-light border-brand-gray text-brand-gray hover:border-black'
 								}`}
 							>
-								<div className="text-xl mb-2">Answer Card (White)</div>
-								<div className="text-sm font-normal">A word, phrase, or concept used to answer questions</div>
+								<div className="text-xl mb-2">Answer Card</div>
+								<div className="text-sm font-normal">A word, phrase, or concept used to answer prompts</div>
 							</button>
 							<button
 								type="button"
 								onClick={() => setCardType('Q')}
 								className={`flex-1 p-4 rounded-lg border-2 font-semibold transition-all ${
 									cardType === 'Q'
-										? 'bg-black border-black text-white shadow-lg'
+										? 'bg-pink border-ink text-ink shadow-lg'
 										: 'bg-brand-gray-light border-brand-gray text-brand-gray hover:border-black'
 								}`}
 							>
-								<div className="text-xl mb-2">Question Card (Black)</div>
+								<div className="text-xl mb-2">Prompt Card</div>
 								<div className="text-sm font-normal">A question or fill-in-the-blank statement</div>
 							</button>
 						</div>
@@ -166,7 +166,7 @@ const SubmitCardsScreen: React.FC = () => {
 						</div>
 					</div>
 
-					{/* Number of Answers (for Question Cards only) */}
+					{/* Number of Answers (for prompt cards only) */}
 					{cardType === 'Q' && (
 						<div>
 							<label htmlFor="num-answers" className="block text-lg font-semibold mb-2">
@@ -183,7 +183,7 @@ const SubmitCardsScreen: React.FC = () => {
 								<option value={3}>3 answers (Pick 3)</option>
 							</select>
 							<p className="text-sm text-brand-gray mt-2 m-0">
-								{numAnswers === 1 && 'Most questions require 1 answer'}
+								{numAnswers === 1 && 'Most prompts require 1 answer'}
 								{numAnswers === 2 && 'Example: "_____ and _____. Name a more iconic duo."'}
 								{numAnswers === 3 && 'Example: "Step 1: _____. Step 2: _____. Step 3: Profit."'}
 							</p>

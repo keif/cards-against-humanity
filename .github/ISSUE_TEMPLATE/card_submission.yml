@@ -16,10 +16,10 @@ body:
     id: card-type
     attributes:
       label: Card Type
-      description: Is this a Question Card (Black) or Answer Card (White)?
+      description: Is this a Prompt Card or Answer Card?
       options:
-        - Answer Card (White)
-        - Question Card (Black)
+        - Answer Card
+        - Prompt Card
     validations:
       required: true
 
@@ -30,16 +30,16 @@ body:
       description: The text that should appear on the card
       placeholder: |
         For Answer Cards: "Puppies!" or "A micropenis."
-        For Question Cards: "What's that smell?" or "_____ and _____. Name a more iconic duo."
+        For Prompt Cards: "What's that smell?" or "_____ and _____. Name a more iconic duo."
 
-        Use _____ for blank spaces in Question Cards
+        Use _____ for blank spaces in Prompt Cards
     validations:
       required: true
 
   - type: dropdown
     id: num-answers
     attributes:
-      label: Number of Answers (Question Cards Only)
+      label: Number of Answers (Prompt Cards Only)
       description: How many answer cards are needed to complete this question?
       options:
         - "1 (standard)"

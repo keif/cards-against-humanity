@@ -36,15 +36,11 @@ const CardVoteItem: React.FC<CardVoteItemProps> = ({
 		<div className="bg-white border-2 border-gray-300 rounded-xl p-6 flex gap-8 items-stretch transition-shadow hover:shadow-[0_4px_12px_rgba(0,0,0,0.1)] md:flex-col">
 			<div className={`flex-1 min-h-[150px] p-6 rounded-lg flex flex-col gap-4 relative ${
 				card.cardType === 'Q'
-					? 'bg-black text-white'
-					: 'bg-white text-black border-2 border-black'
+					? 'bg-pink text-ink'
+					: 'bg-paper text-ink border-2 border-ink'
 			}`}>
-				<div className={`absolute top-2 right-2 px-3 py-1 rounded-xl text-xs font-bold ${
-					card.cardType === 'Q'
-						? 'bg-white/20 text-white'
-						: 'bg-black/10 text-black'
-				}`}>
-					{card.cardType === 'Q' ? 'Question' : 'Answer'}
+				<div className="absolute top-2 right-2 px-3 py-1 rounded-xl text-xs font-bold bg-ink/10 text-ink">
+					{card.cardType === 'Q' ? 'Prompt' : 'Answer'}
 				</div>
 				<p className="text-lg leading-relaxed m-0">{card.text}</p>
 			</div>

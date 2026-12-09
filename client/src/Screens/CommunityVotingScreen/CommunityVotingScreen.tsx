@@ -192,7 +192,7 @@ const CommunityVotingScreen: React.FC = () => {
 						className="px-4 py-2 text-base border-2 border-gray-300 rounded-md bg-white cursor-pointer transition-colors hover:border-gray-600 focus:outline-none focus:border-black"
 					>
 						<option value="all">All Cards</option>
-						<option value="Q">Question Cards</option>
+						<option value="Q">Prompt Cards</option>
 						<option value="A">Answer Cards</option>
 					</select>
 				</div>

@@ -1,6 +1,7 @@
 import React from 'react';
 import DocumentationLayout from '../../components/DocumentationLayout/DocumentationLayout';
 import { Link } from 'react-router-dom';
+import { DEFAULT_GAME_CONFIG } from '@/types';
 
 const HowToPlayScreen: React.FC = () => {
 	return (
@@ -16,7 +17,7 @@ const HowToPlayScreen: React.FC = () => {
 						className="text-brand-blue hover:underline"
 					>
 						Cards Against Humanity
-					</a>, a party game for horrible people. Each round, one player asks a question from a Black Card, and everyone else answers with their funniest White Card.
+					</a>, a party game for horrible people. Each round, one player reads out a prompt card, and everyone else plays their funniest answer card.
 				</p>
 			</section>
 
@@ -41,7 +42,7 @@ const HowToPlayScreen: React.FC = () => {
 						<div>
 							<h3 className="text-2xl font-semibold mb-2">2. Share the Code</h3>
 							<p className="text-lg leading-relaxed">
-								Send your party code to friends via text, Discord, Slack, or carrier pigeon. They can join by clicking "Join a Game" and entering the code. You need at least 3 players to start.
+								Send your party code to friends via text, Discord, Slack, or carrier pigeon. They can join by entering the code on the home page and clicking "Join". You need at least 3 players to start.
 							</p>
 						</div>
 					</div>
@@ -53,7 +54,7 @@ const HowToPlayScreen: React.FC = () => {
 						<div>
 							<h3 className="text-2xl font-semibold mb-2">3. Judge the Worst Answers</h3>
 							<p className="text-lg leading-relaxed">
-								Each round, the Card Czar reads the question (Black Card) and everyone else plays their funniest answer (White Card). The Card Czar picks the winning answer. First to 10 points wins!
+								Each round, the Card Czar reads the prompt card and everyone else plays their funniest answer card. The Card Czar picks the winning answer. First to {DEFAULT_GAME_CONFIG.winningScore} points wins, unless your party changes the winning score.
 							</p>
 						</div>
 					</div>
@@ -65,15 +66,15 @@ const HowToPlayScreen: React.FC = () => {
 
 				<h3 className="text-2xl font-semibold mb-3">For Players</h3>
 				<ul className="list-disc pl-6 mb-6 space-y-2 text-lg">
-					<li>You'll start with 10 White Cards in your hand</li>
-					<li>Each round, select the funniest card from your hand to answer the Black Card</li>
+					<li>You'll start with {DEFAULT_GAME_CONFIG.handSize} answer cards in your hand, unless your party changes the hand size</li>
+					<li>Each round, select the funniest card from your hand to answer the prompt card</li>
 					<li>Wait for the Card Czar to choose the winning answer</li>
 					<li>Your hand will automatically refill after each round</li>
 				</ul>
 
 				<h3 className="text-2xl font-semibold mb-3">For the Card Czar</h3>
 				<ul className="list-disc pl-6 mb-6 space-y-2 text-lg">
-					<li>Read the Black Card question out loud (or in Discord voice chat)</li>
+					<li>Read the prompt card out loud (or in Discord voice chat)</li>
 					<li>Wait for all players to submit their answers</li>
 					<li>Review all submitted answers and pick the funniest one</li>
 					<li>The winning player gets 1 Awesome Point</li>
@@ -94,7 +95,7 @@ const HowToPlayScreen: React.FC = () => {
 			<section className="mb-8">
 				<h2 className="text-3xl font-bold mb-4">Need More Info?</h2>
 				<p className="text-lg leading-relaxed mb-4">
-					Check out the <Link to="/game-rules" className="text-brand-blue hover:underline">full game rules</Link> for detailed gameplay mechanics, or <Link to="/submit-cards" className="text-brand-blue hover:underline">submit your own cards</Link> to customize your experience.
+					Check out the <Link to="/game-rules" className="text-brand-blue hover:underline">full game rules</Link> for game settings, house rules and what happens when someone leaves, or <Link to="/submit-cards" className="text-brand-blue hover:underline">submit your own cards</Link> to customize your experience.
 				</p>
 			</section>
 
