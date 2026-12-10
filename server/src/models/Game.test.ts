@@ -2195,6 +2195,8 @@ describe('Game - who played what stays hidden until the winner is shown', () => 
 		const ids = new Set(shown.map(card => card.id));
 		expect(shown.every(card => ids.has(card.owner!.pID))).toBe(true);
 		expect(JSON.stringify(shown)).not.toMatch(/Alice|Bob|script/);
+		// Not in the order they were played, either.
+		expect(shown.map(card => card.id)).toEqual(shown.map(card => card.id).sort((a, b) => a - b));
 	});
 
 	it('gives each answer one stand-in id, the same on every screen', async () => {
