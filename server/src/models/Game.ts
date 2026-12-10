@@ -566,8 +566,9 @@ class Game implements GameInterface {
 	/**
 	 * The round's answers as players may see them. Until the winner is shown, nobody learns who played
 	 * what: each answer's owner becomes a stand-in id (its lowest card ID, which comes from a shuffled
-	 * deck, so it says nothing about seats), the same on every screen and for the whole round. They're
-	 * sent in card ID order too, since the order they were played in would give players away.
+	 * deck, so it says nothing about seats), the same on every screen and for the whole round. Answers
+	 * are sent in stand-in order too, since the order they were played in would give players away; the
+	 * cards inside an answer keep the player's order, which decides which blank each one fills.
 	 */
 	private answersAsShown(round: RoundInterface | null): Card[] | undefined {
 		const answers = round?.otherPlayerCards;
@@ -578,8 +579,8 @@ class Game implements GameInterface {
 			if (pID !== undefined) standIn[pID] = Math.min(standIn[pID] ?? card.id, card.id);
 		}
 		return answers
-			.map(({ owner, ...card }) => owner ? { ...card, owner: { pID: standIn[owner.pID] } } : card)
-			.sort((a, b) => a.id - b.id);
+			.map(({ owner, ...card }): Card => owner ? { ...card, owner: { pID: standIn[owner.pID] } } : card)
+			.sort((a, b) => (a.owner?.pID ?? a.id) - (b.owner?.pID ?? b.id)); // stable, so each answer keeps its order
 	}
 
 	// Return the round state for the player with given sessionID

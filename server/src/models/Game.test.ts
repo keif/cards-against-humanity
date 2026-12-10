@@ -2195,8 +2195,24 @@ describe('Game - who played what stays hidden until the winner is shown', () => 
 		const ids = new Set(shown.map(card => card.id));
 		expect(shown.every(card => ids.has(card.owner!.pID))).toBe(true);
 		expect(JSON.stringify(shown)).not.toMatch(/Alice|Bob|script/);
-		// Not in the order they were played, either.
-		expect(shown.map(card => card.id)).toEqual(shown.map(card => card.id).sort((a, b) => a - b));
+		// Not in the order they were played, either: answers come in stand-in order.
+		const standIns = shown.map(card => card.owner!.pID);
+		expect(standIns).toEqual([...standIns].sort((a, b) => a - b));
+	});
+
+	it('keeps the cards of an answer in the order the player chose them', async () => {
+		const game = new Game('ANON2', 60, vi.fn<CallbackType>(), {
+			...DEFAULT_GAME_CONFIG,
+			enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, godIsDead: true },
+		});
+		await game.initialize();
+		['Alice', 'Bob', 'Cath'].forEach((name, i) => game.addNewPlayer(name, sessions[i]));
+		game.getLatestRound()!.QCard = pick2 as any;
+		// Each player fills the blanks with their higher-numbered card first.
+		const chosen = sessions.map(s => game.players[s].cards.slice(0, 2).map((c: any) => c.id).sort((a: number, b: number) => b - a));
+		sessions.forEach((s, i) => game.playCard(chosen[i], s, vi.fn()));
+		const shown = answers(game, 's1').map(card => card.id);
+		for (const ids of chosen) expect(shown.indexOf(ids[1])).toBe(shown.indexOf(ids[0]) + 1);
 	});
 
 	it('gives each answer one stand-in id, the same on every screen', async () => {
