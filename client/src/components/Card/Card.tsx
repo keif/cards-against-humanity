@@ -88,7 +88,7 @@ export interface CardProps {
 	onClick?: (id: number) => void;
 	onDiscard?: (id: number) => void;
 	owner?: {
-		name: string;
+		name?: string;
 		pID: number;
 	}
 	status?: string;

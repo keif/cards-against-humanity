@@ -43,7 +43,6 @@ export interface RoundInterface {
 	roundJudge: PlayerInfo;
 	roundNum: number;
 	timeLeft?: number;
-	eliminationVotes?: { [sessionID: string]: number }; // Survival of the Fittest: votes to eliminate
 	eliminatedCards?: number[]; // Survival of the Fittest: eliminated card IDs
 	eliminationRound?: number; // Survival of the Fittest: current elimination round number
 	winner: string,
@@ -301,7 +300,6 @@ const PlayerSelectionScreen = () => {
 				isHost: roundState.isHost,
 				eliminatedCards: roundState.eliminatedCards,
 				eliminationRound: roundState.eliminationRound,
-				eliminationVotes: roundState.eliminationVotes,
 				notice: roundState.notice,
 				directions
 			});

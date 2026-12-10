@@ -341,6 +341,14 @@ describe('Serious Business ranking', () => {
 		expect(toggleRanking([1], 2, pairs)).toEqual([]);
 	});
 
+	it('works with answers as sent while undecided: no names, a stand-in id per answer', () => {
+		const anon = (id: number, standIn: number) => ({ cardType: 'A' as const, id, text: `#${id}`, owner: { pID: standIn } });
+		const pairs = [anon(40, 40), anon(52, 40), anon(17, 17), anon(23, 17), anon(31, 31), anon(60, 31)];
+		expect(answersToRank(pairs)).toBe(3);
+		expect(toggleRanking([40], 52, pairs)).toEqual([]);
+		expect(toggleRanking([40], 23, pairs)).toEqual([40, 23]);
+	});
+
 	it('lets the judge rank by tapping, then locks the ranking in', async () => {
 		mountScreen();
 		await broadcast(judging());
