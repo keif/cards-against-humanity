@@ -563,6 +563,26 @@ class Game implements GameInterface {
 		return !!(player && round?.roundJudge?.pID === player?.pID);
 	}
 
+	/**
+	 * The round's answers as players may see them. Until the winner is shown, nobody learns who played
+	 * what: each answer's owner becomes a stand-in id (its lowest card ID, which comes from a shuffled
+	 * deck, so it says nothing about seats), the same on every screen and for the whole round. Answers
+	 * are sent in stand-in order too, since the order they were played in would give players away; the
+	 * cards inside an answer keep the player's order, which decides which blank each one fills.
+	 */
+	private answersAsShown(round: RoundInterface | null): Card[] | undefined {
+		const answers = round?.otherPlayerCards;
+		if (!answers || round?.roundState === VIEWING_WINNER) return answers;
+		const standIn: { [pID: number]: number } = {};
+		for (const card of answers) {
+			const pID = card.owner?.pID;
+			if (pID !== undefined) standIn[pID] = Math.min(standIn[pID] ?? card.id, card.id);
+		}
+		return answers
+			.map(({ owner, ...card }): Card => owner ? { ...card, owner: { pID: standIn[owner.pID] } } : card)
+			.sort((a, b) => (a.owner?.pID ?? a.id) - (b.owner?.pID ?? b.id)); // stable, so each answer keeps its order
+	}
+
 	// Return the round state for the player with given sessionID
 	// if the player is not in the game, return null
 	getPlayerRoundState(sessionID: string, connectedSessionIDs?: Set<string>): RoundInterface | null {
@@ -574,7 +594,7 @@ class Game implements GameInterface {
 		// God is Dead / Survival of the Fittest: everyone is a player, no judge
 		let roundRole = (this.gameConfig.enabledRules.godIsDead || this.gameConfig.enabledRules.survivalOfTheFittest || !this.isRoundJudge(sessionID, latestRound)) ? PLAYER : JUDGE;
 		let playerChoice = find(latestRound?.otherPlayerCards, card => card?.owner?.pID === player?.pID) || null;
-		let otherPlayerCards = latestRound?.otherPlayerCards;
+		let otherPlayerCards = this.answersAsShown(latestRound);
 		let cards = player.cards;
 		let QCard = latestRound?.QCard;
 		let roundNum = latestRound?.roundNum;
@@ -582,7 +602,6 @@ class Game implements GameInterface {
 		let winningCard = latestRound?.winningCard;
 		let winningCards = latestRound?.winningCards;
 		let winner = latestRound?.winner;
-		let votes = latestRound?.votes;
 		// timeRemaining in seconds
 		let timeLeft = this.timeLeftIn(latestRound);
 		let roundState;
@@ -631,8 +650,6 @@ class Game implements GameInterface {
 			roundJudge,
 			roundNum,
 			timeLeft,
-			votes,
-			eliminationVotes: latestRound?.eliminationVotes,
 			eliminatedCards: latestRound?.eliminatedCards,
 			eliminationRound: latestRound?.eliminationRound,
 			notice: latestRound?.notice,

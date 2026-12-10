@@ -2163,3 +2163,107 @@ describe('Game - the host removes a player', () => {
 		});
 	});
 });
+
+describe('Game - who played what stays hidden until the winner is shown', () => {
+	const pick2 = { id: 99003, cardType: 'Q', text: '_ and _.', numAnswers: 2, expansion: 'Test' };
+	const sessions = ['s1', 's2', 's3'];
+
+	// God is Dead: all three play a Pick 2 answer, then vote.
+	const votingGame = async () => {
+		const game = new Game('ANON1', 60, vi.fn<CallbackType>(), {
+			...DEFAULT_GAME_CONFIG,
+			enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, godIsDead: true },
+		});
+		await game.initialize();
+		game.addNewPlayer('Alice', 's1');
+		game.addNewPlayer('Bob', 's2');
+		game.addNewPlayer('<script>alert(1)</script>', 's3');
+		game.getLatestRound()!.QCard = pick2 as any;
+		for (const s of sessions) game.playCard(game.players[s].cards.slice(0, 2).map((c: any) => c.id), s, vi.fn());
+		expect(game.getLatestRound()!.roundState).toBe(JUDGE_SELECTING);
+		return game;
+	};
+	const answers = (game: Game, s: string) => game.getPlayerRoundState(s)!.otherPlayerCards!;
+	const realOwners = (game: Game) => game.getLatestRound()!.otherPlayerCards!;
+
+	it('sends answers without names or seats while votes are open', async () => {
+		const game = await votingGame();
+		const shown = answers(game, 's1');
+		expect(shown).toHaveLength(6);
+		expect(shown.every(card => card.owner?.name === undefined)).toBe(true);
+		// Stand-ins are card IDs, not seats (the next test checks exactly which ones).
+		const ids = new Set(shown.map(card => card.id));
+		expect(shown.every(card => ids.has(card.owner!.pID))).toBe(true);
+		expect(JSON.stringify(shown)).not.toMatch(/Alice|Bob|script/);
+		// Not in the order they were played, either: answers come in stand-in order.
+		const standIns = shown.map(card => card.owner!.pID);
+		expect(standIns).toEqual([...standIns].sort((a, b) => a - b));
+	});
+
+	it('keeps the cards of an answer in the order the player chose them', async () => {
+		const game = new Game('ANON2', 60, vi.fn<CallbackType>(), {
+			...DEFAULT_GAME_CONFIG,
+			enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, godIsDead: true },
+		});
+		await game.initialize();
+		['Alice', 'Bob', 'Cath'].forEach((name, i) => game.addNewPlayer(name, sessions[i]));
+		game.getLatestRound()!.QCard = pick2 as any;
+		// Each player fills the blanks with their higher-numbered card first.
+		const chosen = sessions.map(s => game.players[s].cards.slice(0, 2).map((c: any) => c.id).sort((a: number, b: number) => b - a));
+		sessions.forEach((s, i) => game.playCard(chosen[i], s, vi.fn()));
+		const shown = answers(game, 's1').map(card => card.id);
+		for (const ids of chosen) expect(shown.indexOf(ids[1])).toBe(shown.indexOf(ids[0]) + 1);
+	});
+
+	it('gives each answer one stand-in id, the same on every screen', async () => {
+		const game = await votingGame();
+		const byStandIn = (s: string) => {
+			const groups: { [id: number]: number[] } = {};
+			for (const card of answers(game, s)) (groups[card.owner!.pID] ??= []).push(card.id);
+			return groups;
+		};
+		const groups = byStandIn('s1');
+		expect(Object.values(groups)).toHaveLength(3);
+		for (const [standIn, ids] of Object.entries(groups)) {
+			expect(ids).toHaveLength(2);
+			expect(Number(standIn)).toBe(Math.min(...ids));
+			// The cards in a group really are one player's answer.
+			expect(new Set(realOwners(game).filter(c => ids.includes(c.id)).map(c => c.owner!.pID)).size).toBe(1);
+		}
+		expect(byStandIn('s2')).toEqual(groups);
+		expect(byStandIn('s3')).toEqual(groups);
+	});
+
+	it('leaves the stored round untouched', async () => {
+		const game = await votingGame();
+		answers(game, 's1');
+		expect(realOwners(game).every(card => typeof card.owner?.name === 'string')).toBe(true);
+	});
+
+	it('never sends the vote maps, which are keyed by session', async () => {
+		const game = await votingGame();
+		const bobsAnswer = realOwners(game).find(c => c.owner!.name === 'Bob')!;
+		game.judgeSelectCard('s1', bobsAnswer.id, vi.fn());
+		expect(Object.keys(game.getLatestRound()!.votes!)).toEqual(['s1']);
+		const state = game.getPlayerRoundState('s2')!;
+		expect(state).not.toHaveProperty('votes');
+		expect(state).not.toHaveProperty('eliminationVotes');
+		expect(JSON.stringify(state)).not.toContain('"s1"');
+	});
+
+	it('shows the real owners once the winner is shown', async () => {
+		const game = await votingGame();
+		const bobsAnswer = realOwners(game).find(c => c.owner!.name === 'Bob')!;
+		for (const s of sessions) game.judgeSelectCard(s, bobsAnswer.id, vi.fn());
+		const state = game.getPlayerRoundState('s1')!;
+		expect(state.roundState).toBe(VIEWING_WINNER);
+		expect(state.winner).toBe('Bob');
+		expect(state.otherPlayerCards).toEqual(realOwners(game));
+	});
+
+	it('keeps your own answer marked as yours', async () => {
+		const game = await votingGame();
+		const mine = game.getPlayerRoundState('s2')!.playerChoice!;
+		expect(mine.owner).toEqual({ name: 'Bob', pID: game.players.s2.pID });
+	});
+});

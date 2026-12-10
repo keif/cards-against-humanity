@@ -6,7 +6,7 @@ export interface Card {
     expansion: string;
     createdAt?: string;
     owner?: {
-        name: string;
+        name?: string; // left out while the round is undecided, so nobody learns who played what
         pID: number;
     }
 }
