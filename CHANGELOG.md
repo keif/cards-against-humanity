@@ -5,10 +5,7 @@
 
 ### Bug Fixes
 
-* **server:** hide who played each answer until the winner is shown ([111b2c6](https://github.com/keif/cards-against-humanity/commit/111b2c671e2fd518ac11744c870f8d2a6a5632ce))
 * **server:** hide who played each answer until the winner is shown ([88e8498](https://github.com/keif/cards-against-humanity/commit/88e849868a5f6d641f5f0ed3f9b85ea205fadebb))
-* **server:** keep each answer's card order when hiding play order ([02a3a2f](https://github.com/keif/cards-against-humanity/commit/02a3a2f76d6d587cdd8667bbd22d16470019ae85))
-* **server:** send undecided answers in card order, not play order ([07d7008](https://github.com/keif/cards-against-humanity/commit/07d7008e8688c4ffbb7bb7994c7dcd676fbadb4f))
 
 ## [1.10.0](https://github.com/keif/cards-against-humanity/compare/v1.9.0...v1.10.0) (2026-12-09)
 
