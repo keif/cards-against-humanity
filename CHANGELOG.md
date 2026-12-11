@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.10.1](https://github.com/keif/cards-against-humanity/compare/v1.10.0...v1.10.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **server:** hide who played each answer until the winner is shown ([88e8498](https://github.com/keif/cards-against-humanity/commit/88e849868a5f6d641f5f0ed3f9b85ea205fadebb))
+
 ## [1.10.0](https://github.com/keif/cards-against-humanity/compare/v1.9.0...v1.10.0) (2026-12-09)
 
 
