@@ -143,6 +143,15 @@ describe('StartGameScreen host controls', () => {
 		expect(screen.getByRole('button', { name: 'Start the game' })).toBeInTheDocument();
 	});
 
+	it('offers house rules before the first player joins, and not once they have', async () => {
+		renderLobby();
+		await broadcast({ exists: true, currentPlayer: null, players: [] });
+		expect(screen.getByRole('button', { name: /house rules/i })).toBeInTheDocument();
+		// The server only takes rules with the first join, so a button after that could change nothing.
+		await broadcast({ players: ['Alice'], currentPlayer: { name: 'Alice', pID: 0 }, isHost: true, hostName: 'Alice' });
+		expect(screen.queryByRole('button', { name: /house rules/i })).toBeNull();
+	});
+
 	it('shows a host name as text, not markup', async () => {
 		renderLobby();
 		await broadcast({ players: ['<b>x</b>', 'Bob', 'Cath'], currentPlayer: { name: 'Bob', pID: 1 }, isHost: false, hostName: '<img src=x onerror=alert(1)>' });
