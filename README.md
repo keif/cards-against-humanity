@@ -60,6 +60,10 @@ cp client/.env.example client/.env
 - `PORT` - Server port (default: 8080)
 - `NODE_ENV` - `development` or `production`
 
+**Optional analytics** (self-hosted Umami, beside GoatCounter; production only, empty = off):
+- `UMAMI_HOST`, `UMAMI_WEBSITE_ID` - server-side `game_ended` event (`server/.env`)
+- `VITE_UMAMI_HOST`, `VITE_UMAMI_WEBSITE_ID` - client script and events (`client/.env`, read at build time). With Docker, `docker-compose.prod.yml` passes `UMAMI_HOST`/`UMAMI_WEBSITE_ID` from `.env` to both.
+
 ### 3. Start Redis
 ```bash
 # macOS with Homebrew

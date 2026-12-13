@@ -65,6 +65,8 @@ const ProductsScreen: React.FC = () => {
               href={product.url}
               target="_blank"
               rel="noopener noreferrer"
+              data-umami-event="affiliate_clicked"
+              data-umami-event-product={product.id}
               className="group bg-white border border-gray-200 rounded-lg overflow-hidden hover:shadow-lg hover:border-gray-300 transition-all"
             >
               {/* Product Image */}
@@ -140,6 +142,8 @@ const ProductsScreen: React.FC = () => {
               href="https://buymeacoffee.com/keif"
               target="_blank"
               rel="noopener noreferrer"
+              data-umami-event="donate_clicked"
+              data-umami-event-location="products"
               className="inline-flex items-center gap-2 px-6 py-3 bg-yellow-400 hover:bg-yellow-500 text-gray-900 font-bold rounded-lg transition-colors"
             >
               <svg className="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">

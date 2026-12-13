@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import Bottom from '@/components/Bottom/Bottom';
 import Button from '@/components/Button/Button';
@@ -13,8 +13,9 @@ import FooterSection from '../HomeScreen/FooterSection';
 import GameConfigModal from '@/components/GameConfigModal/GameConfigModal';
 
 import { getLobbyState, joinParty, leaveParty, newLobbyState, startGame, onGameStarted, offGameStarted, onResync, onServerError, removePlayer, requestLobbyState } from '@/api';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useParams, useNavigate } from 'react-router-dom';
 import { LobbyStateResponse, GameConfig, DEFAULT_GAME_CONFIG } from '@/types';
+import { countBucket, trackEvent } from '@/utils/analytics';
 
 interface GameState {
 	currentPlayerName: string;
@@ -45,6 +46,13 @@ const StartGameScreen = () => {
 	const closeRemoveDialog = useCallback(() => setRemovingID(null), []);
 	// Why the server refused the last join or start, until the player tries again.
 	const [serverError, setServerError] = useState<string | null>(null);
+	// Analytics: the home page and the join screen pass via 'code'; anything else opened an invite link.
+	const location = useLocation();
+	const joinVia = (location.state as { via?: string } | null)?.via === 'code' ? 'code' : 'link';
+	// Set when a non-host asks to join, until the server confirms it (so reconnects don't count).
+	const joinPending = useRef(false);
+	// Player count when this host pressed Start, until the server confirms the game started.
+	const startPendingPlayers = useRef<number | null>(null);
 
 	useEffect(() => {
 		// Removed on unmount: a lobby left open in the socket would otherwise react to another
@@ -66,6 +74,10 @@ const StartGameScreen = () => {
 					notice: response?.notice
 				}));
 				setRemoved(response?.removed === true);
+				if (joinPending.current && response?.currentPlayer) {
+					joinPending.current = false;
+					trackEvent('party_joined', { via: joinVia });
+				}
 				// The server picks the host (earliest seat still here) and only accepts Start from them.
 				setPartyFound(response?.exists !== false);
 				setIsHost(response?.isHost === true);
@@ -79,6 +91,11 @@ const StartGameScreen = () => {
 
 			// Listen for game start event
 			onGameStarted((data) => {
+				// Only the host can start, so only their client has a pending start to record.
+				if (startPendingPlayers.current !== null) {
+					trackEvent('game_started', { players: countBucket(startPendingPlayers.current) });
+					startPendingPlayers.current = null;
+				}
 				navigate(`/${data.partyCode}`);
 			});
 		}
@@ -122,6 +139,8 @@ const StartGameScreen = () => {
 				rebootingEnabled: configToSend?.enabledRules?.rebootingTheUniverse
 			});
 			setServerError(null);
+			// The first player made the party (party_created), so only later players count as joining.
+			joinPending.current = !isFirstPlayer;
 			joinParty({ name, partyCode, gameConfig: configToSend });
 		}
 	}
@@ -138,6 +157,7 @@ const StartGameScreen = () => {
 	const handleStartGame = () => {
 		if (partyCode) {
 			setServerError(null);
+			startPendingPlayers.current = state.players.length;
 			startGame(partyCode);
 		}
 	};

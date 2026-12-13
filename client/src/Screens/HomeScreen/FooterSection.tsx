@@ -70,6 +70,8 @@ const FooterSection: React.FC = () => {
                                     href="https://amzn.to/47T7TiE"
                                     target="_blank"
                                     rel="noopener noreferrer"
+                                    data-umami-event="affiliate_clicked"
+                                    data-umami-event-product="base-game"
                                     className="text-sm text-muted no-underline transition-colors hover:text-paper hover:underline"
                                 >
                                     Base Game
@@ -80,6 +82,8 @@ const FooterSection: React.FC = () => {
                                     href="https://amzn.to/4hYAacn"
                                     target="_blank"
                                     rel="noopener noreferrer"
+                                    data-umami-event="affiliate_clicked"
+                                    data-umami-event-product="hot-box"
                                     className="text-sm text-muted no-underline transition-colors hover:text-paper hover:underline"
                                 >
                                     Hot Box (New!)
@@ -90,6 +94,8 @@ const FooterSection: React.FC = () => {
                                     href="https://amzn.to/47PbcaG"
                                     target="_blank"
                                     rel="noopener noreferrer"
+                                    data-umami-event="affiliate_clicked"
+                                    data-umami-event-product="boks-storage"
                                     className="text-sm text-muted no-underline transition-colors hover:text-paper hover:underline"
                                 >
                                     Storage Case
@@ -140,6 +146,8 @@ const FooterSection: React.FC = () => {
                                     href="https://buymeacoffee.com/keif"
                                     target="_blank"
                                     rel="noopener noreferrer"
+                                    data-umami-event="donate_clicked"
+                                    data-umami-event-location="footer"
                                     className="text-sm text-muted no-underline transition-colors hover:text-paper hover:underline inline-flex items-center gap-1"
                                 >
                                     Buy me a coffee

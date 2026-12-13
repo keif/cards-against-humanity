@@ -24,7 +24,8 @@ const JoinPartyScreen = () => {
 			setError('That doesn\'t look like a party code. Check it with whoever sent it.');
 			return;
 		}
-		navigate(`/join/${encodeURIComponent(partyCode)}`);
+		// Tells the lobby this player typed or pasted a code (for party_joined's via).
+		navigate(`/join/${encodeURIComponent(partyCode)}`, { state: { via: 'code' } });
 	};
 
 	// Get app domain from env var, default to current host

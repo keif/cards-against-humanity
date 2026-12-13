@@ -30,6 +30,12 @@ COPY --from=deps /app/client/node_modules ./node_modules
 # Copy frontend source
 COPY client/ ./
 
+# Umami analytics for the client (optional). Both empty = no script, no requests.
+ARG VITE_UMAMI_HOST=
+ARG VITE_UMAMI_WEBSITE_ID=
+ENV VITE_UMAMI_HOST=${VITE_UMAMI_HOST}
+ENV VITE_UMAMI_WEBSITE_ID=${VITE_UMAMI_WEBSITE_ID}
+
 # Build frontend (creates dist folder)
 RUN pnpm build
 

@@ -5,7 +5,7 @@ const PrivacyScreen: React.FC = () => {
 	return (
 		<DocumentationLayout title="Privacy Policy">
 			<section className="mb-8">
-				<p className="text-sm text-brand-gray mb-4">Last Updated: November 8, 2025</p>
+				<p className="text-sm text-brand-gray mb-4">Last Updated: December 13, 2026</p>
 				<p className="text-lg leading-relaxed mb-4">
 					This privacy policy describes how we collect, use, and protect your information when you use our Cards Against Humanity online game platform.
 				</p>
@@ -26,6 +26,7 @@ const PrivacyScreen: React.FC = () => {
 					<li><strong>Session Data:</strong> Temporary session identifiers stored in cookies to maintain your game connection</li>
 					<li><strong>Connection Data:</strong> Socket.IO connection IDs for real-time gameplay</li>
 					<li><strong>Server Logs:</strong> Basic technical logs for debugging and server maintenance</li>
+					<li><strong>Analytics:</strong> We count page views with GoatCounter and our own self-hosted Umami, and record a few anonymous game events (a party was created or joined, a game started or ended with rough player and round counts, or a shop or Buy Me a Coffee link was clicked). Neither uses cookies or stores IP addresses, and Umami honors your browser's Do Not Track setting. Party codes are removed from page addresses before anything is sent, and display names, cards and anything you type are never included.</li>
 				</ul>
 
 				<h3 className="text-2xl font-semibold mb-3">What We Don't Collect</h3>

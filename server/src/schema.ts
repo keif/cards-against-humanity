@@ -1,11 +1,27 @@
 import crypto from 'crypto';
 import Game from '@/models/Game';
 import { CallbackType, GameInterface, LobbyInterface, PlayerInterface, RoundInterface, GameConfig, DEFAULT_GAME_CONFIG } from "@/models/types";
+import { countBucket, roundsBucket, sendEvent } from '@/utils/analytics';
 
 let games: { [index: string]: any } = {};
 // Party code -> when the idle sweep first found none of its players present. Any player action or
 // state fetch for the party clears it, so play between two sweeps also counts as activity.
 const emptySince = new Map<string, number>();
+// Party code -> the game number whose end was last sent to analytics, so each game counts once.
+const endsReported = new Map<string, number>();
+
+// Sends game_ended once per game (a rematch is a new game). A party that never played a round
+// didn't start a game, so it sends nothing. No party code, names or cards go in the event.
+const reportGameEnd = (partyCode: string, existingGame: any, reason: 'finished' | 'abandoned'): void => {
+    if (!existingGame.rounds?.length || endsReported.get(partyCode) === existingGame.gameNum) return;
+    endsReported.set(partyCode, existingGame.gameNum);
+    sendEvent('game_ended', {
+        rounds: roundsBucket(existingGame.rounds.length),
+        players: countBucket(Object.keys(existingGame.players).length),
+        reason,
+        surface: 'api',
+    });
+};
 
 // Who is still here (connected, or dropped within the grace period), from the server's
 // presence tracker. Every game uses it to stop waiting on players and judges who have gone.
@@ -169,7 +185,11 @@ export const getPlayerRoundState = async (partyCode: string, sessionID: string, 
         return null;  // Game doesn't exist yet, player needs to join first
     }
     emptySince.delete(partyCode);
-    return existingGame.getPlayerRoundState(sessionID, connectedSessionIDs);
+    const roundState = existingGame.getPlayerRoundState(sessionID, connectedSessionIDs);
+    // Every player refetches this after a round is decided (by a judge, a vote, a timer or the
+    // Happy Ending haiku), so it's the one place that sees every game reach its winner.
+    if (existingGame.getGameWinners()) reportGameEnd(partyCode, existingGame, 'finished');
+    return roundState;
 };
 
 // In-game actions only act on a party that exists: a party removed for being idle stays gone,
@@ -276,6 +296,9 @@ export const sweepIdleGames = (presentIn: (partyCode: string) => Set<string>, no
         } else if (now - since >= IDLE_GAME_TTL_MS) {
             clearTimeout(game.roundTimer);
             game.roundTimer = null;
+            // Everyone left: a game with no winner yet was abandoned (a finished one was already sent).
+            reportGameEnd(partyCode, game, game.getGameWinners() ? 'finished' : 'abandoned');
+            endsReported.delete(partyCode);
             delete games[partyCode];
             emptySince.delete(partyCode);
             removed.push(partyCode);

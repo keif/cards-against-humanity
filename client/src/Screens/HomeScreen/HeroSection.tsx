@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createParty } from '@/api';
 import { parsePartyCode } from '@/utils/partyCode';
+import { trackEvent } from '@/utils/analytics';
 
 // Static hero artwork: real card copy is the illustration (DESIGN.md).
 const HeroCard = ({ kind, text, number, className }: { kind: 'prompt' | 'answer'; text: string; number: string; className: string }) => (
@@ -28,7 +29,9 @@ const HeroSection: React.FC = () => {
         setStarting(true);
         setStartError('');
         try {
-            navigate(`/join/${encodeURIComponent(await createParty())}`);
+            const partyCode = await createParty();
+            trackEvent('party_created');
+            navigate(`/join/${encodeURIComponent(partyCode)}`);
         } catch {
             setStartError('Couldn\'t start a party. Check your connection and try again.');
             setStarting(false);
@@ -42,7 +45,8 @@ const HeroSection: React.FC = () => {
             setError('That doesn\'t look like a party code. Check it with whoever sent it.');
             return;
         }
-        navigate(`/join/${encodeURIComponent(partyCode)}`);
+        // Tells the lobby this player typed or pasted a code (for party_joined's via).
+        navigate(`/join/${encodeURIComponent(partyCode)}`, { state: { via: 'code' } });
     };
 
     return (
