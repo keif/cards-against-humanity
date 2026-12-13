@@ -302,6 +302,40 @@ describe('PlayerSelectionScreen judging countdown', () => {
 	});
 });
 
+describe("PlayerSelectionScreen Time's Up notice", () => {
+	const card = (id: number, pID: number) => ({ cardType: 'A' as const, id, text: `#${id}`, owner: { pID } });
+	const fourPlayers = [0, 1, 2, 3].map(pID => ({ name: `P${pID}`, score: 0, pID }));
+	const pick2 = { cardType: 'Q' as const, id: 7, text: '_ and _', numAnswers: 2 };
+
+	const runOut = async (otherPlayerCards: RoundInterface['otherPlayerCards']) => {
+		const playing = (timeLeft: number) => round({ QCard: pick2, playerScores: fourPlayers, timeLeft, otherPlayerCards });
+		mountScreen();
+		await broadcast(playing(0));
+		await screen.findByText('_ and _', { exact: false });
+		vi.useFakeTimers();
+		try {
+			act(() => roundCallback?.(playing(2)));
+			act(() => { vi.advanceTimersByTime(2000); });
+			return screen.queryByText(/players submitted cards/)?.textContent?.trim() ?? null;
+		} finally {
+			vi.useRealTimers();
+		}
+	};
+
+	it('counts a Pick 2 pair as one answer, so a missing player still shows', async () => {
+		// Three cards, but only two of the three players answered.
+		expect(await runOut([card(10, 1), card(11, 1), card(20, 2)])).toBe('Only 2 of 3 players submitted cards');
+	});
+
+	it('shows nothing once every player has answered', async () => {
+		expect(await runOut([card(10, 1), card(11, 1), card(20, 2), card(21, 2), card(30, 3), card(31, 3)])).toBeNull();
+	});
+
+	it('says nobody answered when no cards came in', async () => {
+		expect(await runOut([])).toBe('Only 0 of 3 players submitted cards');
+	});
+});
+
 describe('Serious Business ranking', () => {
 	const answer = (id: number, pID: number, text: string) => ({ cardType: 'A' as const, id, text, owner: { name: `P${pID}`, pID } });
 	const played = [answer(11, 1, 'Ants'), answer(12, 2, 'Bees'), answer(13, 3, 'Cats'), answer(14, 4, 'Dogs')];
