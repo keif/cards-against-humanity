@@ -5,7 +5,6 @@
 
 ### Bug Fixes
 
-* **client:** count answers, not cards, for the Time's Up notice ([15964cb](https://github.com/keif/cards-against-humanity/commit/15964cb0c9bd89cf9996787a7562d3c2b7540f5e))
 * **client:** count answers, not cards, for the Time's Up notice ([b1fd826](https://github.com/keif/cards-against-humanity/commit/b1fd82655801f50bbb4b4329e4a2eb77705ab48c))
 * **client:** count every player in Time's Up when there is no judge ([72a6262](https://github.com/keif/cards-against-humanity/commit/72a6262b6a82f2f2995b4b0886b87b890b282867))
 
