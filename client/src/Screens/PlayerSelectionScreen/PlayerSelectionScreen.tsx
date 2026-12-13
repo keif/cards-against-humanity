@@ -401,7 +401,10 @@ const PlayerSelectionScreen = () => {
 	const handleTimeout = useMemo(() => () => {
 		// Only show timeout notification if we're in a submitting state
 		if (state.roundState === PLAYER_SELECTING || state.roundState === 'player-waiting') {
-			const totalPlayers = (state.playerScores?.length || 0) - 1; // Subtract judge
+			// God is Dead and Survival of the Fittest have no judge, so everyone plays (same rule as the server).
+			const rules = state.gameConfig?.enabledRules;
+			const hasJudge = !(rules?.godIsDead || rules?.survivalOfTheFittest);
+			const totalPlayers = (state.playerScores?.length || 0) - (hasJudge ? 1 : 0);
 
 			if (answersIn < totalPlayers) {
 				setTimeoutNotification({
@@ -414,7 +417,7 @@ const PlayerSelectionScreen = () => {
 				setTimeout(() => setTimeoutNotification(null), 5000);
 			}
 		}
-	}, [state.roundState, state.playerScores, answersIn]);
+	}, [state.roundState, state.playerScores, state.gameConfig, answersIn]);
 
 	// Separate useEffect to manage countdown timer
 	useEffect(() => {

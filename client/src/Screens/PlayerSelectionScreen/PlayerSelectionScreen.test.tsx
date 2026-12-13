@@ -307,8 +307,9 @@ describe("PlayerSelectionScreen Time's Up notice", () => {
 	const fourPlayers = [0, 1, 2, 3].map(pID => ({ name: `P${pID}`, score: 0, pID }));
 	const pick2 = { cardType: 'Q' as const, id: 7, text: '_ and _', numAnswers: 2 };
 
-	const runOut = async (otherPlayerCards: RoundInterface['otherPlayerCards']) => {
-		const playing = (timeLeft: number) => round({ QCard: pick2, playerScores: fourPlayers, timeLeft, otherPlayerCards });
+	const runOut = async (otherPlayerCards: RoundInterface['otherPlayerCards'], rules: Partial<typeof DEFAULT_GAME_CONFIG.enabledRules> = {}) => {
+		const gameConfig = { ...DEFAULT_GAME_CONFIG, enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, ...rules } };
+		const playing = (timeLeft: number) => round({ QCard: pick2, playerScores: fourPlayers, timeLeft, otherPlayerCards, gameConfig });
 		mountScreen();
 		await broadcast(playing(0));
 		await screen.findByText('_ and _', { exact: false });
@@ -333,6 +334,11 @@ describe("PlayerSelectionScreen Time's Up notice", () => {
 
 	it('says nobody answered when no cards came in', async () => {
 		expect(await runOut([])).toBe('Only 0 of 3 players submitted cards');
+	});
+
+	it.each(['godIsDead', 'survivalOfTheFittest'] as const)('counts every player when %s means there is no judge', async (rule) => {
+		const threeOfFour = [card(10, 1), card(11, 1), card(20, 2), card(21, 2), card(30, 3), card(31, 3)];
+		expect(await runOut(threeOfFour, { [rule]: true })).toBe('Only 3 of 4 players submitted cards');
 	});
 });
 
