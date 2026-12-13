@@ -391,17 +391,25 @@ const PlayerSelectionScreen = () => {
 		};
 	}, []);
 
+	// Players who have played an answer so far. On Pick 2/3 prompts each answer is several cards, so count owners, not cards.
+	const answersIn = useMemo(
+		() => new Set((state.otherPlayerCards ?? []).map(card => card.owner?.pID ?? card.id)).size,
+		[state.otherPlayerCards]
+	);
+
 	// Handle timeout event - show notification about which players didn't submit
 	const handleTimeout = useMemo(() => () => {
 		// Only show timeout notification if we're in a submitting state
 		if (state.roundState === PLAYER_SELECTING || state.roundState === 'player-waiting') {
-			const totalPlayers = (state.playerScores?.length || 0) - 1; // Subtract judge
-			const submittedCards = state.otherPlayerCards?.length || 0;
+			// God is Dead and Survival of the Fittest have no judge, so everyone plays (same rule as the server).
+			const rules = state.gameConfig?.enabledRules;
+			const hasJudge = !(rules?.godIsDead || rules?.survivalOfTheFittest);
+			const totalPlayers = (state.playerScores?.length || 0) - (hasJudge ? 1 : 0);
 
-			if (submittedCards < totalPlayers) {
+			if (answersIn < totalPlayers) {
 				setTimeoutNotification({
 					message: "Time's Up!",
-					submittedCount: submittedCards,
+					submittedCount: answersIn,
 					totalCount: totalPlayers
 				});
 
@@ -409,7 +417,7 @@ const PlayerSelectionScreen = () => {
 				setTimeout(() => setTimeoutNotification(null), 5000);
 			}
 		}
-	}, [state.roundState, state.playerScores, state.otherPlayerCards]);
+	}, [state.roundState, state.playerScores, state.gameConfig, answersIn]);
 
 	// Separate useEffect to manage countdown timer
 	useEffect(() => {
@@ -757,7 +765,7 @@ const PlayerSelectionScreen = () => {
 						removeRefusal={removeRefusal}
 					/>
 					<DropCardSpace
-						playersIn={new Set(state.otherPlayerCards.map(card => card.owner?.pID ?? card.id)).size}
+						playersIn={answersIn}
 						dropHandler={handleCardDrop}
 						playerChoice={state.roundState === VIEWING_WINNER ? state.winningCard : state.playerChoice}
 						winningCards={state.roundState === VIEWING_WINNER ? state.winningCards : null}
