@@ -15,6 +15,8 @@ declare global {
 
 const UMAMI_HOST = (import.meta.env.VITE_UMAMI_HOST ?? '').replace(/\/+$/, '');
 const UMAMI_WEBSITE_ID = import.meta.env.VITE_UMAMI_WEBSITE_ID ?? '';
+// Tracker file name on the Umami host; optional, defaults to crumbs.js.
+const UMAMI_SCRIPT_NAME = import.meta.env.VITE_UMAMI_SCRIPT_NAME?.trim() || 'crumbs.js';
 // Only production hosts count, so dev and staging never do.
 const PRODUCTION_DOMAINS = 'phuckingcards.com,www.phuckingcards.com';
 
@@ -71,7 +73,7 @@ export const loadAnalytics = (): void => {
 	const script = document.createElement('script');
 	script.id = 'umami-script';
 	script.defer = true;
-	script.src = `${UMAMI_HOST}/script.js`;
+	script.src = `${UMAMI_HOST}/${UMAMI_SCRIPT_NAME}`;
 	script.dataset.websiteId = UMAMI_WEBSITE_ID;
 	script.dataset.domains = PRODUCTION_DOMAINS;
 	script.dataset.excludeSearch = 'true';

@@ -63,6 +63,7 @@ cp client/.env.example client/.env
 **Optional analytics** (self-hosted Umami, beside GoatCounter; production only, empty = off):
 - `UMAMI_HOST`, `UMAMI_WEBSITE_ID` - server-side `game_ended` event (`server/.env`)
 - `VITE_UMAMI_HOST`, `VITE_UMAMI_WEBSITE_ID` - client script and events (`client/.env`, read at build time). With Docker, `docker-compose.prod.yml` passes `UMAMI_HOST`/`UMAMI_WEBSITE_ID` from `.env` to both.
+- `VITE_UMAMI_SCRIPT_NAME` - optional tracker file name on the Umami host, defaults to `crumbs.js` (`UMAMI_SCRIPT_NAME` in `.env` with Docker)
 
 ### 3. Start Redis
 ```bash

@@ -26,6 +26,8 @@ services:
         # Umami analytics for the client build; empty = off
         VITE_UMAMI_HOST: ${UMAMI_HOST:-}
         VITE_UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
+        # Optional tracker file name; empty = crumbs.js
+        VITE_UMAMI_SCRIPT_NAME: ${UMAMI_SCRIPT_NAME:-}
     container_name: cah-app
     restart: unless-stopped
     environment:
