@@ -8,6 +8,9 @@ import '@fontsource-variable/atkinson-hyperlegible-mono';
 import './index.css';
 import './normalize.css';
 import App from './App';
+import { analytics } from './analytics';
+
+analytics.load();
 
 const container = document.getElementById('app');
 const root = createRoot(container!); // createRoot(container!) if you use TypeScript

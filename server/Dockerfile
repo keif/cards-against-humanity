@@ -3,6 +3,9 @@
 
 FROM node:20-alpine AS deps
 
+# git is needed to install the github: dependency (@fullybakedlabs/analytics)
+RUN apk add --no-cache git
+
 # Install pnpm
 RUN corepack enable && corepack prepare pnpm@10.21.0 --activate
 
