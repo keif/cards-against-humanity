@@ -12,7 +12,7 @@ import Top from '@/components/Top/Top';
 import FooterSection from '../HomeScreen/FooterSection';
 import GameConfigModal from '@/components/GameConfigModal/GameConfigModal';
 
-import { getLobbyState, joinParty, leaveParty, newLobbyState, startGame, onGameStarted, offGameStarted, onResync, onServerError, removePlayer, requestLobbyState } from '@/api';
+import { getLobbyState, joinParty, leaveParty, newLobbyState, startGame, onGameStarted, offGameStarted, onHouseRulesIgnored, onResync, onServerError, removePlayer, requestLobbyState } from '@/api';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { LobbyStateResponse, GameConfig, DEFAULT_GAME_CONFIG } from '@/types';
 
@@ -36,6 +36,9 @@ const StartGameScreen = () => {
 	});
 	const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
 	const [gameConfig, setGameConfig] = useState<GameConfig>(DEFAULT_GAME_CONFIG);
+	// Saved rules go with the join even if someone else got in first, so the server can say they weren't used.
+	const [rulesSaved, setRulesSaved] = useState(false);
+	const [rulesIgnored, setRulesIgnored] = useState(false);
 	const [isHost, setIsHost] = useState(false);
 	const [hostName, setHostName] = useState<string | null>(null);
 	// Unknown until the first lobby reply; false for a code no party has (a typo, or an expired link).
@@ -86,12 +89,14 @@ const StartGameScreen = () => {
 		// After a reconnect or wake, fetch the lobby again (this also puts the socket back in the room).
 		const stopResync = partyCode ? onResync(() => requestLobbyState(partyCode)) : undefined;
 		const stopServerErrors = onServerError(setServerError);
+		const stopRulesIgnored = onHouseRulesIgnored(() => setRulesIgnored(true));
 
 		// Cleanup listener on unmount
 		return () => {
 			offGameStarted();
 			stopResync?.();
 			stopServerErrors();
+			stopRulesIgnored();
 			stopLobby?.();
 			stopLobbyUpdates?.();
 			if (partyCode) leaveParty(partyCode);
@@ -112,17 +117,9 @@ const StartGameScreen = () => {
 			// Store party info in localStorage for session persistence
 			localStorage.setItem('cah_player_name', name);
 			localStorage.setItem('cah_party_code', partyCode);
-			// First player in the party (no existing players) becomes host and sets config
-			const isFirstPlayer = state.players.length === 0;
-			const configToSend = isFirstPlayer ? gameConfig : undefined;
-			console.log('🚀 Joining Party:', {
-				isFirstPlayer,
-				playersCount: state.players.length,
-				configToSend,
-				rebootingEnabled: configToSend?.enabledRules?.rebootingTheUniverse
-			});
 			setServerError(null);
-			joinParty({ name, partyCode, gameConfig: configToSend });
+			setRulesIgnored(false);
+			joinParty({ name, partyCode, gameConfig: rulesSaved ? gameConfig : undefined });
 		}
 	}
 
@@ -145,6 +142,7 @@ const StartGameScreen = () => {
 	const handleSaveConfig = (config: GameConfig) => {
 		console.log('⚙️ Config Saved:', config);
 		setGameConfig(config);
+		setRulesSaved(true);
 	};
 
 	const renderButton = () => {
@@ -283,6 +281,12 @@ const StartGameScreen = () => {
 								<p role="status" className="m-0 mb-3 flex items-start gap-2 text-left text-paper">
 									<span className="shrink-0 font-mono font-bold text-xs bg-riso-yellow text-ink px-1.5 py-0.5 rounded-sm">HEADS UP</span>
 									<span className="min-w-0 break-words">{state.notice}</span>
+								</p>
+							)}
+							{rulesIgnored && (
+								<p role="status" className="m-0 mb-3 flex items-start gap-2 text-left text-paper">
+									<span className="shrink-0 font-mono font-bold text-xs bg-riso-yellow text-ink px-1.5 py-0.5 rounded-sm">HEADS UP</span>
+									<span className="min-w-0 break-words">Someone else joined first, so their house rules apply. Yours weren't used.</span>
 								</p>
 							)}
 							{serverError && (

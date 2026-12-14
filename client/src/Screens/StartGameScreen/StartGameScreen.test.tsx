@@ -14,6 +14,7 @@ const requestLobbyState = vi.fn();
 const stopLobbyUpdates = vi.fn();
 const leaveParty = vi.fn();
 let serverErrorHandler: ((message: string) => void) | undefined;
+let rulesIgnoredHandler: (() => void) | undefined;
 
 const removePlayer = vi.fn();
 
@@ -30,6 +31,7 @@ vi.mock('@/api', () => ({
 	onResync: (handler: () => void) => { resyncHandler = handler; return () => { resyncHandler = undefined; }; },
 	requestLobbyState: (...args: unknown[]) => requestLobbyState(...args),
 	onServerError: (handler: (message: string) => void) => { serverErrorHandler = handler; return () => { serverErrorHandler = undefined; }; },
+	onHouseRulesIgnored: (handler: () => void) => { rulesIgnoredHandler = handler; return () => { rulesIgnoredHandler = undefined; }; },
 }));
 
 const { default: StartGameScreen } = await import('./StartGameScreen');
@@ -243,6 +245,41 @@ describe('StartGameScreen house rules button', () => {
 		await userEvent.click(await screen.findByRole('radio', { name: /Serious Business/ }));
 		await userEvent.click(screen.getByRole('button', { name: 'Save Configuration' }));
 		expect(screen.getByRole('button', { name: /House rules set/ })).toBeInTheDocument();
+	});
+
+	it('still sends saved rules when someone else joins first, so the server can say they were dropped', async () => {
+		joinParty.mockClear();
+		renderLobby();
+		broadcast({ currentPlayer: null, players: [] });
+		await userEvent.click(screen.getByRole('button', { name: /Set house rules/ }));
+		await userEvent.click(await screen.findByRole('radio', { name: /Serious Business/ }));
+		await userEvent.click(screen.getByRole('button', { name: 'Save Configuration' }));
+
+		broadcast({ currentPlayer: null, players: ['Bob'] });
+		await userEvent.type(screen.getByPlaceholderText('Enter Name Here'), 'Cat');
+		await userEvent.click(screen.getByRole('button', { name: 'Join party' }));
+
+		const sent = joinParty.mock.calls[0][0];
+		expect(sent.gameConfig?.enabledRules?.seriousBusiness).toBe(true);
+	});
+
+	it('sends no rules when none were saved', async () => {
+		joinParty.mockClear();
+		renderLobby();
+		broadcast({ currentPlayer: null, players: [] });
+		await userEvent.type(screen.getByPlaceholderText('Enter Name Here'), 'Cat');
+		await userEvent.click(screen.getByRole('button', { name: 'Join party' }));
+
+		expect(joinParty.mock.calls[0][0].gameConfig).toBeUndefined();
+	});
+
+	it('tells the player their rules were not used', async () => {
+		renderLobby();
+		broadcast({ currentPlayer: { name: 'Cat', pID: 1 }, players: ['Bob', 'Cat'], hostName: 'Bob' });
+		expect(screen.queryByText(/Yours weren't used/)).toBeNull();
+
+		act(() => rulesIgnoredHandler?.());
+		expect(screen.getByText("Someone else joined first, so their house rules apply. Yours weren't used.").closest('p')).toHaveAttribute('role', 'status');
 	});
 });
 

@@ -188,6 +188,12 @@ export function onServerError(cb: (message: string) => void): () => void {
 	return () => socket.off('error', handler);
 }
 
+// Sent after a join whose house rules arrived once the party already had them.
+export function onHouseRulesIgnored(cb: () => void): () => void {
+	socket.on('houseRulesIgnored', cb);
+	return () => socket.off('houseRulesIgnored', cb);
+}
+
 export function startGame(partyCode: string) {
 	socket.emit('startGame', partyCode);
 }

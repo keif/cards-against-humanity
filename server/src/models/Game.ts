@@ -141,6 +141,9 @@ class Game implements GameInterface {
 			console.log(`trying to add ${name} to ${this.partyCode}`);
 		} else if (this.wasRemoved(sessionID)) {
 			console.log(`Cannot add ${name}: the host removed them from ${this.partyCode}`);
+		} else if (this.players[sessionID]) {
+			// A repeat join (e.g. a double-clicked Join) keeps their seat, number and hand.
+			console.log(`${name} is already seated in ${this.partyCode}`);
 		} else if (this.ACardDeck.length < handSize) {
 			console.log(`Cannot add new ${name} to deck, ACardDeck has ran out of cards!`);
 		} else {
