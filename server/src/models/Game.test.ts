@@ -1663,6 +1663,16 @@ describe('Game - seating a new player', () => {
 		expect(game.players['seat-1'].cards).toHaveLength(DEFAULT_GAME_CONFIG.handSize);
 	});
 
+	it('keeps a seated player\'s number and hand when they join again', () => {
+		game.addNewPlayer('Alice', 'seat-1');
+		const { pID, cards } = game.players['seat-1'];
+		const deckLeft = game.ACardDeck.length;
+		expect(game.addNewPlayer('Alice', 'seat-1')).toBe(true);
+		expect(game.players['seat-1'].pID).toBe(pID);
+		expect(game.players['seat-1'].cards).toEqual(cards);
+		expect(game.ACardDeck).toHaveLength(deckLeft);
+	});
+
 	it('refuses a missing name or session', () => {
 		expect(game.addNewPlayer(undefined as unknown as string, 'seat-1')).toBe(false);
 		expect(game.addNewPlayer('Alice', undefined as unknown as string)).toBe(false);
