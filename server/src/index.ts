@@ -16,7 +16,7 @@ import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { RoundInterface } from '@/models/types';
-import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, hasGame, IDLE_SWEEP_INTERVAL_MS, JOIN_DECK_EMPTY_MESSAGE, JOIN_REMOVED_MESSAGE, partyExists, removePlayer, setPresenceProvider, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
+import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, IDLE_SWEEP_INTERVAL_MS, JOIN_DECK_EMPTY_MESSAGE, JOIN_REMOVED_MESSAGE, joinIgnoresRules, partyExists, removePlayer, setPresenceProvider, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
 import { createPresence } from '@/utils/presence';
@@ -411,7 +411,7 @@ io.on('connection', (socket) => {
 
 		try {
 			// Someone else joined first, so their house rules stand and these are dropped.
-			const rulesIgnored = gameConfig != null && hasGame(sanitizedPartyCode);
+			const rulesIgnored = gameConfig != null && joinIgnoresRules(sanitizedPartyCode, sessionID);
 			const seated = await game.joinGame(sanitizedPartyCode, sessionID, sanitizedName, gameConfig);
 			if (wasRemoved(sanitizedPartyCode, sessionID)) {
 				socket.emit('error', { message: JOIN_REMOVED_MESSAGE });
