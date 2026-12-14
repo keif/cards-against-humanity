@@ -96,6 +96,9 @@ export const JOIN_DECK_EMPTY_MESSAGE = 'There aren\'t enough answer cards left t
 
 export const JOIN_REMOVED_MESSAGE = 'The host removed you from this party.';
 
+// House rules come only with a party's first join (getGame ignores them after that).
+export const hasGame = (partyCode: string): boolean => games[partyCode] !== undefined;
+
 // Whether the host removed this session. Removed players can't rejoin or follow the party's updates.
 export const wasRemoved = (partyCode: string, sessionID: string): boolean =>
     games[partyCode]?.wasRemoved(sessionID) === true;

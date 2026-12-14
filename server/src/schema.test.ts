@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GAME_CONFIG } from '@/models/types';
-import game, { checkGameForAdvancement, createPartyCode, IDLE_GAME_TTL_MS, JOIN_DECK_EMPTY_MESSAGE, partyExists, PARTY_CODE_ALPHABET, PARTY_RESERVATION_MS, removePlayer, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
+import game, { checkGameForAdvancement, createPartyCode, hasGame, IDLE_GAME_TTL_MS, JOIN_DECK_EMPTY_MESSAGE, partyExists, PARTY_CODE_ALPHABET, PARTY_RESERVATION_MS, removePlayer, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
 
 const noop = () => {};
 
@@ -67,6 +67,16 @@ describe('joining a party', () => {
 
 	it('gives the player a message that says what to do', () => {
 		expect(JOIN_DECK_EMPTY_MESSAGE).toMatch(/new party with more packs/);
+	});
+
+	// The socket handler checks hasGame first to tell a late joiner their rules were dropped.
+	it('keeps the first join\'s house rules and ignores later ones', async () => {
+		expect(hasGame('joinC')).toBe(false);
+		await game.joinGame('joinC', 'join-1', 'Alice', { ...DEFAULT_GAME_CONFIG, winningScore: 3 });
+		expect(hasGame('joinC')).toBe(true);
+		await game.joinGame('joinC', 'join-2', 'Bob', { ...DEFAULT_GAME_CONFIG, winningScore: 7 });
+		const round = await game.getPlayerRoundState('joinC', 'join-2');
+		expect(round?.gameConfig?.winningScore).toBe(3);
 	});
 });
 
