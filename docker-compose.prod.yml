@@ -25,7 +25,7 @@ services:
       args:
         # Defaults to the production Umami site; override in .env (set empty to disable)
         VITE_UMAMI_WEBSITE_ID: ${VITE_UMAMI_WEBSITE_ID-1946d0d6-c588-4252-9485-c23cb90fce45}
-        VITE_UMAMI_SRC: ${VITE_UMAMI_SRC:-}
+        VITE_UMAMI_SRC: ${VITE_UMAMI_SRC:-https://analytics.fullybakedlabs.com/script.js}
     container_name: cah-app
     restart: unless-stopped
     environment:
