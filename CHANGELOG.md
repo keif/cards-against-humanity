@@ -5,7 +5,6 @@
 
 ### Bug Fixes
 
-* **client:** drop the House rules button once the host has joined ([f88a53a](https://github.com/keif/cards-against-humanity/commit/f88a53ab7d77c924928fcb5fe5e51b511bf2926a))
 * **client:** drop the House rules button once the host has joined ([15423f8](https://github.com/keif/cards-against-humanity/commit/15423f83120e970a3dd6a91d83de7149d64a1838))
 
 ## [1.10.2](https://github.com/keif/cards-against-humanity/compare/v1.10.1...v1.10.2) (2026-12-13)
