@@ -38,7 +38,7 @@ export default defineConfig(({ command, mode }) => {
 							tag: 'script',
 							attrs: {
 								defer: true,
-								src: env.VITE_UMAMI_SRC || 'https://cloud.umami.is/script.js',
+								src: env.VITE_UMAMI_SRC || 'https://analytics.fullybakedlabs.com/script.js',
 								'data-website-id': env.VITE_UMAMI_WEBSITE_ID,
 							},
 							injectTo: 'head',
