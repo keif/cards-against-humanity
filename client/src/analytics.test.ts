@@ -21,6 +21,16 @@ describe('buildConfig', () => {
 		expect(tag({ id: 'site-1', src: '', prod: true })?.src).toBe('https://analytics.fullybakedlabs.com/script.js');
 	});
 
+	it('keeps the query string on a custom script URL', () => {
+		expect(tag({ id: 'site-1', src: 'https://umami.example.com/tracker.js?version=2', prod: true })?.src)
+			.toBe('https://umami.example.com/tracker.js?version=2');
+	});
+
+	it.each(['/script.js', 'not a url', 'script.js'])('does not throw on an invalid script URL %j', src => {
+		expect(() => buildConfig({ id: 'site-1', src, prod: false })).not.toThrow();
+		expect(tag({ id: 'site-1', src, prod: true })?.src).toBe('https://analytics.fullybakedlabs.com/script.js');
+	});
+
 	it.each([undefined, '', '  '])('is disabled when the website ID is %j', id => {
 		expect(tag({ id, prod: true })).toBeNull();
 	});
