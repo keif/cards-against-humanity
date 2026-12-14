@@ -22,6 +22,10 @@ services:
     build:
       context: .
       dockerfile: server/Dockerfile
+      args:
+        # Set in .env; omit the ID to build without analytics
+        VITE_UMAMI_WEBSITE_ID: ${VITE_UMAMI_WEBSITE_ID:-}
+        VITE_UMAMI_SRC: ${VITE_UMAMI_SRC:-}
     container_name: cah-app
     restart: unless-stopped
     environment:
