@@ -30,6 +30,12 @@ COPY --from=deps /app/client/node_modules ./node_modules
 # Copy frontend source
 COPY client/ ./
 
+# Umami analytics (public values, baked into the bundle at build time)
+ARG VITE_UMAMI_WEBSITE_ID
+ARG VITE_UMAMI_SRC
+ENV VITE_UMAMI_WEBSITE_ID=$VITE_UMAMI_WEBSITE_ID \
+    VITE_UMAMI_SRC=$VITE_UMAMI_SRC
+
 # Build frontend (creates dist folder)
 RUN pnpm build
 
