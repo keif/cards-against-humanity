@@ -27,6 +27,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false  # the install authenticates with ANALYTICS_READ_TOKEN instead
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -53,6 +55,10 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ secrets.ANALYTICS_READ_TOKEN }}@github.com/.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/
 
       - name: Run tests
         run: pnpm test
@@ -72,7 +78,11 @@ jobs:
     steps:
       - name: Deploy to Digital Ocean
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          # Read by the compose build secret (analytics_token) on the droplet
+          ANALYTICS_READ_TOKEN: ${{ secrets.ANALYTICS_READ_TOKEN }}
         with:
+          envs: ANALYTICS_READ_TOKEN
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}

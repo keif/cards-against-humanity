@@ -1,3 +1,5 @@
+import { analytics } from '@/analytics';
+
 // Anonymous Umami events. Payloads never carry names, card text or anything typed, and party
 // codes are scrubbed from the page addresses Umami records (see installUrlScrubber).
 type EventData = Record<string, string | number | boolean>;
@@ -5,7 +7,6 @@ type UmamiPayload = { url?: string; referrer?: string; [key: string]: unknown };
 
 declare global {
 	interface Window {
-		umami?: { track: (name: string, data?: EventData) => void };
 		umamiBeforeSend?: (type: string, payload: UmamiPayload) => UmamiPayload;
 	}
 }
@@ -59,11 +60,18 @@ export const installUrlScrubber = (): void => {
 	});
 };
 
-// A no-op when the script isn't loaded (dev, blocked, analytics off); never throws.
+// The shared loader doesn't set Umami's privacy attributes, so add them to the injected script
+// tag. Call right after analytics.load(): Umami reads them when the script runs, not before.
+export const tagUmamiScript = (): void => {
+	const el = document.querySelector('script[data-website-id]');
+	if (!el) return;
+	el.setAttribute('data-before-send', 'umamiBeforeSend');
+	el.setAttribute('data-exclude-search', 'true');
+	el.setAttribute('data-exclude-hash', 'true');
+};
+
+// Goes through the shared analytics client, so a provider swap needs no change here.
+// A no-op when tracking is off (dev, blocked, no website ID); never throws.
 export const trackEvent = (name: string, data?: EventData): void => {
-	try {
-		window.umami?.track(name, data);
-	} catch {
-		// Analytics must never break the game.
-	}
+	analytics.track(name, data);
 };

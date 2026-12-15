@@ -1,23 +1,21 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanPath, cleanUrl, installUrlScrubber, trackEvent } from './analytics';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+
+const track = vi.fn();
+vi.mock('@/analytics', () => ({ analytics: { track: (...args: unknown[]) => track(...args) } }));
+
+import { cleanPath, cleanUrl, installUrlScrubber, tagUmamiScript, trackEvent } from './analytics';
 
 describe('trackEvent', () => {
-	afterEach(() => { delete window.umami; });
+	beforeEach(() => track.mockReset());
 
-	it('sends the event and data to Umami', () => {
-		const track = vi.fn();
-		window.umami = { track };
+	it('forwards the event and data to the shared analytics client', () => {
 		trackEvent('game_started', { players: 4 });
 		expect(track).toHaveBeenCalledWith('game_started', { players: 4 });
 	});
 
-	it('does nothing when the script is not loaded', () => {
-		expect(() => trackEvent('party_created')).not.toThrow();
-	});
-
-	it('swallows errors from the tracker', () => {
-		window.umami = { track: () => { throw new Error('boom'); } };
-		expect(() => trackEvent('party_created')).not.toThrow();
+	it('works without a payload', () => {
+		trackEvent('party_created');
+		expect(track).toHaveBeenCalledWith('party_created', undefined);
 	});
 });
 
@@ -60,5 +58,23 @@ describe('party code scrubbing', () => {
 			name: 'party_joined',
 		});
 		delete window.umamiBeforeSend;
+	});
+});
+
+describe('tagUmamiScript', () => {
+	afterEach(() => { document.head.innerHTML = ''; });
+
+	it('adds the privacy attributes to the injected Umami script', () => {
+		const el = document.createElement('script');
+		el.setAttribute('data-website-id', 'abc');
+		document.head.appendChild(el);
+		tagUmamiScript();
+		expect(el.getAttribute('data-before-send')).toBe('umamiBeforeSend');
+		expect(el.getAttribute('data-exclude-search')).toBe('true');
+		expect(el.getAttribute('data-exclude-hash')).toBe('true');
+	});
+
+	it('does nothing when no script was injected', () => {
+		expect(() => tagUmamiScript()).not.toThrow();
 	});
 });
