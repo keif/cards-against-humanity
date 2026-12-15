@@ -10,13 +10,25 @@ echo "CAH Update Script"
 echo "================================"
 echo
 
+# The build installs a private package with a read-only token passed as a
+# compose build secret. That needs Compose v2 (`docker compose`) and the token
+# in the environment. Check both before anything is stopped.
+if ! docker compose version >/dev/null 2>&1; then
+    echo "Compose v2 is required (apt-get install docker-compose-plugin); v1 rejects build secrets." >&2
+    exit 1
+fi
+if [ -z "${ANALYTICS_READ_TOKEN:-}" ]; then
+    echo "ANALYTICS_READ_TOKEN is not set (the deploy workflow forwards it from the repo secret)." >&2
+    exit 1
+fi
+
 # Colors
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
-COMPOSE="docker-compose -f docker-compose.prod.yml"
+COMPOSE="docker compose -f docker-compose.prod.yml"
 CONTAINER=cah-app             # container_name in docker-compose.prod.yml
 # Keeps the previous image referenced so cleanup can't delete it. Rollback
 # itself uses PREV_IMAGE_ID (immutable, captured by this run), so an
@@ -40,7 +52,7 @@ wait_healthy() {
 }
 
 restart_app() {
-    # Stop old container first to avoid docker-compose v1 ContainerConfig bug.
+    # Stop old container first so the new one can reuse the name and ports.
     # Chained with && because callers run this inside `if`, where set -e is
     # off: a failed step must be returned, not skipped over.
     $COMPOSE stop app &&

@@ -58,13 +58,17 @@ echo -e "${GREEN}✓ Docker is running${NC}"
 echo
 
 # Check if docker-compose is available
-if ! command -v docker-compose &> /dev/null; then
-    echo -e "${RED}Error: docker-compose not found${NC}"
-    echo "Please install docker-compose and try again"
+if ! docker compose version &> /dev/null; then
+    echo -e "${RED}Error: Compose v2 (docker compose) not found${NC}"
+    echo "Install docker-compose-plugin; build secrets are not supported by v1"
     exit 1
 fi
 
-echo -e "${GREEN}✓ docker-compose is installed${NC}"
+echo -e "${GREEN}✓ docker compose is installed${NC}"
+if [ -z "${ANALYTICS_READ_TOKEN:-}" ]; then
+    echo -e "${RED}Error: ANALYTICS_READ_TOKEN is not set${NC}"
+    exit 1
+fi
 echo
 
 # Pull latest code (if git repo)
@@ -77,11 +81,11 @@ fi
 
 # Build and start containers
 echo "Building Docker images..."
-docker-compose -f docker-compose.prod.yml build --no-cache
+docker compose -f docker-compose.prod.yml build --no-cache
 
 echo
 echo "Starting services..."
-docker-compose -f docker-compose.prod.yml up -d
+docker compose -f docker-compose.prod.yml up -d
 
 echo
 echo "Waiting for services to be healthy..."
@@ -90,7 +94,7 @@ sleep 10
 # Check service health
 echo
 echo "Checking service status..."
-docker-compose -f docker-compose.prod.yml ps
+docker compose -f docker-compose.prod.yml ps
 
 echo
 echo "================================"
@@ -103,9 +107,9 @@ echo "  - App: Running on internal network (port 8080)"
 echo "  - Nginx: http://localhost:80, https://localhost:443"
 echo
 echo "View logs with:"
-echo "  docker-compose -f docker-compose.prod.yml logs -f"
+echo "  docker compose -f docker-compose.prod.yml logs -f"
 echo
 echo "Stop services with:"
-echo "  docker-compose -f docker-compose.prod.yml down"
+echo "  docker compose -f docker-compose.prod.yml down"
 echo
 echo -e "${YELLOW}Note: If this is your first deployment, run init-ssl.sh to set up SSL certificates${NC}"

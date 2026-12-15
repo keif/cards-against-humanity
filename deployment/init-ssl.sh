@@ -76,7 +76,7 @@ mv nginx/conf.d/default.conf.temp nginx/conf.d/default.conf
 # Start nginx for certificate challenge
 echo
 echo "Starting nginx for certificate challenge..."
-docker-compose -f docker-compose.prod.yml up -d nginx
+docker compose -f docker-compose.prod.yml up -d nginx
 
 # Wait for nginx to be ready
 echo "Waiting for nginx to start..."
@@ -85,7 +85,7 @@ sleep 5
 # Request certificate
 echo
 echo "Requesting SSL certificate from Let's Encrypt..."
-docker-compose -f docker-compose.prod.yml run --rm certbot certonly \
+docker compose -f docker-compose.prod.yml run --rm certbot certonly \
     --webroot \
     --webroot-path=/var/www/certbot \
     --email $EMAIL \
@@ -111,7 +111,7 @@ mv nginx/conf.d/default.conf.ssl nginx/conf.d/default.conf
 
 # Restart nginx with SSL config
 echo "Restarting nginx with SSL configuration..."
-docker-compose -f docker-compose.prod.yml restart nginx
+docker compose -f docker-compose.prod.yml restart nginx
 
 echo
 echo "================================"

@@ -76,7 +76,11 @@ jobs:
     steps:
       - name: Deploy to Digital Ocean
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          # Read by the compose build secret (analytics_token) on the droplet
+          ANALYTICS_READ_TOKEN: ${{ secrets.ANALYTICS_READ_TOKEN }}
         with:
+          envs: ANALYTICS_READ_TOKEN
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
