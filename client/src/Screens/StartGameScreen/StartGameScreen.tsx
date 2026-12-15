@@ -83,6 +83,11 @@ const StartGameScreen = () => {
 
 			// Listen for game start event
 			onGameStarted((data) => {
+				// Only the host's client counts the start, once the server confirms it.
+				if (startPending.current) {
+					startPending.current = false;
+					trackEvent('game_started', { players: playerCountRef.current });
+				}
 				navigate(`/${data.partyCode}`);
 			});
 		}
@@ -114,6 +119,10 @@ const StartGameScreen = () => {
 	// Set on submit, cleared once the server confirms the join, so rejected or retried
 	// attempts and rejoins after a reload don't count as joins.
 	const joinPending = useRef(false);
+	// Same for the host's Start click; the player count is read when the server confirms.
+	const startPending = useRef(false);
+	const playerCountRef = useRef(0);
+	playerCountRef.current = state.players.length;
 	useEffect(() => {
 		if (state.joined && joinPending.current) {
 			joinPending.current = false;
@@ -147,8 +156,8 @@ const StartGameScreen = () => {
 	const handleStartGame = () => {
 		if (partyCode) {
 			setServerError(null);
+			startPending.current = true;
 			startGame(partyCode);
-			trackEvent('game_started', { players: state.players.length });
 		}
 	};
 
