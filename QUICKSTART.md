@@ -27,7 +27,8 @@ ssh root@YOUR_DROPLET_IP
 
 # Install Docker
 curl -fsSL https://get.docker.com | sh
-apt install docker-compose -y
+# Compose v2 ships with Docker's installer; if `docker compose version` fails:
+apt install docker-compose-plugin -y
 
 # Clone repo
 git clone https://github.com/keif/cards-against-humanity.git
@@ -85,16 +86,16 @@ Open `https://yourdomain.com` in your browser!
 
 ```bash
 # View logs
-docker-compose -f docker-compose.prod.yml logs -f
+docker compose -f docker-compose.prod.yml logs -f
 
 # Update app
 ./deployment/update.sh
 
 # Restart services
-docker-compose -f docker-compose.prod.yml restart
+docker compose -f docker-compose.prod.yml restart
 
 # Stop everything
-docker-compose -f docker-compose.prod.yml down
+docker compose -f docker-compose.prod.yml down
 ```
 
 ---
@@ -103,7 +104,7 @@ docker-compose -f docker-compose.prod.yml down
 
 **App won't start?**
 ```bash
-docker-compose -f docker-compose.prod.yml logs app
+docker compose -f docker-compose.prod.yml logs app
 ```
 
 **SSL issues?**

@@ -36,7 +36,6 @@ YELLOW='\033[1;33m'
 NC='\033[0m'
 
 COMPOSE="docker compose -f docker-compose.prod.yml"
-IMAGE_NAME=cah-app:current       # image: of the app service in docker-compose.prod.yml
 CONTAINER=cah-app             # container_name in docker-compose.prod.yml
 # Keeps the previous image referenced so cleanup can't delete it. Rollback
 # itself uses PREV_IMAGE_ID (immutable, captured by this run), so an
@@ -60,7 +59,7 @@ wait_healthy() {
 }
 
 restart_app() {
-    # Stop old container first so the new one can reuse the name and ports.
+    # Stop old container first to avoid the docker-compose v1 ContainerConfig bug (harmless on v2).
     # Chained with && because callers run this inside `if`, where set -e is
     # off: a failed step must be returned, not skipped over.
     $COMPOSE stop app &&
@@ -72,6 +71,9 @@ restart_app() {
 # Empty on a first deploy (no container yet), in which case there is nothing
 # to roll back to.
 PREV_IMAGE_ID=$(docker inspect --format '{{.Image}}' "$CONTAINER" 2>/dev/null || true)
+# The image name docker-compose.prod.yml gives the app (same under Compose v1 and v2). Rollback
+# retags the previous image to it, so restart_app picks the restored image.
+IMAGE_NAME=cah-app:latest
 if [ -n "$PREV_IMAGE_ID" ]; then
     if docker tag "$PREV_IMAGE_ID" "$ROLLBACK_TAG"; then
         echo "Saved current image as $ROLLBACK_TAG"

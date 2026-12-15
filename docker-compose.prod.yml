@@ -19,9 +19,9 @@ services:
 
   # Backend + Frontend Server
   app:
-    # Fixed tag: Compose v1 and v2 name built images differently, and update.sh
-    # rolls back by retagging the previous image to this name.
-    image: cah-app:current
+    # Fixed name: Compose v1 and v2 derive different default image names, which would break
+    # rollback in deployment/update.sh when the host switches versions.
+    image: cah-app:latest
     build:
       context: .
       dockerfile: server/Dockerfile

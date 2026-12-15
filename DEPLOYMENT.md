@@ -32,7 +32,7 @@ The deployment consists of:
 - **Redis** - Session store and Socket.IO adapter (internal port 6379)
 - **Certbot** - Automatic SSL certificate renewal
 
-All services run in Docker containers orchestrated by docker-compose.
+All services run in Docker containers orchestrated by Docker Compose (v2, `docker compose`).
 
 ---
 
@@ -75,12 +75,12 @@ Install Docker:
 curl -fsSL https://get.docker.com -o get-docker.sh
 sh get-docker.sh
 
-# Install docker-compose
-apt install docker-compose -y
+# Install Docker Compose v2 (usually already included by the installer above)
+docker compose version || apt install docker-compose-plugin -y
 
 # Verify installation
 docker --version
-docker-compose --version
+docker compose version
 ```
 
 ---
@@ -183,7 +183,7 @@ This will:
 Check that all containers are running:
 
 ```bash
-docker-compose -f docker-compose.prod.yml ps
+docker compose -f docker-compose.prod.yml ps
 ```
 
 You should see:
@@ -246,12 +246,12 @@ Open your browser to `https://yourdomain.com` and verify:
 
 ```bash
 # All services
-docker-compose -f docker-compose.prod.yml logs -f
+docker compose -f docker-compose.prod.yml logs -f
 
 # Specific service
-docker-compose -f docker-compose.prod.yml logs -f app
-docker-compose -f docker-compose.prod.yml logs -f nginx
-docker-compose -f docker-compose.prod.yml logs -f redis
+docker compose -f docker-compose.prod.yml logs -f app
+docker compose -f docker-compose.prod.yml logs -f nginx
+docker compose -f docker-compose.prod.yml logs -f redis
 ```
 
 ### Update Application
@@ -285,23 +285,23 @@ This script:
 
 ```bash
 # Restart all services
-docker-compose -f docker-compose.prod.yml restart
+docker compose -f docker-compose.prod.yml restart
 
 # Restart specific service
-docker-compose -f docker-compose.prod.yml restart app
+docker compose -f docker-compose.prod.yml restart app
 ```
 
 ### Stop Services
 
 ```bash
-docker-compose -f docker-compose.prod.yml down
+docker compose -f docker-compose.prod.yml down
 ```
 
 ### Redis Management
 
 ```bash
 # Access Redis CLI
-docker-compose -f docker-compose.prod.yml exec redis redis-cli
+docker compose -f docker-compose.prod.yml exec redis redis-cli
 
 # Inside Redis:
 # - View all keys: KEYS *
@@ -315,8 +315,8 @@ docker-compose -f docker-compose.prod.yml exec redis redis-cli
 Certificates auto-renew every 12 hours. To manually renew:
 
 ```bash
-docker-compose -f docker-compose.prod.yml run --rm certbot renew
-docker-compose -f docker-compose.prod.yml restart nginx
+docker compose -f docker-compose.prod.yml run --rm certbot renew
+docker compose -f docker-compose.prod.yml restart nginx
 ```
 
 ---
@@ -327,17 +327,17 @@ docker-compose -f docker-compose.prod.yml restart nginx
 
 1. Check logs:
    ```bash
-   docker-compose -f docker-compose.prod.yml logs app
+   docker compose -f docker-compose.prod.yml logs app
    ```
 
 2. Verify environment variables:
    ```bash
-   docker-compose -f docker-compose.prod.yml exec app env | grep -E "SESSION_SECRET|REDIS_HOST"
+   docker compose -f docker-compose.prod.yml exec app env | grep -E "SESSION_SECRET|REDIS_HOST"
    ```
 
 3. Check Redis connection:
    ```bash
-   docker-compose -f docker-compose.prod.yml exec redis redis-cli ping
+   docker compose -f docker-compose.prod.yml exec redis redis-cli ping
    # Should return: PONG
    ```
 
@@ -345,7 +345,7 @@ docker-compose -f docker-compose.prod.yml restart nginx
 
 1. Check certbot logs:
    ```bash
-   docker-compose -f docker-compose.prod.yml logs certbot
+   docker compose -f docker-compose.prod.yml logs certbot
    ```
 
 2. Verify DNS is correct:
@@ -368,7 +368,7 @@ docker-compose -f docker-compose.prod.yml restart nginx
 
 1. Check nginx configuration:
    ```bash
-   docker-compose -f docker-compose.prod.yml exec nginx nginx -t
+   docker compose -f docker-compose.prod.yml exec nginx nginx -t
    ```
 
 2. Verify ALLOWED_ORIGINS in .env matches your domain
@@ -414,7 +414,7 @@ If the droplet runs out of memory:
 
 ```bash
 # Stop and remove all containers, networks, and volumes
-docker-compose -f docker-compose.prod.yml down -v
+docker compose -f docker-compose.prod.yml down -v
 
 # Remove all data
 rm -rf certbot/
@@ -476,7 +476,7 @@ rm -rf certbot/
 
 Check the logs first:
 ```bash
-docker-compose -f docker-compose.prod.yml logs -f
+docker compose -f docker-compose.prod.yml logs -f
 ```
 
 If you're stuck, open an issue on GitHub with:

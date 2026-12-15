@@ -2,7 +2,7 @@
 # Frontend Production Dockerfile
 # Builds the React app and outputs static files
 
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 
 # git is needed to install the git dependency (@fullybakedlabs/analytics).
 # Build with: --secret id=analytics_token,env=ANALYTICS_READ_TOKEN
