@@ -89,6 +89,18 @@ const PrivacyScreen: React.FC = () => {
 			</section>
 
 			<section className="mb-8">
+				<h2 className="text-3xl font-bold mb-4">Analytics</h2>
+				<p className="text-lg leading-relaxed mb-4">
+					We use a self-hosted instance of Umami to count page views and understand how the site is used. It is:
+				</p>
+				<ul className="list-disc pl-6 mb-4 space-y-2 text-lg">
+					<li><strong>Cookieless:</strong> It sets no cookies and does not follow you across sites</li>
+					<li><strong>Anonymous:</strong> It does not store your IP address or any personal identifiers</li>
+					<li><strong>Ours alone:</strong> The data stays on our own servers and is not shared with third parties</li>
+				</ul>
+			</section>
+
+			<section className="mb-8">
 				<h2 className="text-3xl font-bold mb-4">Data Sharing & Third Parties</h2>
 				<p className="text-lg leading-relaxed mb-4">
 					<strong>We do not sell, rent, or share your personal information with third parties.</strong>
