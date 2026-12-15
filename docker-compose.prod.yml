@@ -26,6 +26,9 @@ services:
         # Defaults to the production Umami site; override in .env (set empty to disable)
         VITE_UMAMI_WEBSITE_ID: ${VITE_UMAMI_WEBSITE_ID-1946d0d6-c588-4252-9485-c23cb90fce45}
         VITE_UMAMI_SRC: ${VITE_UMAMI_SRC:-https://analytics.fullybakedlabs.com/script.js}
+    # Fixed name: Compose v1 and v2 derive different default image names, which would break
+    # rollback in deployment/update.sh when the host switches versions.
+    image: cah-app:latest
     container_name: cah-app
     restart: unless-stopped
     environment:

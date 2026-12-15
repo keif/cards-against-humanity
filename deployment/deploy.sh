@@ -57,14 +57,20 @@ fi
 echo -e "${GREEN}✓ Docker is running${NC}"
 echo
 
-# Check if docker-compose is available
-if ! command -v docker-compose &> /dev/null; then
-    echo -e "${RED}Error: docker-compose not found${NC}"
-    echo "Please install docker-compose and try again"
+# Check that Docker Compose is available (v2 plugin, or legacy v1)
+# Compose v2 ("docker compose") when installed, else the legacy v1 binary
+if docker compose version >/dev/null 2>&1; then
+    DC="docker compose"
+else
+    DC="docker-compose"
+fi
+if ! $DC version &> /dev/null; then
+    echo -e "${RED}Error: Docker Compose not found${NC}"
+    echo "Please install the docker-compose-plugin and try again"
     exit 1
 fi
 
-echo -e "${GREEN}✓ docker-compose is installed${NC}"
+echo -e "${GREEN}✓ Docker Compose is installed ($DC)${NC}"
 echo
 
 # Pull latest code (if git repo)
@@ -77,11 +83,11 @@ fi
 
 # Build and start containers
 echo "Building Docker images..."
-docker-compose -f docker-compose.prod.yml build --no-cache
+$DC -f docker-compose.prod.yml build --no-cache
 
 echo
 echo "Starting services..."
-docker-compose -f docker-compose.prod.yml up -d
+$DC -f docker-compose.prod.yml up -d
 
 echo
 echo "Waiting for services to be healthy..."
@@ -90,7 +96,7 @@ sleep 10
 # Check service health
 echo
 echo "Checking service status..."
-docker-compose -f docker-compose.prod.yml ps
+$DC -f docker-compose.prod.yml ps
 
 echo
 echo "================================"
@@ -103,9 +109,9 @@ echo "  - App: Running on internal network (port 8080)"
 echo "  - Nginx: http://localhost:80, https://localhost:443"
 echo
 echo "View logs with:"
-echo "  docker-compose -f docker-compose.prod.yml logs -f"
+echo "  $DC -f docker-compose.prod.yml logs -f"
 echo
 echo "Stop services with:"
-echo "  docker-compose -f docker-compose.prod.yml down"
+echo "  $DC -f docker-compose.prod.yml down"
 echo
 echo -e "${YELLOW}Note: If this is your first deployment, run init-ssl.sh to set up SSL certificates${NC}"
