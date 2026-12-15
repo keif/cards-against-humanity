@@ -3,6 +3,13 @@
 
 set -e
 
+# Compose v2 ("docker compose") when installed, else the legacy v1 binary
+if docker compose version >/dev/null 2>&1; then
+    DC="docker compose"
+else
+    DC="docker-compose"
+fi
+
 echo "================================"
 echo "SSL Certificate Initialization"
 echo "================================"
@@ -76,7 +83,7 @@ mv nginx/conf.d/default.conf.temp nginx/conf.d/default.conf
 # Start nginx for certificate challenge
 echo
 echo "Starting nginx for certificate challenge..."
-docker-compose -f docker-compose.prod.yml up -d nginx
+$DC -f docker-compose.prod.yml up -d nginx
 
 # Wait for nginx to be ready
 echo "Waiting for nginx to start..."
@@ -85,7 +92,7 @@ sleep 5
 # Request certificate
 echo
 echo "Requesting SSL certificate from Let's Encrypt..."
-docker-compose -f docker-compose.prod.yml run --rm certbot certonly \
+$DC -f docker-compose.prod.yml run --rm certbot certonly \
     --webroot \
     --webroot-path=/var/www/certbot \
     --email $EMAIL \
@@ -111,7 +118,7 @@ mv nginx/conf.d/default.conf.ssl nginx/conf.d/default.conf
 
 # Restart nginx with SSL config
 echo "Restarting nginx with SSL configuration..."
-docker-compose -f docker-compose.prod.yml restart nginx
+$DC -f docker-compose.prod.yml restart nginx
 
 echo
 echo "================================"

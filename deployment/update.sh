@@ -16,7 +16,13 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
-COMPOSE="docker-compose -f docker-compose.prod.yml"
+# Compose v2 ("docker compose") when installed, else the legacy v1 binary
+if docker compose version >/dev/null 2>&1; then
+    DC="docker compose"
+else
+    DC="docker-compose"
+fi
+COMPOSE="$DC -f docker-compose.prod.yml"
 CONTAINER=cah-app             # container_name in docker-compose.prod.yml
 # Keeps the previous image referenced so cleanup can't delete it. Rollback
 # itself uses PREV_IMAGE_ID (immutable, captured by this run), so an
@@ -40,7 +46,7 @@ wait_healthy() {
 }
 
 restart_app() {
-    # Stop old container first to avoid docker-compose v1 ContainerConfig bug.
+    # Stop old container first to avoid the docker-compose v1 ContainerConfig bug (harmless on v2).
     # Chained with && because callers run this inside `if`, where set -e is
     # off: a failed step must be returned, not skipped over.
     $COMPOSE stop app &&
