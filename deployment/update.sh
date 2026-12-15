@@ -29,6 +29,7 @@ YELLOW='\033[1;33m'
 NC='\033[0m'
 
 COMPOSE="docker compose -f docker-compose.prod.yml"
+IMAGE_NAME=cah-app:current       # image: of the app service in docker-compose.prod.yml
 CONTAINER=cah-app             # container_name in docker-compose.prod.yml
 # Keeps the previous image referenced so cleanup can't delete it. Rollback
 # itself uses PREV_IMAGE_ID (immutable, captured by this run), so an
@@ -64,7 +65,6 @@ restart_app() {
 # Empty on a first deploy (no container yet), in which case there is nothing
 # to roll back to.
 PREV_IMAGE_ID=$(docker inspect --format '{{.Image}}' "$CONTAINER" 2>/dev/null || true)
-IMAGE_NAME=$(docker inspect --format '{{.Config.Image}}' "$CONTAINER" 2>/dev/null || true)
 if [ -n "$PREV_IMAGE_ID" ]; then
     if docker tag "$PREV_IMAGE_ID" "$ROLLBACK_TAG"; then
         echo "Saved current image as $ROLLBACK_TAG"
@@ -97,7 +97,7 @@ echo -e "${RED}✗ New container failed to start or never became healthy (timeou
 echo "Recent app logs from the failed container:"
 $COMPOSE logs --tail=50 app || true
 
-if [ -z "$PREV_IMAGE_ID" ] || [ -z "$IMAGE_NAME" ]; then
+if [ -z "$PREV_IMAGE_ID" ]; then
     echo -e "${RED}No previous image to roll back to. The app is down.${NC}"
     exit 1
 fi
