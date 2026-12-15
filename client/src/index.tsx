@@ -9,8 +9,11 @@ import './index.css';
 import './normalize.css';
 import App from './App';
 import { analytics } from './analytics';
+import { installUrlScrubber, tagUmamiScript } from './utils/analytics';
 
+installUrlScrubber();
 analytics.load();
+tagUmamiScript();
 
 const container = document.getElementById('app');
 const root = createRoot(container!); // createRoot(container!) if you use TypeScript
