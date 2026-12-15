@@ -27,6 +27,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -51,8 +53,17 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pnpm-store-
 
+      # @fullybakedlabs/analytics is a private repo; rewrite every GitHub URL form to use the token.
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+        env:
+          GIT_CONFIG_COUNT: 3
+          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ secrets.ANALYTICS_READ_TOKEN }}@github.com/.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/
+          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ secrets.ANALYTICS_READ_TOKEN }}@github.com/.insteadOf
+          GIT_CONFIG_VALUE_1: ssh://git@github.com/
+          GIT_CONFIG_KEY_2: url.https://x-access-token:${{ secrets.ANALYTICS_READ_TOKEN }}@github.com/.insteadOf
+          GIT_CONFIG_VALUE_2: git@github.com:
 
       - name: Run tests
         run: pnpm test

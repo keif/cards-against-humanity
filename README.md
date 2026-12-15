@@ -44,6 +44,10 @@ cd cards-against-humanity
 pnpm install
 ```
 
+The client depends on `@fullybakedlabs/analytics`, a private GitHub repo, so `pnpm install` needs
+GitHub access to `FullyBakedLabs/analytics` (e.g. `gh auth login`). CI and the production image
+build use a read-only `ANALYTICS_READ_TOKEN` (see `.env.production.template`).
+
 ### 2. Configure Environment
 ```bash
 # Server configuration

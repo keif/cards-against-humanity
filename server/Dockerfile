@@ -13,8 +13,16 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml* ./
 COPY server/package.json ./server/
 COPY client/package.json ./client/
 
+# git + a read-only token: @fullybakedlabs/analytics is installed from a private GitHub repo.
+# The token is only in this stage's build, never in the final image.
+RUN apk add --no-cache git
+ARG ANALYTICS_READ_TOKEN
 # Install all dependencies
-RUN pnpm install --frozen-lockfile
+RUN GIT_CONFIG_COUNT=3 \
+    GIT_CONFIG_KEY_0="url.https://x-access-token:${ANALYTICS_READ_TOKEN}@github.com/.insteadOf" GIT_CONFIG_VALUE_0="https://github.com/" \
+    GIT_CONFIG_KEY_1="url.https://x-access-token:${ANALYTICS_READ_TOKEN}@github.com/.insteadOf" GIT_CONFIG_VALUE_1="ssh://git@github.com/" \
+    GIT_CONFIG_KEY_2="url.https://x-access-token:${ANALYTICS_READ_TOKEN}@github.com/.insteadOf" GIT_CONFIG_VALUE_2="git@github.com:" \
+    pnpm install --frozen-lockfile
 
 # ===== Frontend Builder =====
 FROM node:24-alpine AS frontend-builder
@@ -32,9 +40,9 @@ COPY client/ ./
 
 # Umami analytics (public values, baked into the bundle at build time)
 ARG VITE_UMAMI_WEBSITE_ID
-ARG VITE_UMAMI_SRC
+ARG VITE_UMAMI_HOST
 ENV VITE_UMAMI_WEBSITE_ID=$VITE_UMAMI_WEBSITE_ID \
-    VITE_UMAMI_SRC=$VITE_UMAMI_SRC
+    VITE_UMAMI_HOST=$VITE_UMAMI_HOST
 
 # Build frontend (creates dist folder)
 RUN pnpm build

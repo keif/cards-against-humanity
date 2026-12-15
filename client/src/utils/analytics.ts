@@ -1,11 +1,13 @@
+import { createBrowserAnalytics } from '@fullybakedlabs/analytics/browser';
+import { analyticsConfig } from './analyticsConfig';
+
 // Anonymous Umami events. Payloads never carry names, card text or anything typed, and party
 // codes are scrubbed from the page addresses Umami records (see installUrlScrubber).
-type EventData = Record<string, string | number | boolean>;
 type UmamiPayload = { url?: string; referrer?: string; [key: string]: unknown };
 
 declare global {
 	interface Window {
-		umami?: { track: (name: string, data?: EventData) => void };
+		umami?: { track: (name: string, data?: Record<string, string | number | boolean>) => void };
 		umamiBeforeSend?: (type: string, payload: UmamiPayload) => UmamiPayload;
 	}
 }
@@ -59,11 +61,9 @@ export const installUrlScrubber = (): void => {
 	});
 };
 
-// A no-op when the script isn't loaded (dev, blocked, analytics off); never throws.
-export const trackEvent = (name: string, data?: EventData): void => {
-	try {
-		window.umami?.track(name, data);
-	} catch {
-		// Analytics must never break the game.
-	}
-};
+// Custom events via the shared package: a no-op when tracking is off or the script isn't loaded,
+// and never throws.
+export const trackEvent = createBrowserAnalytics(analyticsConfig({
+	VITE_UMAMI_HOST: import.meta.env.VITE_UMAMI_HOST,
+	VITE_UMAMI_WEBSITE_ID: import.meta.env.VITE_UMAMI_WEBSITE_ID,
+})).track;

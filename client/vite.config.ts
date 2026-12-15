@@ -3,6 +3,8 @@ import { defineConfig, loadEnv } from 'vite';
 import svgrPlugin from 'vite-plugin-svgr';
 import viteTsconfigPaths from 'vite-tsconfig-paths';
 import { visualizer } from 'rollup-plugin-visualizer';
+import { scriptTag } from '@fullybakedlabs/analytics';
+import { analyticsConfig } from './src/utils/analyticsConfig';
 
 // https://vitejs.dev/config/
 export default defineConfig(({ command, mode }) => {
@@ -28,18 +30,18 @@ export default defineConfig(({ command, mode }) => {
 			__VITE_SERVER_URL__: JSON.stringify(env.VITE_SERVER_URL),
 		},
 		plugins: [
-			// Umami analytics: only injected in production builds when a website ID is set.
+			// Umami analytics: injected in production builds when a website ID is set.
 			{
 				name: 'umami-analytics',
 				transformIndexHtml() {
-					if (command !== 'build' || !env.VITE_UMAMI_WEBSITE_ID) return;
+					const tag = command === 'build' ? scriptTag(analyticsConfig(env)) : null;
+					if (!tag) return;
 					return [
 						{
 							tag: 'script',
 							attrs: {
-								defer: true,
-								src: env.VITE_UMAMI_SRC || 'https://analytics.fullybakedlabs.com/script.js',
-								'data-website-id': env.VITE_UMAMI_WEBSITE_ID,
+								...tag.attrs,
+								src: tag.src,
 								// Party codes are scrubbed from page addresses (see utils/analytics.ts).
 								'data-before-send': 'umamiBeforeSend',
 								'data-exclude-search': 'true',
