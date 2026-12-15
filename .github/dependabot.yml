@@ -1,4 +1,13 @@
 version: 2
+
+# The private @fullybakedlabs/analytics package is a git dependency. Dependabot reads it with
+# the read-only ANALYTICS_READ_TOKEN, stored under Settings > Secrets > Dependabot.
+registries:
+  fbl-analytics:
+    type: git
+    url: https://github.com
+    username: x-access-token
+    password: ${{secrets.ANALYTICS_READ_TOKEN}}
 updates:
   - package-ecosystem: npm
     directory: "/"
@@ -8,6 +17,8 @@ updates:
       npm-dependencies:
         patterns:
           - "*"
+    registries:
+      - fbl-analytics
 
   - package-ecosystem: npm
     directory: "/client"
@@ -17,6 +28,8 @@ updates:
       npm-dependencies:
         patterns:
           - "*"
+    registries:
+      - fbl-analytics
 
   - package-ecosystem: npm
     directory: "/server"
@@ -26,6 +39,8 @@ updates:
       npm-dependencies:
         patterns:
           - "*"
+    registries:
+      - fbl-analytics
 
   - package-ecosystem: docker
     directory: "/client"
