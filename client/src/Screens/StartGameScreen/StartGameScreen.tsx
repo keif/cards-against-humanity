@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import Bottom from '@/components/Bottom/Bottom';
 import Button from '@/components/Button/Button';
@@ -111,6 +111,16 @@ const StartGameScreen = () => {
 		if (removingID !== null && removingName === undefined) setRemovingID(null);
 	}, [removingID, removingName]);
 
+	// Set on submit, cleared once the server confirms the join, so rejected or retried
+	// attempts and rejoins after a reload don't count as joins.
+	const joinPending = useRef(false);
+	useEffect(() => {
+		if (state.joined && joinPending.current) {
+			joinPending.current = false;
+			trackEvent('party_joined');
+		}
+	}, [state.joined]);
+
 	const handleFormSubmit = (event: React.FormEvent<HTMLFormElement | HTMLButtonElement>) => {
 		event.preventDefault();
 		if (!state.joined && partyCode) {
@@ -121,7 +131,7 @@ const StartGameScreen = () => {
 			setServerError(null);
 			setRulesIgnored(false);
 			joinParty({ name, partyCode, gameConfig: rulesSaved ? gameConfig : undefined });
-			trackEvent('party_joined');
+			joinPending.current = true;
 		}
 	}
 
