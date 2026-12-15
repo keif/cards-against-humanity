@@ -40,6 +40,10 @@ export default defineConfig(({ command, mode }) => {
 								defer: true,
 								src: env.VITE_UMAMI_SRC || 'https://analytics.fullybakedlabs.com/script.js',
 								'data-website-id': env.VITE_UMAMI_WEBSITE_ID,
+								// Party codes are scrubbed from page addresses (see utils/analytics.ts).
+								'data-before-send': 'umamiBeforeSend',
+								'data-exclude-search': 'true',
+								'data-exclude-hash': 'true',
 							},
 							injectTo: 'head',
 						},
