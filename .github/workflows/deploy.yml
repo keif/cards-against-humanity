@@ -27,6 +27,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false  # the install authenticates with ANALYTICS_READ_TOKEN instead
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
