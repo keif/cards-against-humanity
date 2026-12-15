@@ -21,6 +21,7 @@ import { ELIMINATION_VOTING, HAIKU_CARD_ID, JUDGE_SELECTING, JUDGE_WAITING, PLAY
 import { DndProvider } from 'react-dnd';
 import { useNavigate, useParams } from 'react-router-dom';
 import { DraggedCard, GameConfig, ItemTypes, PlayerInfo } from '@/types';
+import { trackEvent } from '@/utils/analytics';
 import { loadDndBackend, touchBackendOptions } from '@/utils/dndBackend';
 import type { BackendFactory } from 'dnd-core';
 
@@ -563,6 +564,7 @@ const PlayerSelectionScreen = () => {
 			// Judge selecting winner card OR everyone voting (God is Dead)
 			setSelectedVoteCardId(item.id); // Track which card was selected
 			judgeSelectCard(partyCode, item.id);
+			if (state.roundRole === 'judge') trackEvent('round_judged');
 		} else if (state.roundState === PLAYER_SELECTING && state.roundRole === 'player') {
 			const numCardsRequired = state.QCard?.numAnswers || 1;
 
@@ -826,7 +828,7 @@ const PlayerSelectionScreen = () => {
 								Ranked: {ranking.length} / {answersToRank(state.otherPlayerCards)}
 							</span>
 							{ranking.length === answersToRank(state.otherPlayerCards) && (
-								<Button className="mx-auto mt-2" onClick={() => partyCode && judgeRankCards(partyCode, ranking)} text="Lock in ranking" />
+								<Button className="mx-auto mt-2" onClick={() => { if (!partyCode) return; judgeRankCards(partyCode, ranking); trackEvent('round_judged'); }} text="Lock in ranking" />
 							)}
 						</div>
 					)}

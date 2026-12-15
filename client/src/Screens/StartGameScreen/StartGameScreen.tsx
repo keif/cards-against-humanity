@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import Bottom from '@/components/Bottom/Bottom';
 import Button from '@/components/Button/Button';
@@ -13,6 +13,7 @@ import FooterSection from '../HomeScreen/FooterSection';
 import GameConfigModal from '@/components/GameConfigModal/GameConfigModal';
 
 import { getLobbyState, joinParty, leaveParty, newLobbyState, startGame, onGameStarted, offGameStarted, onHouseRulesIgnored, onResync, onServerError, removePlayer, requestLobbyState } from '@/api';
+import { trackEvent } from '@/utils/analytics';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { LobbyStateResponse, GameConfig, DEFAULT_GAME_CONFIG } from '@/types';
 
@@ -82,6 +83,11 @@ const StartGameScreen = () => {
 
 			// Listen for game start event
 			onGameStarted((data) => {
+				// Only the host's client counts the start, once the server confirms it.
+				if (startPending.current) {
+					startPending.current = false;
+					trackEvent('game_started', { players: playerCountRef.current });
+				}
 				navigate(`/${data.partyCode}`);
 			});
 		}
@@ -110,6 +116,20 @@ const StartGameScreen = () => {
 		if (removingID !== null && removingName === undefined) setRemovingID(null);
 	}, [removingID, removingName]);
 
+	// Set on submit, cleared once the server confirms the join, so rejected or retried
+	// attempts and rejoins after a reload don't count as joins.
+	const joinPending = useRef(false);
+	// Same for the host's Start click; the player count is read when the server confirms.
+	const startPending = useRef(false);
+	const playerCountRef = useRef(0);
+	playerCountRef.current = state.players.length;
+	useEffect(() => {
+		if (state.joined && joinPending.current) {
+			joinPending.current = false;
+			trackEvent('party_joined');
+		}
+	}, [state.joined]);
+
 	const handleFormSubmit = (event: React.FormEvent<HTMLFormElement | HTMLButtonElement>) => {
 		event.preventDefault();
 		if (!state.joined && partyCode) {
@@ -120,6 +140,7 @@ const StartGameScreen = () => {
 			setServerError(null);
 			setRulesIgnored(false);
 			joinParty({ name, partyCode, gameConfig: rulesSaved ? gameConfig : undefined });
+			joinPending.current = true;
 		}
 	}
 
@@ -135,6 +156,7 @@ const StartGameScreen = () => {
 	const handleStartGame = () => {
 		if (partyCode) {
 			setServerError(null);
+			startPending.current = true;
 			startGame(partyCode);
 		}
 	};
