@@ -13,6 +13,7 @@ import FooterSection from '../HomeScreen/FooterSection';
 import GameConfigModal from '@/components/GameConfigModal/GameConfigModal';
 
 import { getLobbyState, joinParty, leaveParty, newLobbyState, startGame, onGameStarted, offGameStarted, onHouseRulesIgnored, onResync, onServerError, removePlayer, requestLobbyState } from '@/api';
+import { trackEvent } from '@/utils/analytics';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { LobbyStateResponse, GameConfig, DEFAULT_GAME_CONFIG } from '@/types';
 
@@ -120,6 +121,7 @@ const StartGameScreen = () => {
 			setServerError(null);
 			setRulesIgnored(false);
 			joinParty({ name, partyCode, gameConfig: rulesSaved ? gameConfig : undefined });
+			trackEvent('party_joined');
 		}
 	}
 
@@ -136,6 +138,7 @@ const StartGameScreen = () => {
 		if (partyCode) {
 			setServerError(null);
 			startGame(partyCode);
+			trackEvent('game_started', { players: state.players.length });
 		}
 	};
 

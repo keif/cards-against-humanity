@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createParty } from '@/api';
+import { trackEvent } from '@/utils/analytics';
 import { parsePartyCode } from '@/utils/partyCode';
 
 // Static hero artwork: real card copy is the illustration (DESIGN.md).
@@ -28,7 +29,9 @@ const HeroSection: React.FC = () => {
         setStarting(true);
         setStartError('');
         try {
-            navigate(`/join/${encodeURIComponent(await createParty())}`);
+            const partyCode = await createParty();
+            trackEvent('party_created');
+            navigate(`/join/${encodeURIComponent(partyCode)}`);
         } catch {
             setStartError('Couldn\'t start a party. Check your connection and try again.');
             setStarting(false);

@@ -21,6 +21,7 @@ import { ELIMINATION_VOTING, HAIKU_CARD_ID, JUDGE_SELECTING, JUDGE_WAITING, PLAY
 import { DndProvider } from 'react-dnd';
 import { useNavigate, useParams } from 'react-router-dom';
 import { DraggedCard, GameConfig, ItemTypes, PlayerInfo } from '@/types';
+import { trackEvent } from '@/utils/analytics';
 import { loadDndBackend, touchBackendOptions } from '@/utils/dndBackend';
 import type { BackendFactory } from 'dnd-core';
 
@@ -563,6 +564,7 @@ const PlayerSelectionScreen = () => {
 			// Judge selecting winner card OR everyone voting (God is Dead)
 			setSelectedVoteCardId(item.id); // Track which card was selected
 			judgeSelectCard(partyCode, item.id);
+			if (state.roundRole === 'judge') trackEvent('round_judged');
 		} else if (state.roundState === PLAYER_SELECTING && state.roundRole === 'player') {
 			const numCardsRequired = state.QCard?.numAnswers || 1;
 
