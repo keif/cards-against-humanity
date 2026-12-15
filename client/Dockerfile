@@ -17,7 +17,7 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml ./
 
 # Install dependencies
-RUN --mount=type=secret,id=analytics_token sh -c 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.https://x-access-token:$(cat /run/secrets/analytics_token)@github.com/.insteadOf" GIT_CONFIG_VALUE_0="https://github.com/" pnpm install --frozen-lockfile'
+RUN --mount=type=secret,id=analytics_token sh -c 'test -s /run/secrets/analytics_token || { echo "analytics_token build secret is missing or empty (export ANALYTICS_READ_TOKEN)" >&2; exit 1; }; GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.https://x-access-token:$(cat /run/secrets/analytics_token)@github.com/.insteadOf" GIT_CONFIG_VALUE_0="https://github.com/" pnpm install --frozen-lockfile'
 
 # Copy source code
 COPY . .

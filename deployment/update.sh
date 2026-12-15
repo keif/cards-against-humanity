@@ -21,6 +21,13 @@ if [ -z "${ANALYTICS_READ_TOKEN:-}" ]; then
     echo "ANALYTICS_READ_TOKEN is not set (the deploy workflow forwards it from the repo secret)." >&2
     exit 1
 fi
+# An older Compose rejects `secrets: environment:` in the compose file. Parsing it
+# here catches that before the running container is stopped.
+if ! COMPOSE_CHECK=$(docker compose -f docker-compose.prod.yml config -q 2>&1); then
+    echo "This Compose version can't read docker-compose.prod.yml (build secrets need a recent docker-compose-plugin):" >&2
+    echo "$COMPOSE_CHECK" >&2
+    exit 1
+fi
 
 # Colors
 RED='\033[0;31m'

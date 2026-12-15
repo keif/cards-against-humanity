@@ -69,6 +69,11 @@ if [ -z "${ANALYTICS_READ_TOKEN:-}" ]; then
     echo -e "${RED}Error: ANALYTICS_READ_TOKEN is not set${NC}"
     exit 1
 fi
+if ! COMPOSE_CHECK=$(docker compose -f docker-compose.prod.yml config -q 2>&1); then
+    echo -e "${RED}Error: this Compose version can't read docker-compose.prod.yml (build secrets need a recent docker-compose-plugin)${NC}"
+    echo "$COMPOSE_CHECK"
+    exit 1
+fi
 echo
 
 # Pull latest code (if git repo)
