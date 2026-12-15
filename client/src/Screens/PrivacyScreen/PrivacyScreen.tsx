@@ -91,7 +91,7 @@ const PrivacyScreen: React.FC = () => {
 			<section className="mb-8">
 				<h2 className="text-3xl font-bold mb-4">Analytics</h2>
 				<p className="text-lg leading-relaxed mb-4">
-					We use a self-hosted instance of Umami to count page views and a few anonymous game events (a party was created or joined, a game started, a round was judged) to understand how the site is used. Events never include display names, cards or anything you type. Like any page view, they include the page address, which can contain the temporary party code of the game you are in; it is not tied to you. It is:
+					We use a self-hosted instance of Umami to count page views and a few anonymous game events (a party was created or joined, a game started, a round was judged) to understand how the site is used. Party codes are removed from page addresses before anything is sent, and display names, cards and anything you type are never included. It is:
 				</p>
 				<ul className="list-disc pl-6 mb-4 space-y-2 text-lg">
 					<li><strong>Cookieless:</strong> It sets no cookies and does not follow you across sites</li>
