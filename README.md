@@ -17,7 +17,7 @@ A free, real-time multiplayer online party game inspired by [Cards Against Human
 - **Vitest** - Unit and component testing (119 tests)
 
 ### Backend
-- **Node.js (≥18.0.0)** with Express
+- **Node.js (≥24.0.0)** with Express
 - **Socket.IO** - Real-time bidirectional communication
 - **Redis** - Session storage and game state management
 - **TypeScript** - Type safety throughout
@@ -31,7 +31,7 @@ A free, real-time multiplayer online party game inspired by [Cards Against Human
 
 ## Prerequisites
 
-1. **Node.js** ≥18.0.0 (recommend using [nvm](https://github.com/nvm-sh/nvm))
+1. **Node.js** ≥24.0.0 (recommend using [nvm](https://github.com/nvm-sh/nvm))
 2. **pnpm** - Install globally: `npm install -g pnpm`
 3. **Redis** - Running locally or accessible instance
 
