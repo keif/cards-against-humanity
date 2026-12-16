@@ -1,6 +1,6 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import Button from '../Button/Button';
-import Screen from '../Screen/Screen';
+import { Table } from '../Table/Table';
 
 interface RouteErrorBoundaryProps {
 	children: ReactNode;
@@ -33,7 +33,7 @@ class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, RouteErrorBo
 		}
 
 		return (
-			<Screen>
+			<Table>
 			<div role="alert" className="flex flex-col min-h-screen justify-center gap-4 px-6 py-12 max-w-[560px] mx-auto">
 				<span className="w-fit font-mono font-bold text-xs bg-error text-ink px-1.5 py-0.5 rounded-sm">NOPE</span>
 				<h1 className="font-display font-extrabold text-[clamp(2rem,5vw,3rem)] leading-none tracking-[-0.015em] [font-stretch:80%]">
@@ -44,7 +44,7 @@ class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, RouteErrorBo
 				</p>
 				<Button text="Reload" onClick={() => window.location.reload()}/>
 			</div>
-			</Screen>
+			</Table>
 		);
 	}
 }

@@ -1,12 +1,9 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import Bottom from "../../components/Bottom/Bottom";
 import Button from "../../components/Button/Button";
 import Card, { TITLE } from "../../components/Card/Card";
-import Screen from "../../components/Screen/Screen";
-import Title from "../../components/Title/Title";
-import Top from "../../components/Top/Top";
+import { PlayArea, Table, Tray, TrayHeading } from '@/components/Table/Table';
 import FooterSection from "../HomeScreen/FooterSection";
 import { parsePartyCode } from '@/utils/partyCode';
 
@@ -33,13 +30,13 @@ const JoinPartyScreen = () => {
 	return (
 		<div className="flex flex-col flex-1">
 			<div className="flex-1">
-				<Screen>
-					<Top>
+				<Table>
+					<PlayArea>
 						<p className="m-0 px-4 pt-4 text-center text-sm font-bold text-muted">Ask a friend for the party code, or start a party if you're first.</p>
 						<Card cardType={TITLE} />
-					</Top>
-					<Bottom>
-						<Title text={`Join an existing party`} />
+					</PlayArea>
+					<Tray>
+						<TrayHeading>Join an existing party</TrayHeading>
 						<form className="text-center" onSubmit={handleJoin} noValidate>
 							<label htmlFor="partyCode" className="block mb-2 font-bold">Party code or invite link</label>
 							<input
@@ -69,8 +66,8 @@ const JoinPartyScreen = () => {
 								text="Join party"
 							/>
 						</form>
-					</Bottom>
-				</Screen>
+					</Tray>
+				</Table>
 			</div>
 			<FooterSection />
 		</div>

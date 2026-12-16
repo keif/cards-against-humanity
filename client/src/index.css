@@ -23,6 +23,15 @@
     }
   }
 
+  /* Tighter than Tailwind's 1.5; text that needs more sets its own leading. */
+  html, button, input, select, textarea {
+    line-height: 1.15;
+  }
+
+  h1 {
+    margin-top: 0.67em;
+  }
+
   html, body {
     height: 100%;
   }
@@ -34,8 +43,7 @@
   }
 
   code {
-    font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New",
-      monospace;
+    @apply font-mono;
   }
 
   /* Smooth scrolling */

@@ -3,15 +3,8 @@ import { ItemTypes, DraggedCard } from "@/types";
 import { useDrop } from "react-dnd";
 import Card, { CardProps, PLACEHOLDER } from "../Card/Card";
 
-// Draggable player IFF
-// player-selecting & player  (show status)
-// judge-selecting % judge    (don't show status)
-
-// --> Draggable
-// Not Draggable IFF
-// player-waiting & player    (show status)
-// judge-selecting & player   (don't show status)
-// judge-waiting & judge    (show status)
+// The prompt, plus a slot for answers. The slot shows while this player can drop a card into it (a
+// player choosing, or the judge picking) and while the winner is up. Otherwise only the prompt shows.
 
 // Helper function to calculate fan position styles
 const getFanStyle = (index: number, total: number, isMobile: boolean = false): React.CSSProperties => {
@@ -97,7 +90,6 @@ const DropCardSpace = ({ playersIn, roundRole, roundState, QCard, playerChoice, 
 		}
 	};
 
-	// draggable
 	if ((roundRole === PLAYER && roundState === PLAYER_SELECTING) ||
 		(roundRole === JUDGE && roundState === JUDGE_SELECTING) ||
 		(roundState === VIEWING_WINNER)) {
@@ -133,8 +125,8 @@ const DropCardSpace = ({ playersIn, roundRole, roundState, QCard, playerChoice, 
 			</div>
 		);
 	}
-	// not draggable
-	else if ((roundRole === PLAYER && roundState === JUDGE_SELECTING) ||
+
+	if ((roundRole === PLAYER && roundState === JUDGE_SELECTING) ||
 		(roundRole === PLAYER && roundState === PLAYER_WAITING) ||
 		(roundRole === PLAYER && roundState === ELIMINATION_VOTING) ||
 		(roundRole === JUDGE && roundState === JUDGE_WAITING)) {
@@ -144,10 +136,8 @@ const DropCardSpace = ({ playersIn, roundRole, roundState, QCard, playerChoice, 
 			</div>
 		);
 	}
-	// unknown combo of roundStand and roundRole
-	else {
-		return (`invalid combination of roundState(${roundState}) and roundRole(${roundRole})`);
-	}
+
+	return `invalid combination of roundState(${roundState}) and roundRole(${roundRole})`;
 };
 
 export default DropCardSpace;

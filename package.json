@@ -1,6 +1,7 @@
 {
   "name": "phucking-cards",
   "private": true,
+  "license": "MIT",
   "workspaces": [
     "server",
     "client"

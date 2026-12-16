@@ -289,7 +289,7 @@ For detailed game rules, see the [official Cards Against Humanity rulebook](http
 
 ## License & Attribution
 
-**License:** MIT (software) / CC BY-NC-SA 2.0 (game content)
+**License:** [MIT](LICENSE) (software) / [CC BY-NC-SA 2.0](server/src/data/LICENSE.md) (card text)
 
 **Based on:** [Cards Against Humanity](https://www.cardsagainsthumanity.com/) by Cards Against Humanity LLC
 

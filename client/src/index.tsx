@@ -6,7 +6,6 @@ import '@fontsource-variable/bricolage-grotesque/standard.css';
 import '@fontsource-variable/atkinson-hyperlegible-next';
 import '@fontsource-variable/atkinson-hyperlegible-mono';
 import './index.css';
-import './normalize.css';
 import App from './App';
 import { analytics } from './analytics';
 import { installUrlScrubber, tagUmamiScript } from './utils/analytics';
