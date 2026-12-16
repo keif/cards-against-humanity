@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.11.1](https://github.com/keif/cards-against-humanity/compare/v1.11.0...v1.11.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **client:** keep the Join button on screen on phones ([1bcf177](https://github.com/keif/cards-against-humanity/commit/1bcf1777967ca661f3c6c8b443eba0c94ea69522))
+* **client:** keep the Join button on screen on phones ([d55b845](https://github.com/keif/cards-against-humanity/commit/d55b8450aaf1400068cdf761e0ceeec972bb7169))
+* **client:** keep the space under headings that set no margin ([30c56e4](https://github.com/keif/cards-against-humanity/commit/30c56e4670a3ae4e4b0f633a6843f02ceaa8c009))
+
 ## [1.11.0](https://github.com/keif/cards-against-humanity/compare/v1.10.3...v1.11.0) (2026-12-15)
 
 
