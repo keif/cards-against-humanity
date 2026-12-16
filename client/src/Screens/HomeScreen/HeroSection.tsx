@@ -90,7 +90,7 @@ const HeroSection: React.FC = () => {
                                     spellCheck={false}
                                     aria-invalid={error ? true : undefined}
                                     aria-describedby={error ? 'hero-party-code-error' : undefined}
-                                    className="flex-1 min-w-0 min-h-[52px] px-4 font-mono font-bold text-xl tracking-[0.14em] bg-table-raised text-paper border-2 border-r-0 border-table-line rounded-l-lg placeholder:text-muted placeholder:font-sans placeholder:font-normal placeholder:text-base placeholder:tracking-normal"
+                                    className="w-full flex-1 min-w-0 min-h-[52px] px-4 font-mono font-bold text-xl tracking-[0.14em] bg-table-raised text-paper border-2 border-r-0 border-table-line rounded-l-lg placeholder:text-muted placeholder:font-sans placeholder:font-normal placeholder:text-base placeholder:tracking-normal"
                                 />
                                 <button
                                     type="submit"
