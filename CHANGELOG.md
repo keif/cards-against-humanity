@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.11.0](https://github.com/keif/cards-against-humanity/compare/v1.10.3...v1.11.0) (2026-12-15)
+
+
+### Features
+
+* **client:** add Umami analytics, remove GoatCounter ([980dcab](https://github.com/keif/cards-against-humanity/commit/980dcab42ef92f808e5d6043b31248038419d7ad))
+* **client:** scrub party codes from Umami page addresses ([970bbfd](https://github.com/keif/cards-against-humanity/commit/970bbfd88dd397c78053b0a50363cb30ef7fb845))
+* **client:** track anonymous game events in Umami ([45be4de](https://github.com/keif/cards-against-humanity/commit/45be4de4a40bb1a889596185632c61f35e2be30f))
+* **deploy:** default Umami website ID for production builds ([ed31c15](https://github.com/keif/cards-against-humanity/commit/ed31c1596d808d7a705a0e0aede910acfb6101a8))
+* **deploy:** pass Umami build args into the frontend image ([e4fb9d8](https://github.com/keif/cards-against-humanity/commit/e4fb9d8968f28688ce95635ef5502628727ff459))
+
+
+### Bug Fixes
+
+* **client:** count confirmed game starts; describe party codes in page addresses accurately ([4a76b7c](https://github.com/keif/cards-against-humanity/commit/4a76b7c69097dfc190448c264cd386727cad8d33))
+* **client:** count confirmed joins and ranked verdicts in Umami events ([ff6cf12](https://github.com/keif/cards-against-humanity/commit/ff6cf12b14fe7bcff18817305ba1290fa97ea1cd))
+* **client:** default the Umami script to the self-hosted instance ([8b04a3a](https://github.com/keif/cards-against-humanity/commit/8b04a3afdef18a9fbb361161ff668f5863f16346))
+* **deploy:** pin the app image name so rollback works across Compose versions ([5d70ccf](https://github.com/keif/cards-against-humanity/commit/5d70ccff12101fa39460e017faf019d5345d5ea9))
+* **deploy:** point Umami at the self-hosted instance ([cc1c329](https://github.com/keif/cards-against-humanity/commit/cc1c3298f05e30b14117e54655f27c4592d49be0))
+* **server:** keep a seated player's seat on a repeat join ([9821427](https://github.com/keif/cards-against-humanity/commit/982142704e00eb2c3bf63bb790577c5610dc185f))
+* tell a player when their house rules weren't used ([ad47975](https://github.com/keif/cards-against-humanity/commit/ad4797521b64aada7dd5cc398e8a40572748ad9e))
+
 ## [1.10.3](https://github.com/keif/cards-against-humanity/compare/v1.10.2...v1.10.3) (2026-12-14)
 
 
