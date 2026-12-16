@@ -1,15 +1,12 @@
 {
-  "short_name": "Phucking Cards",
   "name": "Phucking Cards - Free Online Party Game",
-  "icons": [
-    {
-      "src": "favicon.ico",
-      "sizes": "64x64 32x32 24x24 16x16",
-      "type": "image/x-icon"
-    }
-  ],
-  "start_url": ".",
+  "short_name": "Phucking Cards",
   "display": "standalone",
+  "start_url": "/",
+  "background_color": "#1B2B6B",
   "theme_color": "#1B2B6B",
-  "background_color": "#1B2B6B"
+  "icons": [
+    { "src": "/favicon.svg", "type": "image/svg+xml", "sizes": "any" },
+    { "src": "/favicon.ico", "type": "image/x-icon", "sizes": "16x16 32x32 48x48" }
+  ]
 }

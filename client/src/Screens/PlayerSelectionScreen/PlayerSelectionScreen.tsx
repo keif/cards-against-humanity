@@ -1,17 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 // Import SharedComponents
-import Bottom from '@/components/Bottom/Bottom';
 import CardCarousel, { RANK_LABELS } from '@/components/CardCarousel/CardCarousel';
 import DropCardSpace from '@/components/DropCardSpace/DropCardSpace';
-import Footer from '@/components/Footer/Footer';
 import HeaderMenu from '@/components/HeaderMenu/HeaderMenu';
 import Scoreboard from '@/components/Scoreboard/Scoreboard';
 import Button from '@/components/Button/Button';
 import ConfirmDialog, { ConfirmDialogProps } from '@/components/ConfirmDialog/ConfirmDialog';
-import Screen from '@/components/Screen/Screen';
 import Status from '@/components/Status/Status';
-import Top from '@/components/Top/Top';
+import { PlayArea, Table, Tray, TrayNote } from '@/components/Table/Table';
 
 // Import Helper Libraries
 import { ROUTE_PARAM } from '@/App';
@@ -106,13 +103,9 @@ const PlayerSelectionScreen = () => {
 		navigate(`/join`);
 	}
 
-	// roundRole: player
-	// roundState:
-	//    player-selecting -> player-waiting -> judge-selecting -> viewing-winner -> [player-selecting | judge-selecting]
-	//
-	// roundRole: judge
-	// roundState
-	//    judge-waiting -> judge-selecting -> viewing-winner -> [player-selecting]
+	// A round as each side sees it (both then start the next one):
+	//   player: player-selecting, player-waiting, judge-selecting, viewing-winner
+	//   judge:  judge-waiting, judge-selecting, viewing-winner
 
 	const [state, setState] = useState<RoundInterface>({
 		// get these on getRoundState
@@ -696,7 +689,7 @@ const PlayerSelectionScreen = () => {
 	}
 
 	return (
-		<Screen>
+		<Table>
 			{confirmDialog && <ConfirmDialog {...confirmDialog} onCancel={closeConfirm} />}
 
 			{/* Short-lived notices stack under the header. pointer-events-none lets drags reach the
@@ -746,7 +739,7 @@ const PlayerSelectionScreen = () => {
 
 			{dndBackend && (
 			<DndProvider backend={dndBackend} options={isTouchDevice ? touchBackendOptions : undefined}>
-				<Top className={state.roundState === VIEWING_WINNER ? 'winner' : ''}>
+				<PlayArea>
 					<HeaderMenu
 						text={state.headerText}
 						timeLeft={timeLeft}
@@ -819,8 +812,8 @@ const PlayerSelectionScreen = () => {
 							) : <Button className="mx-auto" onClick={restoreScreen} text="Next round" />}
 						</div>
 					)}
-				</Top>
-				<Bottom>
+				</PlayArea>
+				<Tray>
 					<Status message={state.directions} />
 					{state.gameConfig?.enabledRules?.seriousBusiness && state.roundState === JUDGE_SELECTING && state.roundRole === 'judge' && (
 						<div className="text-center p-2.5">
@@ -896,7 +889,7 @@ const PlayerSelectionScreen = () => {
 								: undefined
 						}
 					/>
-					<Footer>
+					<TrayNote>
 						<div className="flex items-center justify-center gap-2.5">
 							<span>Party code <span className="font-mono tracking-[0.14em] text-riso-yellow">{partyCode}</span></span>
 							<button
@@ -922,11 +915,11 @@ const PlayerSelectionScreen = () => {
 								</span>
 							)}
 						</div>
-					</Footer>
-				</Bottom>
+					</TrayNote>
+				</Tray>
 			</DndProvider>
 			)}
-		</Screen>
+		</Table>
 	);
 };
 

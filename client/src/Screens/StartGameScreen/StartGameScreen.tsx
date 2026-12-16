@@ -1,14 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
-import Bottom from '@/components/Bottom/Bottom';
 import Button from '@/components/Button/Button';
 import ConfirmDialog from '@/components/ConfirmDialog/ConfirmDialog';
 import Card, { LINK } from '@/components/Card/Card';
-import Footer from '@/components/Footer/Footer';
 import PlayerList from '@/components/PlayerList/PlayerList';
-import Screen from '@/components/Screen/Screen';
-import Title from '@/components/Title/Title';
-import Top from '@/components/Top/Top';
+import { PlayArea, Table, Tray, TrayHeading, TrayNote } from '@/components/Table/Table';
 import FooterSection from '../HomeScreen/FooterSection';
 import GameConfigModal from '@/components/GameConfigModal/GameConfigModal';
 
@@ -239,7 +235,7 @@ const StartGameScreen = () => {
 		return (
 			<div className="flex flex-col flex-1">
 				<div className="flex-1">
-					<Screen>
+					<Table>
 						<div className="max-w-[28rem] mx-auto px-4 py-16 text-center">
 							<p role="alert" className="m-0 mb-6 inline-flex items-start gap-2 text-left">
 								<span className="font-mono font-bold text-xs bg-error text-ink px-1.5 py-0.5 rounded-sm">REMOVED</span>
@@ -251,7 +247,7 @@ const StartGameScreen = () => {
 								</Link>
 							</div>
 						</div>
-					</Screen>
+					</Table>
 				</div>
 				<FooterSection />
 			</div>
@@ -262,7 +258,7 @@ const StartGameScreen = () => {
 		return (
 			<div className="flex flex-col flex-1">
 				<div className="flex-1">
-					<Screen>
+					<Table>
 					<div className="max-w-[28rem] mx-auto px-4 py-16 text-center">
 						<p role="alert" className="m-0 mb-6 inline-flex items-start gap-2 text-left">
 							<span className="font-mono font-bold text-xs bg-error text-ink px-1.5 py-0.5 rounded-sm">NOPE</span>
@@ -275,7 +271,7 @@ const StartGameScreen = () => {
 							<Link to="/" className="text-paper font-bold">Start a new party</Link>
 						</div>
 					</div>
-					</Screen>
+					</Table>
 				</div>
 				<FooterSection />
 			</div>
@@ -285,15 +281,15 @@ const StartGameScreen = () => {
 	return (
 		<div className="flex flex-col flex-1">
 			<div className="flex-1">
-				<Screen>
-					<Top>
+				<Table>
+					<PlayArea>
 						<p className="m-0 px-4 pt-4 text-center text-sm font-bold text-muted">
 							Send the code or this page's link to your friends. You need at least 3 people to play.
 						</p>
 						<Card cardType={LINK} link={partyCode} />
-					</Top>
-					<Bottom>
-						<Title text="Players Joined" />
+					</PlayArea>
+					<Tray>
+						<TrayHeading>Players Joined</TrayHeading>
 						<form className="mx-auto text-center max-w-[20rem]" onSubmit={handleFormSubmit}>
 							<PlayerList players={state.players} joined={state.joined} className="center"
 								playerIDs={state.playerIDs} currentPlayerID={state.currentPlayerID}
@@ -319,11 +315,11 @@ const StartGameScreen = () => {
 							)}
 							{state.joined ? renderStartButton() : renderButton()}
 						</form>
-						<Footer>
+						<TrayNote>
 							{state.players.length < 3 ? 'Need at least 3 players to start game' : 'Ready to start Game!'}
-						</Footer>
-					</Bottom>
-				</Screen>
+						</TrayNote>
+					</Tray>
+				</Table>
 			</div>
 			<FooterSection />
 			{removingID !== null && removingName !== undefined && partyCode && (

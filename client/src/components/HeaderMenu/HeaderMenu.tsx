@@ -53,15 +53,4 @@ const HeaderMenu = ({text, timeLeft, playerName, playerScore, onScoreClick, game
 	</div>
 );
 
-// function HamburgerMenu() {
-//   // Todo: add change class to bar* for animation
-//   return (
-//     <div className="hamburgerMenu">
-//       <div className="bar1"></div>
-//       <div className="bar2"></div>
-//       <div className="bar3"></div>
-//     </div>
-//   );
-// }
-
 export default HeaderMenu;
