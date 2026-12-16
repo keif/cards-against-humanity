@@ -23,6 +23,7 @@
   "author": "Keith Baker",
   "license": "MIT",
   "dependencies": {
+    "@fullybakedlabs/analytics": "git+https://github.com/FullyBakedLabs/analytics.git#v0.1.0",
     "@fontsource-variable/atkinson-hyperlegible-mono": "5.3.0",
     "@fontsource-variable/atkinson-hyperlegible-next": "5.3.0",
     "@fontsource-variable/bricolage-grotesque": "5.3.0",

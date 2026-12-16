@@ -5,7 +5,7 @@ import viteTsconfigPaths from 'vite-tsconfig-paths';
 import { visualizer } from 'rollup-plugin-visualizer';
 
 // https://vitejs.dev/config/
-export default defineConfig(({ command, mode }) => {
+export default defineConfig(({ mode }) => {
 	// Load env file based on `mode` in the current working directory.
 	// Set the third parameter to '' to load all env regardless of the `VITE_` prefix.
 	const env = loadEnv(mode, process.cwd(), '');
@@ -28,28 +28,6 @@ export default defineConfig(({ command, mode }) => {
 			__VITE_SERVER_URL__: JSON.stringify(env.VITE_SERVER_URL),
 		},
 		plugins: [
-			// Umami analytics: only injected in production builds when a website ID is set.
-			{
-				name: 'umami-analytics',
-				transformIndexHtml() {
-					if (command !== 'build' || !env.VITE_UMAMI_WEBSITE_ID) return;
-					return [
-						{
-							tag: 'script',
-							attrs: {
-								defer: true,
-								src: env.VITE_UMAMI_SRC || 'https://analytics.fullybakedlabs.com/script.js',
-								'data-website-id': env.VITE_UMAMI_WEBSITE_ID,
-								// Party codes are scrubbed from page addresses (see utils/analytics.ts).
-								'data-before-send': 'umamiBeforeSend',
-								'data-exclude-search': 'true',
-								'data-exclude-hash': 'true',
-							},
-							injectTo: 'head',
-						},
-					];
-				},
-			},
 			react({
 				include: ['**/*.tsx', '**/*.ts'],
 			}),

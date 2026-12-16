@@ -23,6 +23,9 @@ importers:
       '@fontsource-variable/bricolage-grotesque':
         specifier: 5.3.0
         version: 5.3.0
+      '@fullybakedlabs/analytics':
+        specifier: git+https://github.com/FullyBakedLabs/analytics.git#v0.1.0
+        version: git+https://github.com/FullyBakedLabs/analytics.git#075d8e3da6c73fa2b93d6ae57ae8086088b56063
       path-to-regexp:
         specifier: ^6.2.1
         version: 6.3.0
@@ -715,6 +718,11 @@ packages:
 
   '@fontsource-variable/bricolage-grotesque@5.3.0':
     resolution: {integrity: sha512-TLi9Q4hJjS2UvoTMRSS2nHu6c4R56lAw60NR9QYtVRCHn0XtsFpiEhNffZ8Glsoxu6wEEwLKBP8lb94J52PNBA==}
+
+  '@fullybakedlabs/analytics@git+https://github.com/FullyBakedLabs/analytics.git#075d8e3da6c73fa2b93d6ae57ae8086088b56063':
+    resolution: {commit: 075d8e3da6c73fa2b93d6ae57ae8086088b56063, repo: https://github.com/FullyBakedLabs/analytics.git, type: git}
+    version: 0.1.0
+    engines: {node: '>=22'}
 
   '@humanwhocodes/config-array@0.13.0':
     resolution: {integrity: sha512-DZLEEqFWQFiyK6h5YIeynKx7JlvCYWL0cImfSRXZ9l4Sg2efkFGTuFf6vzXjK1cq6IYkU+Eg/JizXw+TD2vRNw==}
@@ -3818,6 +3826,8 @@ snapshots:
   '@fontsource-variable/atkinson-hyperlegible-next@5.3.0': {}
 
   '@fontsource-variable/bricolage-grotesque@5.3.0': {}
+
+  '@fullybakedlabs/analytics@git+https://github.com/FullyBakedLabs/analytics.git#075d8e3da6c73fa2b93d6ae57ae8086088b56063': {}
 
   '@humanwhocodes/config-array@0.13.0':
     dependencies:

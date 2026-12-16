@@ -1,7 +1,12 @@
+# syntax=docker/dockerfile:1
 # Backend Production Dockerfile
 # Builds the backend and includes frontend static files
 
 FROM node:24-alpine AS deps
+
+# git is needed to install the git dependency (@fullybakedlabs/analytics).
+# Build with: --secret id=analytics_token,env=ANALYTICS_READ_TOKEN
+RUN apk add --no-cache git
 
 # Install pnpm
 RUN corepack enable && corepack prepare pnpm@10.21.0 --activate
@@ -14,7 +19,7 @@ COPY server/package.json ./server/
 COPY client/package.json ./client/
 
 # Install all dependencies
-RUN pnpm install --frozen-lockfile
+RUN --mount=type=secret,id=analytics_token sh -c 'test -s /run/secrets/analytics_token || { echo "analytics_token build secret is missing or empty (export ANALYTICS_READ_TOKEN)" >&2; exit 1; }; GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.https://x-access-token:$(cat /run/secrets/analytics_token)@github.com/.insteadOf" GIT_CONFIG_VALUE_0="https://github.com/" pnpm install --frozen-lockfile'
 
 # ===== Frontend Builder =====
 FROM node:24-alpine AS frontend-builder

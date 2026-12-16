@@ -10,19 +10,32 @@ echo "CAH Update Script"
 echo "================================"
 echo
 
+# The build installs a private package with a read-only token passed as a
+# compose build secret. That needs Compose v2 (`docker compose`) and the token
+# in the environment. Check both before anything is stopped.
+if ! docker compose version >/dev/null 2>&1; then
+    echo "Compose v2 is required (apt-get install docker-compose-plugin); v1 rejects build secrets." >&2
+    exit 1
+fi
+if [ -z "${ANALYTICS_READ_TOKEN:-}" ]; then
+    echo "ANALYTICS_READ_TOKEN is not set (the deploy workflow forwards it from the repo secret)." >&2
+    exit 1
+fi
+# An older Compose rejects `secrets: environment:` in the compose file. Parsing it
+# here catches that before the running container is stopped.
+if ! COMPOSE_CHECK=$(docker compose -f docker-compose.prod.yml config -q 2>&1); then
+    echo "This Compose version can't read docker-compose.prod.yml (build secrets need a recent docker-compose-plugin):" >&2
+    echo "$COMPOSE_CHECK" >&2
+    exit 1
+fi
+
 # Colors
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
-# Compose v2 ("docker compose") when installed, else the legacy v1 binary
-if docker compose version >/dev/null 2>&1; then
-    DC="docker compose"
-else
-    DC="docker-compose"
-fi
-COMPOSE="$DC -f docker-compose.prod.yml"
+COMPOSE="docker compose -f docker-compose.prod.yml"
 CONTAINER=cah-app             # container_name in docker-compose.prod.yml
 # Keeps the previous image referenced so cleanup can't delete it. Rollback
 # itself uses PREV_IMAGE_ID (immutable, captured by this run), so an
@@ -93,7 +106,7 @@ echo -e "${RED}✗ New container failed to start or never became healthy (timeou
 echo "Recent app logs from the failed container:"
 $COMPOSE logs --tail=50 app || true
 
-if [ -z "$PREV_IMAGE_ID" ] || [ -z "$IMAGE_NAME" ]; then
+if [ -z "$PREV_IMAGE_ID" ]; then
     echo -e "${RED}No previous image to roll back to. The app is down.${NC}"
     exit 1
 fi
