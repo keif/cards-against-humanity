@@ -188,7 +188,7 @@ const FooterSection: React.FC = () => {
                         >
                             CC BY-NC-SA 2.0
                         </a>.
-                        This open-source implementation is provided under the MIT License for educational and non-commercial use only.
+                        The code is open source under the MIT License. The card text is for non-commercial use only.
                     </p>
                 </div>
             </div>
