@@ -180,9 +180,6 @@ const LicenseScreen: React.FC = () => {
 				<p className="text-lg leading-relaxed mb-4">
 					"Cards Against Humanity" is a trademark of Cards Against Humanity LLC. This fan-made project is not affiliated with, endorsed by, or sponsored by Cards Against Humanity LLC.
 				</p>
-				<p className="text-lg leading-relaxed mb-4">
-					This implementation is provided for educational and non-commercial use only, in accordance with the CC BY-NC-SA 2.0 license under which the original game content is distributed.
-				</p>
 			</section>
 
 			<section className="mb-8">
