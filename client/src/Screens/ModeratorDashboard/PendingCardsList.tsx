@@ -43,7 +43,7 @@ const PendingCardsList: React.FC<PendingCardsListProps> = ({
 
 	return (
 		<>
-			<div className="flex gap-4 mb-6 p-4 bg-gray-50 rounded-lg md:flex-col">
+			<div className="flex flex-col gap-4 mb-6 p-4 bg-gray-50 rounded-lg md:flex-row">
 				<button
 					className="px-6 py-3 text-base font-bold border-none rounded-lg cursor-pointer transition-all bg-green-600 text-white hover:bg-[#45a049] hover:-translate-y-0.5 hover:shadow-[0_4px_12px_rgba(76,175,80,0.3)] disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
 					onClick={onBatchApprove}
@@ -60,7 +60,7 @@ const PendingCardsList: React.FC<PendingCardsListProps> = ({
 				</button>
 			</div>
 
-			<div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-6 md:grid-cols-1">
+			<div className="grid grid-cols-1 gap-6 md:grid-cols-[repeat(auto-fill,minmax(250px,1fr))]">
 				{cards.map(card => {
 					const isSelected = selectedCards.has(card.id);
 					const isDuplicate = (card.votes?.duplicateFlags || 0) > 0;
@@ -87,7 +87,7 @@ const PendingCardsList: React.FC<PendingCardsListProps> = ({
 								/>
 							</div>
 
-							<div className={`min-h-[280px] p-6 rounded-lg flex flex-col gap-4 relative ml-8 w-40 ${
+							<div className={`min-h-[280px] p-6 pt-10 rounded-lg flex flex-col gap-4 relative ml-8 w-40 ${
 								card.cardType === 'Q'
 									? 'bg-pink text-ink'
 									: 'bg-paper text-ink border-2 border-ink'
@@ -95,7 +95,7 @@ const PendingCardsList: React.FC<PendingCardsListProps> = ({
 								<div className="absolute top-2 right-2 px-3 py-1 rounded-xl text-xs font-bold bg-ink/10 text-ink">
 									{card.cardType === 'Q' ? 'Prompt' : 'Answer'}
 								</div>
-								<p className="text-lg leading-relaxed m-0">{card.text}</p>
+								<p className="text-lg leading-relaxed m-0 break-words">{card.text}</p>
 							</div>
 
 							<div className="mt-4 pt-4 border-t border-gray-200">
@@ -128,7 +128,7 @@ const PendingCardsList: React.FC<PendingCardsListProps> = ({
 
 			{showRejectModal && (
 				<div className="fixed top-0 left-0 right-0 bottom-0 bg-black/50 flex justify-center items-center z-[1000] animate-[fadeIn_0.2s_ease]" onClick={handleCancelReject}>
-					<div className="bg-white rounded-xl p-8 max-w-[500px] w-[90%] shadow-[0_8px_24px_rgba(0,0,0,0.2)] animate-[slideUp_0.3s_ease] md:w-[95%] md:p-6" onClick={(e) => e.stopPropagation()}>
+					<div className="bg-white rounded-xl p-6 max-w-[500px] w-[95%] max-h-[90vh] overflow-y-auto shadow-[0_8px_24px_rgba(0,0,0,0.2)] animate-[slideUp_0.3s_ease] md:w-[90%] md:p-8" onClick={(e) => e.stopPropagation()}>
 						<h2 className="mb-4 text-black">Reject Cards</h2>
 						<p className="mb-6 text-gray-600">Select a reason for rejecting {selectedCards.size} card(s):</p>
 
@@ -192,16 +192,16 @@ const PendingCardsList: React.FC<PendingCardsListProps> = ({
 							)}
 						</div>
 
-						<div className="flex gap-4 justify-end md:flex-col">
+						<div className="flex flex-col gap-4 md:flex-row md:justify-end">
 							<button
-								className="px-6 py-3 text-base font-bold border-none rounded-lg cursor-pointer transition-all bg-gray-100 text-gray-800 border-2 border-gray-300 hover:bg-gray-200 hover:border-gray-600 disabled:opacity-50 disabled:cursor-not-allowed md:w-full"
+								className="px-6 py-3 text-base font-bold border-none rounded-lg cursor-pointer transition-all bg-gray-100 text-gray-800 border-2 border-gray-300 hover:bg-gray-200 hover:border-gray-600 disabled:opacity-50 disabled:cursor-not-allowed"
 								onClick={handleCancelReject}
 								disabled={isBatchProcessing}
 							>
 								Cancel
 							</button>
 							<button
-								className="px-6 py-3 text-base font-bold border-none rounded-lg cursor-pointer transition-all bg-[#f44336] text-white hover:bg-[#da190b] hover:-translate-y-0.5 hover:shadow-[0_4px_12px_rgba(244,67,54,0.3)] disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none md:w-full"
+								className="px-6 py-3 text-base font-bold border-none rounded-lg cursor-pointer transition-all bg-[#f44336] text-white hover:bg-[#da190b] hover:-translate-y-0.5 hover:shadow-[0_4px_12px_rgba(244,67,54,0.3)] disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
 								onClick={handleConfirmReject}
 								disabled={isBatchProcessing || (rejectionReason === 'other' && !customReason.trim())}
 							>
