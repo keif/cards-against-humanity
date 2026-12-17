@@ -131,6 +131,22 @@ describe('ModeratorDashboard', () => {
 		expect(batchRejectCards).toHaveBeenLastCalledWith([1], reason, customReason);
 	});
 
+	it('keeps a card ticked while the list refreshes after approving', async () => {
+		vi.mocked(getCommunityCards).mockResolvedValue(cardsResponse(1, 2));
+		vi.mocked(batchApproveCards).mockResolvedValue({ success: true, approved: 1, failed: 0 });
+		await openDashboard();
+		fireEvent.click(screen.getAllByRole('checkbox')[0]);
+		let finishRefresh!: (value: ReturnType<typeof cardsResponse>) => void;
+		vi.mocked(getCommunityCards).mockReturnValue(new Promise(resolve => { finishRefresh = resolve; }));
+		click(/Approve Selected/);
+		await screen.findByText('Successfully approved 1 card(s)');
+
+		fireEvent.click(screen.getAllByRole('checkbox')[1]);
+		await act(async () => finishRefresh(cardsResponse(2)));
+
+		expect(screen.getByText('1 selected')).toBeInTheDocument();
+	});
+
 	describe('when another moderator handles a card', () => {
 		const otherModeratorLeaves = async (...ids: number[]) => {
 			vi.mocked(getCommunityCards).mockResolvedValue(cardsResponse(...ids));
@@ -150,6 +166,18 @@ describe('ModeratorDashboard', () => {
 			await otherModeratorLeaves(1);
 
 			expect(screen.getByText('1 selected')).toBeInTheDocument();
+		});
+
+		it('removes that card at once, before the list has reloaded', async () => {
+			await openDashboard();
+			click('Select All');
+
+			vi.mocked(getCommunityCards).mockReturnValue(new Promise(() => {}));
+			const notify = vi.mocked(onCardModerated).mock.lastCall![0];
+			await act(async () => notify({ cardIds: [2], status: 'approved' }));
+
+			expect(screen.getByText('1 selected')).toBeInTheDocument();
+			expect(screen.queryByText('Card 2')).not.toBeInTheDocument();
 		});
 
 		it('keeps an open reject pop-up and its typed reason', async () => {

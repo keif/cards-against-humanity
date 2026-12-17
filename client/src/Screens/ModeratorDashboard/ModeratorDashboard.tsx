@@ -149,9 +149,9 @@ const ModeratorDashboard: React.FC = () => {
 
 			showBatchResult('approved', result.approved, result.failed);
 
-			// Refresh data
-			await Promise.all([fetchStats(), fetchPendingCards()]);
+			// Clear before refreshing, so cards ticked during the refresh stay ticked
 			clearSelection();
+			await Promise.all([fetchStats(), fetchPendingCards()]);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : 'Failed to approve cards');
 			setTimeout(() => setError(null), 5000);
@@ -172,9 +172,9 @@ const ModeratorDashboard: React.FC = () => {
 
 			showBatchResult('rejected', result.rejected, result.failed);
 
-			// Refresh data
-			await Promise.all([fetchStats(), fetchPendingCards()]);
+			// Clear before refreshing, so cards ticked during the refresh stay ticked
 			clearSelection();
+			await Promise.all([fetchStats(), fetchPendingCards()]);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : 'Failed to reject cards');
 			setTimeout(() => setError(null), 5000);
@@ -187,8 +187,10 @@ const ModeratorDashboard: React.FC = () => {
 	useEffect(() => {
 		if (!isAuthenticated) return;
 
-		const handleCardModerated = () => {
-			// Refresh data when a card is moderated
+		const handleCardModerated = ({ cardIds }: { cardIds: number[] }) => {
+			// Remove handled cards at once, so they can't be acted on while the list reloads
+			setCards(prev => prev.filter(card => !cardIds.includes(card.id)));
+			setSelectedCards(prev => new Set([...prev].filter(id => !cardIds.includes(id))));
 			fetchStats();
 			fetchPendingCards();
 		};
