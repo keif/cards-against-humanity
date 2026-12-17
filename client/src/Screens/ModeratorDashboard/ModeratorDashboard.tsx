@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
 	promoteToModerator,
 	getModeratorStats,
@@ -54,7 +54,10 @@ const ModeratorDashboard: React.FC = () => {
 	}, []);
 
 	// Fetch pending cards
+	const latestFetch = useRef(0);
 	const fetchPendingCards = useCallback(async () => {
+		// Refreshes can overlap; only the newest may update the list
+		const fetchId = ++latestFetch.current;
 		try {
 			setIsLoading(true);
 			const response = await getCommunityCards({
@@ -62,14 +65,16 @@ const ModeratorDashboard: React.FC = () => {
 				sort: 'newest',
 				limit: 100 // Get more cards for moderation
 			});
+			if (fetchId !== latestFetch.current) return;
 			setCards(response.cards);
 			// Drop cards that are no longer pending, e.g. handled by another moderator
 			setSelectedCards(prev => new Set(response.cards.map(card => card.id).filter(id => prev.has(id))));
 			setLoadError(null);
 		} catch (err) {
+			if (fetchId !== latestFetch.current) return;
 			setLoadError(err instanceof Error ? err.message : 'Failed to load cards');
 		} finally {
-			setIsLoading(false);
+			if (fetchId === latestFetch.current) setIsLoading(false);
 		}
 	}, []);
 
@@ -127,10 +132,8 @@ const ModeratorDashboard: React.FC = () => {
 
 	// Report both counts, since a batch can partly fail
 	const showBatchResult = (verb: 'approved' | 'rejected', done: number, failed: number) => {
-		if (done > 0) {
-			setSuccessMessage(`Successfully ${verb} ${done} card(s)`);
-			setTimeout(() => setSuccessMessage(null), 3000);
-		}
+		setSuccessMessage(done > 0 ? `Successfully ${verb} ${done} card(s)` : null);
+		if (done > 0) setTimeout(() => setSuccessMessage(null), 3000);
 		if (failed > 0) {
 			setError(`${failed} card(s) couldn't be ${verb}`);
 			setTimeout(() => setError(null), 5000);

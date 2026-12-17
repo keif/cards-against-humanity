@@ -110,6 +110,21 @@ describe('ModeratorDashboard', () => {
 		expect(screen.queryByText(/Successfully/)).not.toBeInTheDocument();
 	});
 
+	it('replaces an earlier success message when the next batch fails', async () => {
+		vi.mocked(batchApproveCards)
+			.mockResolvedValueOnce({ success: true, approved: 1, failed: 0 })
+			.mockResolvedValueOnce({ success: true, approved: 0, failed: 1 });
+		await openDashboard();
+		click('Select All');
+		click(/Approve Selected/);
+		await screen.findByText('Successfully approved 1 card(s)');
+		click('Select All');
+		click(/Approve Selected/);
+
+		await screen.findByText("1 card(s) couldn't be approved");
+		expect(screen.queryByText(/Successfully/)).not.toBeInTheDocument();
+	});
+
 	// These must match RejectionReason in server/src/types/moderation.ts.
 	it.each([
 		['Inappropriate Content', 'offensive', undefined],
@@ -177,6 +192,20 @@ describe('ModeratorDashboard', () => {
 			await act(async () => notify({ cardIds: [2], status: 'approved' }));
 
 			expect(screen.getByText('1 selected')).toBeInTheDocument();
+			expect(screen.queryByText('Card 2')).not.toBeInTheDocument();
+		});
+
+		it('ignores an older refresh that finishes after a newer one', async () => {
+			await openDashboard();
+			const notify = vi.mocked(onCardModerated).mock.lastCall![0];
+			let finishOldRefresh!: (value: ReturnType<typeof cardsResponse>) => void;
+			vi.mocked(getCommunityCards).mockReturnValueOnce(new Promise(resolve => { finishOldRefresh = resolve; }));
+			await act(async () => notify({ cardIds: [3], status: 'approved' }));
+			vi.mocked(getCommunityCards).mockResolvedValue(cardsResponse(1));
+			await act(async () => notify({ cardIds: [2], status: 'approved' }));
+
+			await act(async () => finishOldRefresh(cardsResponse(1, 2)));
+
 			expect(screen.queryByText('Card 2')).not.toBeInTheDocument();
 		});
 
