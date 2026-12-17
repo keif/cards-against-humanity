@@ -19,7 +19,7 @@ const PendingCardsList: React.FC<PendingCardsListProps> = ({
 	isBatchProcessing
 }) => {
 	const [showRejectModal, setShowRejectModal] = useState(false);
-	const [rejectionReason, setRejectionReason] = useState<RejectionReason>('low-quality');
+	const [rejectionReason, setRejectionReason] = useState<RejectionReason>('poor_grammar');
 	const [customReason, setCustomReason] = useState('');
 
 	const handleRejectClick = () => {
@@ -28,17 +28,17 @@ const PendingCardsList: React.FC<PendingCardsListProps> = ({
 	};
 
 	const handleConfirmReject = () => {
-		const finalCustomReason = rejectionReason === 'other' ? customReason : undefined;
+		const finalCustomReason = rejectionReason === 'custom' ? customReason : undefined;
 		onBatchReject(rejectionReason, finalCustomReason);
 		setShowRejectModal(false);
 		setCustomReason('');
-		setRejectionReason('low-quality');
+		setRejectionReason('poor_grammar');
 	};
 
 	const handleCancelReject = () => {
 		setShowRejectModal(false);
 		setCustomReason('');
-		setRejectionReason('low-quality');
+		setRejectionReason('poor_grammar');
 	};
 
 	return (
@@ -136,8 +136,8 @@ const PendingCardsList: React.FC<PendingCardsListProps> = ({
 							<label className="flex items-center gap-2 px-3 py-3 border-2 border-gray-300 rounded-lg cursor-pointer transition-all hover:bg-gray-100 hover:border-gray-600">
 								<input
 									type="radio"
-									value="inappropriate"
-									checked={rejectionReason === 'inappropriate'}
+									value="offensive"
+									checked={rejectionReason === 'offensive'}
 									onChange={(e) => setRejectionReason(e.target.value as RejectionReason)}
 									className="w-[18px] h-[18px] cursor-pointer"
 								/>
@@ -158,8 +158,8 @@ const PendingCardsList: React.FC<PendingCardsListProps> = ({
 							<label className="flex items-center gap-2 px-3 py-3 border-2 border-gray-300 rounded-lg cursor-pointer transition-all hover:bg-gray-100 hover:border-gray-600">
 								<input
 									type="radio"
-									value="low-quality"
-									checked={rejectionReason === 'low-quality'}
+									value="poor_grammar"
+									checked={rejectionReason === 'poor_grammar'}
 									onChange={(e) => setRejectionReason(e.target.value as RejectionReason)}
 									className="w-[18px] h-[18px] cursor-pointer"
 								/>
@@ -169,15 +169,15 @@ const PendingCardsList: React.FC<PendingCardsListProps> = ({
 							<label className="flex items-center gap-2 px-3 py-3 border-2 border-gray-300 rounded-lg cursor-pointer transition-all hover:bg-gray-100 hover:border-gray-600">
 								<input
 									type="radio"
-									value="other"
-									checked={rejectionReason === 'other'}
+									value="custom"
+									checked={rejectionReason === 'custom'}
 									onChange={(e) => setRejectionReason(e.target.value as RejectionReason)}
 									className="w-[18px] h-[18px] cursor-pointer"
 								/>
 								Other
 							</label>
 
-							{rejectionReason === 'other' && (
+							{rejectionReason === 'custom' && (
 								<div className="mt-2 flex flex-col gap-2">
 									<label htmlFor="custom-reason" className="font-bold text-gray-800">Custom Reason:</label>
 									<textarea
@@ -203,7 +203,7 @@ const PendingCardsList: React.FC<PendingCardsListProps> = ({
 							<button
 								className="px-6 py-3 text-base font-bold border-none rounded-lg cursor-pointer transition-all bg-[#f44336] text-white hover:bg-[#da190b] hover:-translate-y-0.5 hover:shadow-[0_4px_12px_rgba(244,67,54,0.3)] disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
 								onClick={handleConfirmReject}
-								disabled={isBatchProcessing || (rejectionReason === 'other' && !customReason.trim())}
+								disabled={selectedCards.size === 0 || isBatchProcessing || (rejectionReason === 'custom' && !customReason.trim())}
 							>
 								{isBatchProcessing ? 'Processing...' : 'Confirm Reject'}
 							</button>

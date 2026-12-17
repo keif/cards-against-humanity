@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
 	promoteToModerator,
 	getModeratorStats,
@@ -16,6 +16,7 @@ import {
 	RejectionReason,
 	VoteStats
 } from '@/types';
+import { SERVER_URL } from '@/constants/serverUrl';
 import ModeratorStatsDisplay from './ModeratorStatsDisplay';
 import PendingCardsList from './PendingCardsList';
 
@@ -31,6 +32,7 @@ const ModeratorDashboard: React.FC = () => {
 	const [cards, setCards] = useState<PendingCard[]>([]);
 	const [selectedCards, setSelectedCards] = useState<Set<number>>(new Set());
 	const [isLoading, setIsLoading] = useState(false);
+	const [loadError, setLoadError] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -52,7 +54,10 @@ const ModeratorDashboard: React.FC = () => {
 	}, []);
 
 	// Fetch pending cards
+	const latestFetch = useRef(0);
 	const fetchPendingCards = useCallback(async () => {
+		// Refreshes can overlap; only the newest may update the list
+		const fetchId = ++latestFetch.current;
 		try {
 			setIsLoading(true);
 			const response = await getCommunityCards({
@@ -60,12 +65,16 @@ const ModeratorDashboard: React.FC = () => {
 				sort: 'newest',
 				limit: 100 // Get more cards for moderation
 			});
+			if (fetchId !== latestFetch.current) return;
 			setCards(response.cards);
-			setError(null);
+			// Drop cards that are no longer pending, e.g. handled by another moderator
+			setSelectedCards(prev => new Set(response.cards.map(card => card.id).filter(id => prev.has(id))));
+			setLoadError(null);
 		} catch (err) {
-			setError(err instanceof Error ? err.message : 'Failed to load cards');
+			if (fetchId !== latestFetch.current) return;
+			setLoadError(err instanceof Error ? err.message : 'Failed to load cards');
 		} finally {
-			setIsLoading(false);
+			if (fetchId === latestFetch.current) setIsLoading(false);
 		}
 	}, []);
 
@@ -77,7 +86,6 @@ const ModeratorDashboard: React.FC = () => {
 
 		try {
 			// Initialize session first to ensure cookies are set
-			const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? 'http://localhost:8080';
 			await fetch(`${SERVER_URL}/session`, {
 				credentials: 'include',
 				headers: {
@@ -122,6 +130,16 @@ const ModeratorDashboard: React.FC = () => {
 		setSelectedCards(new Set());
 	};
 
+	// Report both counts, since a batch can partly fail
+	const showBatchResult = (verb: 'approved' | 'rejected', done: number, failed: number) => {
+		setSuccessMessage(done > 0 ? `Successfully ${verb} ${done} card(s)` : null);
+		if (done > 0) setTimeout(() => setSuccessMessage(null), 3000);
+		if (failed > 0) {
+			setError(`${failed} card(s) couldn't be ${verb}`);
+			setTimeout(() => setError(null), 5000);
+		}
+	};
+
 	// Handle batch approve
 	const handleBatchApprove = async () => {
 		if (selectedCards.size === 0) return;
@@ -132,12 +150,11 @@ const ModeratorDashboard: React.FC = () => {
 		try {
 			const result = await batchApproveCards(Array.from(selectedCards));
 
-			setSuccessMessage(`Successfully approved ${result.processed} card(s)`);
-			setTimeout(() => setSuccessMessage(null), 3000);
+			showBatchResult('approved', result.approved, result.failed);
 
-			// Refresh data
-			await Promise.all([fetchStats(), fetchPendingCards()]);
+			// Clear before refreshing, so cards ticked during the refresh stay ticked
 			clearSelection();
+			await Promise.all([fetchStats(), fetchPendingCards()]);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : 'Failed to approve cards');
 			setTimeout(() => setError(null), 5000);
@@ -156,12 +173,11 @@ const ModeratorDashboard: React.FC = () => {
 		try {
 			const result = await batchRejectCards(Array.from(selectedCards), reason, customReason);
 
-			setSuccessMessage(`Successfully rejected ${result.processed} card(s)`);
-			setTimeout(() => setSuccessMessage(null), 3000);
+			showBatchResult('rejected', result.rejected, result.failed);
 
-			// Refresh data
-			await Promise.all([fetchStats(), fetchPendingCards()]);
+			// Clear before refreshing, so cards ticked during the refresh stay ticked
 			clearSelection();
+			await Promise.all([fetchStats(), fetchPendingCards()]);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : 'Failed to reject cards');
 			setTimeout(() => setError(null), 5000);
@@ -174,8 +190,10 @@ const ModeratorDashboard: React.FC = () => {
 	useEffect(() => {
 		if (!isAuthenticated) return;
 
-		const handleCardModerated = () => {
-			// Refresh data when a card is moderated
+		const handleCardModerated = ({ cardIds }: { cardIds: number[] }) => {
+			// Remove handled cards at once, so they can't be acted on while the list reloads
+			setCards(prev => prev.filter(card => !cardIds.includes(card.id)));
+			setSelectedCards(prev => new Set([...prev].filter(id => !cardIds.includes(id))));
 			fetchStats();
 			fetchPendingCards();
 		};
@@ -250,6 +268,12 @@ const ModeratorDashboard: React.FC = () => {
 				<p className="text-lg text-gray-600">Manage community-submitted cards</p>
 			</header>
 
+			{loadError && (
+				<div className="bg-[#f44336] text-white p-4 rounded-lg mb-4 text-center font-bold animate-[slideIn_0.3s_ease]">
+					{loadError}
+				</div>
+			)}
+
 			{error && (
 				<div className="bg-[#f44336] text-white p-4 rounded-lg mb-4 text-center font-bold animate-[slideIn_0.3s_ease]">
 					{error}
@@ -294,7 +318,7 @@ const ModeratorDashboard: React.FC = () => {
 					</div>
 				</div>
 
-				{isLoading ? (
+				{isLoading && cards.length === 0 ? (
 					<div className="text-center py-12 text-xl text-gray-600">Loading pending cards...</div>
 				) : cards.length === 0 ? (
 					<div className="text-center py-12 text-xl text-gray-600">

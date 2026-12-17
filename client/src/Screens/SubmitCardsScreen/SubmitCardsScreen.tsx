@@ -2,8 +2,7 @@ import React, { useState } from 'react';
 import DocumentationLayout from '../../components/DocumentationLayout/DocumentationLayout';
 import { Link } from 'react-router-dom';
 import { plainText } from '@/components/Card/Card';
-
-const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? 'http://localhost:8080';
+import { SERVER_URL } from '@/constants/serverUrl';
 
 interface SubmissionResult {
 	success: boolean;

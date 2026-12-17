@@ -9,15 +9,11 @@ import {
 	SortOption,
 	CardTypeFilter,
 	ModeratorStats,
-	BatchOperationResult,
+	BatchApproveResult,
+	BatchRejectResult,
 	RejectionReason
 } from "@/types";
-
-// In production, use same origin (nginx proxies to backend)
-// In development, use VITE_SERVER_URL or localhost
-const SERVER_URL = import.meta.env.PROD
-	? window.location.origin
-	: (import.meta.env.VITE_SERVER_URL ?? 'http://localhost:8080');
+import { SERVER_URL } from "@/constants/serverUrl";
 
 // Initialize session via HTTP request before connecting socket
 // This ensures the session cookie is set before Socket.IO connects
@@ -487,7 +483,7 @@ export async function getModeratorStats(): Promise<ModeratorStats> {
  * @param cardIds - Array of card IDs to approve
  * @returns Promise with batch operation result
  */
-export async function batchApproveCards(cardIds: number[]): Promise<BatchOperationResult> {
+export async function batchApproveCards(cardIds: number[]): Promise<BatchApproveResult> {
 	const response = await fetch(`${SERVER_URL}/api/cards/moderator/batch-approve`, {
 		method: 'POST',
 		credentials: 'include',
@@ -517,7 +513,7 @@ export async function batchRejectCards(
 	cardIds: number[],
 	reason: RejectionReason,
 	customReason?: string
-): Promise<BatchOperationResult> {
+): Promise<BatchRejectResult> {
 	const response = await fetch(`${SERVER_URL}/api/cards/moderator/batch-reject`, {
 		method: 'POST',
 		credentials: 'include',
@@ -538,9 +534,9 @@ export async function batchRejectCards(
 
 /**
  * Subscribe to card moderation events (approval/rejection)
- * @param callback - Function called when card is moderated
+ * @param callback - Function called when cards are moderated
  */
-export function onCardModerated(callback: (data: { cardId: number; status: string }) => void) {
+export function onCardModerated(callback: (data: { cardIds: number[]; status: 'approved' | 'rejected' }) => void) {
 	socket.on('cardModerated', callback);
 }
 
