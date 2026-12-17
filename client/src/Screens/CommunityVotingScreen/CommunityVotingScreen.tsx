@@ -170,9 +170,9 @@ const CommunityVotingScreen: React.FC = () => {
 	};
 
 	return (
-		<div className="max-w-[1200px] mx-auto p-8 min-h-screen md:p-4">
+		<div className="w-full max-w-[1200px] mx-auto p-4 min-h-screen md:p-8">
 			<header className="text-center mb-8">
-				<h1 className="text-4xl mb-2 text-black md:text-[1.8rem]">Community Card Review</h1>
+				<h1 className="text-[1.8rem] mb-2 text-black md:text-4xl">Community Card Review</h1>
 				<p className="text-lg text-gray-600">Vote on submitted cards to help moderators decide what to approve!</p>
 			</header>
 
@@ -182,7 +182,7 @@ const CommunityVotingScreen: React.FC = () => {
 				</div>
 			)}
 
-			<div className="flex gap-8 justify-center mb-8 p-6 bg-gray-100 rounded-xl md:flex-col md:gap-4">
+			<div className="flex flex-col gap-4 justify-center mb-8 p-6 bg-gray-100 rounded-xl md:flex-row md:gap-8">
 				<div className="flex flex-col gap-2">
 					<label htmlFor="card-type-filter" className="font-bold text-sm text-gray-800">Card Type:</label>
 					<select
