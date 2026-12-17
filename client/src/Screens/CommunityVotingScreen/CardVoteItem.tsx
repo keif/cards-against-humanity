@@ -33,8 +33,8 @@ const CardVoteItem: React.FC<CardVoteItemProps> = ({
 	const isDuplicateFlagged = userVote?.voted && userVote.voteType === 'duplicate';
 
 	return (
-		<div className="bg-white border-2 border-gray-300 rounded-xl p-6 flex gap-8 items-stretch transition-shadow hover:shadow-[0_4px_12px_rgba(0,0,0,0.1)] md:flex-col">
-			<div className={`flex-1 min-h-[150px] p-6 rounded-lg flex flex-col gap-4 relative ${
+		<div className="bg-white border-2 border-gray-300 rounded-xl p-6 flex flex-col gap-8 items-stretch transition-shadow hover:shadow-[0_4px_12px_rgba(0,0,0,0.1)] md:flex-row">
+			<div className={`flex-1 min-w-0 min-h-[150px] p-6 pt-10 rounded-lg flex flex-col gap-4 relative ${
 				card.cardType === 'Q'
 					? 'bg-pink text-ink'
 					: 'bg-paper text-ink border-2 border-ink'
@@ -42,10 +42,10 @@ const CardVoteItem: React.FC<CardVoteItemProps> = ({
 				<div className="absolute top-2 right-2 px-3 py-1 rounded-xl text-xs font-bold bg-ink/10 text-ink">
 					{card.cardType === 'Q' ? 'Prompt' : 'Answer'}
 				</div>
-				<p className="text-lg leading-relaxed m-0">{card.text}</p>
+				<p className="text-lg leading-relaxed m-0 break-words">{card.text}</p>
 			</div>
 
-			<div className="flex flex-col gap-4 min-w-[250px] md:min-w-full">
+			<div className="flex flex-col gap-4 md:min-w-[250px]">
 				<div className="flex flex-wrap gap-3 p-4 bg-gray-50 rounded-lg">
 					<span className="inline-flex items-center gap-1 text-[0.95rem] font-semibold px-2 py-1 rounded bg-white text-green-600">
 						👍 {card.votes?.upvotes || 0}
@@ -63,7 +63,7 @@ const CardVoteItem: React.FC<CardVoteItemProps> = ({
 					)}
 				</div>
 
-				<div className="flex flex-col gap-2 md:flex-row">
+				<div className="flex flex-col gap-2">
 					<button
 						className={`px-4 py-3 text-base font-bold border-2 rounded-lg cursor-pointer transition-all flex items-center justify-center gap-2 ${
 							isUpvoted
