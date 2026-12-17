@@ -16,6 +16,7 @@ import {
 	RejectionReason,
 	VoteStats
 } from '@/types';
+import { SERVER_URL } from '@/constants/serverUrl';
 import ModeratorStatsDisplay from './ModeratorStatsDisplay';
 import PendingCardsList from './PendingCardsList';
 
@@ -31,6 +32,7 @@ const ModeratorDashboard: React.FC = () => {
 	const [cards, setCards] = useState<PendingCard[]>([]);
 	const [selectedCards, setSelectedCards] = useState<Set<number>>(new Set());
 	const [isLoading, setIsLoading] = useState(false);
+	const [loadError, setLoadError] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -61,9 +63,11 @@ const ModeratorDashboard: React.FC = () => {
 				limit: 100 // Get more cards for moderation
 			});
 			setCards(response.cards);
-			setError(null);
+			// Drop cards that are no longer pending, e.g. handled by another moderator
+			setSelectedCards(prev => new Set(response.cards.map(card => card.id).filter(id => prev.has(id))));
+			setLoadError(null);
 		} catch (err) {
-			setError(err instanceof Error ? err.message : 'Failed to load cards');
+			setLoadError(err instanceof Error ? err.message : 'Failed to load cards');
 		} finally {
 			setIsLoading(false);
 		}
@@ -77,7 +81,6 @@ const ModeratorDashboard: React.FC = () => {
 
 		try {
 			// Initialize session first to ensure cookies are set
-			const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? 'http://localhost:8080';
 			await fetch(`${SERVER_URL}/session`, {
 				credentials: 'include',
 				headers: {
@@ -122,6 +125,18 @@ const ModeratorDashboard: React.FC = () => {
 		setSelectedCards(new Set());
 	};
 
+	// Report both counts, since a batch can partly fail
+	const showBatchResult = (verb: 'approved' | 'rejected', done: number, failed: number) => {
+		if (done > 0) {
+			setSuccessMessage(`Successfully ${verb} ${done} card(s)`);
+			setTimeout(() => setSuccessMessage(null), 3000);
+		}
+		if (failed > 0) {
+			setError(`${failed} card(s) couldn't be ${verb}`);
+			setTimeout(() => setError(null), 5000);
+		}
+	};
+
 	// Handle batch approve
 	const handleBatchApprove = async () => {
 		if (selectedCards.size === 0) return;
@@ -132,8 +147,7 @@ const ModeratorDashboard: React.FC = () => {
 		try {
 			const result = await batchApproveCards(Array.from(selectedCards));
 
-			setSuccessMessage(`Successfully approved ${result.processed} card(s)`);
-			setTimeout(() => setSuccessMessage(null), 3000);
+			showBatchResult('approved', result.approved, result.failed);
 
 			// Refresh data
 			await Promise.all([fetchStats(), fetchPendingCards()]);
@@ -156,8 +170,7 @@ const ModeratorDashboard: React.FC = () => {
 		try {
 			const result = await batchRejectCards(Array.from(selectedCards), reason, customReason);
 
-			setSuccessMessage(`Successfully rejected ${result.processed} card(s)`);
-			setTimeout(() => setSuccessMessage(null), 3000);
+			showBatchResult('rejected', result.rejected, result.failed);
 
 			// Refresh data
 			await Promise.all([fetchStats(), fetchPendingCards()]);
@@ -250,6 +263,12 @@ const ModeratorDashboard: React.FC = () => {
 				<p className="text-lg text-gray-600">Manage community-submitted cards</p>
 			</header>
 
+			{loadError && (
+				<div className="bg-[#f44336] text-white p-4 rounded-lg mb-4 text-center font-bold animate-[slideIn_0.3s_ease]">
+					{loadError}
+				</div>
+			)}
+
 			{error && (
 				<div className="bg-[#f44336] text-white p-4 rounded-lg mb-4 text-center font-bold animate-[slideIn_0.3s_ease]">
 					{error}
@@ -294,7 +313,7 @@ const ModeratorDashboard: React.FC = () => {
 					</div>
 				</div>
 
-				{isLoading ? (
+				{isLoading && cards.length === 0 ? (
 					<div className="text-center py-12 text-xl text-gray-600">Loading pending cards...</div>
 				) : cards.length === 0 ? (
 					<div className="text-center py-12 text-xl text-gray-600">

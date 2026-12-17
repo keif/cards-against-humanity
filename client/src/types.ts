@@ -83,14 +83,20 @@ export interface ModeratorStats {
 	approvalRate: number;
 }
 
-export interface BatchOperationResult {
+export interface BatchApproveResult {
 	success: boolean;
-	processed: number;
+	approved: number;
 	failed: number;
-	errors?: Array<{ cardId: number; error: string }>;
 }
 
-export type RejectionReason = 'inappropriate' | 'duplicate' | 'low-quality' | 'other';
+export interface BatchRejectResult {
+	success: boolean;
+	rejected: number;
+	failed: number;
+}
+
+// The server rejects any value missing from RejectionReason in server/src/types/moderation.ts
+export type RejectionReason = 'offensive' | 'duplicate' | 'poor_grammar' | 'custom';
 
 // Game Configuration Types
 export interface GameConfig {

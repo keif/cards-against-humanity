@@ -572,6 +572,8 @@ router.post('/approve/:id', requireModerator, async (req: Request, res: Response
 		// Clean up vote data
 		await voteService.cleanupVoteData(cardId);
 
+		io.emit('cardModerated', { cardIds: [cardId], status: 'approved' });
+
 		logger.info('Card approved via API', { cardId, moderatorId });
 
 		res.json({
@@ -643,6 +645,8 @@ router.post('/reject/:id', requireModerator, async (req: Request, res: Response)
 
 		// Clean up vote data
 		await voteService.cleanupVoteData(cardId);
+
+		io.emit('cardModerated', { cardIds: [cardId], status: 'rejected' });
 
 		logger.info('Card rejected via API', { cardId, moderatorId: modId, reason, customReason });
 
@@ -763,6 +767,11 @@ router.post('/moderator/batch-approve', requireModerator, async (req: Request, r
 			}
 		}
 
+		// One event per batch, so each open dashboard refreshes once
+		if (results.approved.length > 0) {
+			io.emit('cardModerated', { cardIds: results.approved, status: 'approved' });
+		}
+
 		logger.info('Batch approval completed', {
 			moderatorId,
 			approved: results.approved.length,
@@ -848,6 +857,10 @@ router.post('/moderator/batch-reject', requireModerator, async (req: Request, re
 					error: error instanceof Error ? error.message : 'Unknown error'
 				});
 			}
+		}
+
+		if (results.rejected.length > 0) {
+			io.emit('cardModerated', { cardIds: results.rejected, status: 'rejected' });
 		}
 
 		logger.info('Batch rejection completed', {

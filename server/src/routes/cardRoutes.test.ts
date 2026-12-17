@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import express from 'express';
-import cardRoutes from './cardRoutes';
+import cardRoutes, { createCardRouter } from './cardRoutes';
 import { createTestApp, createTestAgent } from '@/test/testUtils';
 import type { CardService } from '@/services/cardService';
 
@@ -1265,6 +1265,50 @@ describe('Card Routes', () => {
         });
 
         expect(res.status).toBe(400);
+      });
+    });
+
+    describe('cardModerated event', () => {
+      const emit = vi.fn();
+
+      const createModerator = async () => {
+        const modAgent = createTestAgent(createTestApp(createCardRouter({ emit } as any)));
+        await modAgent.post('/auth/promote', { adminKey: 'test-admin-key' });
+        return modAgent;
+      };
+
+      it.each([
+        ['/approve/123', {}, [123], 'approved'],
+        ['/reject/123', { reason: 'spam' }, [123], 'rejected'],
+        ['/moderator/batch-approve', { cardIds: [123, 456] }, [123, 456], 'approved'],
+        ['/moderator/batch-reject', { cardIds: [123, 456], reason: 'spam' }, [123, 456], 'rejected'],
+      ])('should tell other moderators once after %s', async (path, body, cardIds, status) => {
+        (mockCardService.approveUserCard as any).mockResolvedValue(undefined);
+        (mockCardService.rejectUserCard as any).mockResolvedValue(undefined);
+
+        const res = await (await createModerator()).post(path, body);
+
+        expect(res.status).toBe(200);
+        expect(emit).toHaveBeenCalledTimes(1);
+        expect(emit).toHaveBeenCalledWith('cardModerated', { cardIds, status });
+      });
+
+      it('should list only the cards that were handled', async () => {
+        (mockCardService.approveUserCard as any)
+          .mockRejectedValueOnce(new Error('Card not found'))
+          .mockResolvedValueOnce(undefined);
+
+        await (await createModerator()).post('/moderator/batch-approve', { cardIds: [123, 456] });
+
+        expect(emit).toHaveBeenCalledWith('cardModerated', { cardIds: [456], status: 'approved' });
+      });
+
+      it('should stay quiet when every card failed', async () => {
+        (mockCardService.rejectUserCard as any).mockRejectedValue(new Error('Card not found'));
+
+        await (await createModerator()).post('/moderator/batch-reject', { cardIds: [123], reason: 'spam' });
+
+        expect(emit).not.toHaveBeenCalled();
       });
     });
 
