@@ -9,14 +9,14 @@ const ModeratorStatsDisplay: React.FC<ModeratorStatsDisplayProps> = ({ stats }) 
 	// Defensive check - should never happen with proper flow, but prevents crash
 	if (!stats) {
 		return (
-			<div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-6 mb-8">
+			<div className="grid grid-cols-1 md:grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-6 mb-8">
 				<div className="text-center py-12 text-xl text-gray-600">Loading statistics...</div>
 			</div>
 		);
 	}
 
 	return (
-		<div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-6 mb-8 md:grid-cols-1">
+		<div className="grid grid-cols-1 md:grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-6 mb-8">
 			<div className="bg-white border-2 border-gray-300 rounded-xl p-6 shadow-[0_2px_8px_rgba(0,0,0,0.05)] transition-all hover:-translate-y-0.5 hover:shadow-[0_4px_12px_rgba(0,0,0,0.1)]">
 				<div className="mb-4">
 					<h3 className="text-xl text-gray-800">Pending Review</h3>

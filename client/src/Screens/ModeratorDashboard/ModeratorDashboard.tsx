@@ -201,9 +201,9 @@ const ModeratorDashboard: React.FC = () => {
 	// Authentication screen
 	if (!isAuthenticated) {
 		return (
-			<div className="max-w-[1400px] mx-auto p-8 min-h-screen bg-gray-100">
+			<div className="w-full max-w-[1400px] mx-auto p-4 min-h-screen bg-gray-100 md:p-8">
 				<div className="flex justify-center items-center min-h-screen">
-					<div className="bg-white border-2 border-gray-300 rounded-xl p-12 max-w-[500px] w-full shadow-[0_4px_12px_rgba(0,0,0,0.1)]">
+					<div className="bg-white border-2 border-gray-300 rounded-xl p-6 md:p-12 max-w-[500px] w-full shadow-[0_4px_12px_rgba(0,0,0,0.1)]">
 						<h1 className="text-3xl mb-2 text-black text-center">Moderator Access</h1>
 						<p className="text-center text-gray-600 mb-8">Enter the admin key to access the moderator dashboard</p>
 
@@ -244,9 +244,9 @@ const ModeratorDashboard: React.FC = () => {
 
 	// Main dashboard
 	return (
-		<div className="max-w-[1400px] mx-auto p-8 min-h-screen bg-gray-100 md:p-4">
+		<div className="w-full max-w-[1400px] mx-auto p-4 min-h-screen bg-gray-100 md:p-8">
 			<header className="text-center mb-8 bg-white p-8 rounded-xl shadow-[0_2px_8px_rgba(0,0,0,0.05)]">
-				<h1 className="text-4xl mb-2 text-black md:text-[1.8rem]">Moderator Dashboard</h1>
+				<h1 className="text-[1.8rem] mb-2 text-black md:text-4xl">Moderator Dashboard</h1>
 				<p className="text-lg text-gray-600">Manage community-submitted cards</p>
 			</header>
 
@@ -264,10 +264,10 @@ const ModeratorDashboard: React.FC = () => {
 
 			<ModeratorStatsDisplay stats={stats} />
 
-			<div className="bg-white rounded-xl p-8 shadow-[0_2px_8px_rgba(0,0,0,0.05)]">
-				<div className="flex justify-between items-center mb-6 flex-wrap gap-4 md:flex-col md:items-start">
+			<div className="bg-white rounded-xl p-4 md:p-8 shadow-[0_2px_8px_rgba(0,0,0,0.05)]">
+				<div className="flex flex-col items-start mb-6 gap-4 md:flex-row md:flex-wrap md:justify-between md:items-center">
 					<h2 className="text-[1.8rem] text-black">Pending Cards ({cards.length})</h2>
-					<div className="flex gap-3 items-center">
+					<div className="flex flex-wrap gap-3 items-center">
 						{selectedCards.size > 0 && (
 							<>
 								<span className="font-bold text-[#2196F3] px-4 py-2 bg-[#E3F2FD] rounded-md">
