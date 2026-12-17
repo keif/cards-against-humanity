@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.11.2](https://github.com/keif/cards-against-humanity/compare/v1.11.1...v1.11.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* **client:** drop cards handled by another moderator at once ([c266602](https://github.com/keif/cards-against-humanity/commit/c266602668ff413dfe4b03e329f957b42c0ed746))
+* **client:** give the moderator dashboard the right layout on phones and desktops ([64135a8](https://github.com/keif/cards-against-humanity/commit/64135a82ba0e685b706b365dd2e807cb3043ce6e))
+* **client:** give the moderator dashboard the right layout on phones and desktops ([d273e55](https://github.com/keif/cards-against-humanity/commit/d273e55664b1242eea96568b98fa1fc5e0bc60e8))
+* **client:** ignore outdated refreshes on the moderator dashboard ([bf8f949](https://github.com/keif/cards-against-humanity/commit/bf8f949bfb690d04945ef10541f0f0751734dcea))
+* **client:** stop limiting the MIT code to non-commercial use ([76c8784](https://github.com/keif/cards-against-humanity/commit/76c878482d425fa9fd34c8ef5144f52c2964620f))
+* **client:** stop limiting the MIT code to non-commercial use ([e3a0c5f](https://github.com/keif/cards-against-humanity/commit/e3a0c5fc4d48740b9fb38909a16b1877c1c8a52a))
+* **client:** stop the community cards page scrolling sideways on phones ([129be5d](https://github.com/keif/cards-against-humanity/commit/129be5d6b07b343efb58a64934da82613ed8aefc))
+* **client:** stop the community cards page scrolling sideways on phones ([5b694d6](https://github.com/keif/cards-against-humanity/commit/5b694d6c167de7d81fee0c5ea247dd54ff8f73b3))
+* get card submission, moderator sign-in and rejecting cards working ([06260fe](https://github.com/keif/cards-against-humanity/commit/06260fe2d5842d3c5638963ef20a57dd589f69db))
+* get card submission, moderator sign-in and rejecting cards working ([d352814](https://github.com/keif/cards-against-humanity/commit/d35281496d83bcbd5a7aff01ed0dd5883d9d581e))
+
 ## [1.11.1](https://github.com/keif/cards-against-humanity/compare/v1.11.0...v1.11.1) (2026-12-16)
 
 
