@@ -46,7 +46,7 @@ export interface GameInterface {
     gameStartDate: Date;
     getLatestRound: () => RoundInterface | null;
     getPlayer: (sessionID: string) => PlayerInterface | null;
-    getPlayerRoundState: (sessionID: string, connectedSessionIDs?: Set<string>) => RoundInterface | null;
+    getPlayerRoundState: (sessionID: string, connectedSessionIDs?: Set<string>) => PlayerRoundState | null;
     removePlayer: (hostSessionID: string, pID: unknown, hostCandidates?: Set<string>) => string | null;
     restartGame: (sessionID: string, cb: CallbackType, getConnectedSessionIDs?: () => Set<string>) => Promise<void>;
     judgeSelectCard: (sessionID: string, cardID: number, cb: CallbackType) => void;
@@ -92,7 +92,7 @@ export interface RoundInterface {
     QCardDeck?: Card[];
     roundEndTime?: Date;
     roundFinishedNotifier?: () => void;
-    roundJudge: PlayerInterface | null | undefined;
+    roundJudge: Pick<PlayerInterface, 'name' | 'pID'> | null | undefined;
     roundLength?: number;
     roundNum?: number;
     roundRole?: string;
@@ -117,6 +117,11 @@ export interface RoundInterface {
     hostName?: string; // Who can start a rematch
     isHost?: boolean;
     playerScores?: Array<{ name: string; score: number; pID: number }>;
+}
+
+// A round as one player is sent it. Before judging, answers are blank cards that only show how many are in.
+export interface PlayerRoundState extends Omit<RoundInterface, 'otherPlayerCards'> {
+    otherPlayerCards: Partial<Card>[] | undefined;
 }
 
 // Serious Business: one ranked answer (a player's card, or both cards on a Pick 2) and its points.

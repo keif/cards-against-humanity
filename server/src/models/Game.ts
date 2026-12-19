@@ -6,7 +6,7 @@ import shuffle from 'lodash/shuffle';
 import { ELIMINATION_VOTING, HAIKU_CARD_ID, JUDGE, JUDGE_SELECTING, JUDGE_WAITING, PLAYER, PLAYER_SELECTING, PLAYER_WAITING, VIEWING_WINNER } from '@/constants';
 import { Card } from '@/data/types';
 import { getShuffledACard, getShuffledQCard } from '@/models/Card';
-import { CallbackType, GameInterface, PlayerInterface, RoundInterface, GameConfig, DEFAULT_GAME_CONFIG } from '@/models/types';
+import { CallbackType, GameInterface, PlayerInterface, PlayerRoundState, RoundInterface, GameConfig, DEFAULT_GAME_CONFIG } from '@/models/types';
 import logger from '@/utils/logger';
 import { normalizeGameConfig } from '@/utils/gameConfig';
 
@@ -572,10 +572,18 @@ class Game implements GameInterface {
 	 * deck, so it says nothing about seats), the same on every screen and for the whole round. Answers
 	 * are sent in stand-in order too, since the order they were played in would give players away; the
 	 * cards inside an answer keep the player's order, which decides which blank each one fills.
+	 *
+	 * Until judging starts, only how many players have answered is sent: one blank card each, numbered
+	 * from 1. Card IDs are left out along with the text, since cards return to the deck and an ID can
+	 * be matched to text seen in an earlier round.
 	 */
-	private answersAsShown(round: RoundInterface | null): Card[] | undefined {
+	private answersAsShown(round: RoundInterface | null): PlayerRoundState['otherPlayerCards'] {
 		const answers = round?.otherPlayerCards;
 		if (!answers || round?.roundState === VIEWING_WINNER) return answers;
+		if (round?.roundState !== JUDGE_SELECTING && round?.roundState !== ELIMINATION_VOTING) {
+			const answered = new Set(answers.map(card => card.owner?.pID ?? card.id)).size;
+			return Array.from({ length: answered }, (_, i) => ({ cardType: 'A', owner: { pID: i + 1 } }));
+		}
 		const standIn: { [pID: number]: number } = {};
 		for (const card of answers) {
 			const pID = card.owner?.pID;
@@ -588,7 +596,7 @@ class Game implements GameInterface {
 
 	// Return the round state for the player with given sessionID
 	// if the player is not in the game, return null
-	getPlayerRoundState(sessionID: string, connectedSessionIDs?: Set<string>): RoundInterface | null {
+	getPlayerRoundState(sessionID: string, connectedSessionIDs?: Set<string>): PlayerRoundState | null {
 		let player = this.getPlayer(sessionID);
 		// Back in the lobby after a removal: null sends the game screen there too.
 		if (player == null || this.waitingForPlayers) return null;
@@ -601,7 +609,8 @@ class Game implements GameInterface {
 		let cards = player.cards;
 		let QCard = latestRound?.QCard;
 		let roundNum = latestRound?.roundNum;
-		let roundJudge = latestRound?.roundJudge;
+		// The stored judge is the whole player, hand included: send only who they are.
+		let roundJudge = latestRound?.roundJudge && { name: latestRound.roundJudge.name, pID: latestRound.roundJudge.pID };
 		let winningCard = latestRound?.winningCard;
 		let winningCards = latestRound?.winningCards;
 		let winner = latestRound?.winner;

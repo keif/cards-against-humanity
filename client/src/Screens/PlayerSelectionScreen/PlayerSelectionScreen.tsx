@@ -38,7 +38,7 @@ export interface RoundInterface {
 	QCard: CardProps;
 	roundState: RoundTypes;
 	roundRole: RoleTypes;
-	roundJudge: PlayerInfo;
+	roundJudge: PlayerInfo | null; // null in the modes without a judge
 	roundNum: number;
 	timeLeft?: number;
 	eliminatedCards?: number[]; // Survival of the Fittest: eliminated card IDs
@@ -113,11 +113,8 @@ const PlayerSelectionScreen = () => {
 		roundState: 'viewing-winner',  // player-selecting | player-waiting | judge-selecting | viewing-winner
 		roundRole: 'judge', // player | judge
 		roundJudge: {
-			cards: [],
 			name: 'Keith',
 			pID: 0,
-			roundState: '',
-			type: '',
 		},
 		roundNum: 0,
 		QCard: {

@@ -2278,6 +2278,110 @@ describe('Game - who played what stays hidden until the winner is shown', () => 
 	});
 });
 
+describe('Game - no player is sent cards they should not see', () => {
+	const pick2 = { id: 99003, cardType: 'Q', text: '_ and _.', numAnswers: 2, expansion: 'Test' };
+	const sessions = ['s1', 's2', 's3', 's4'];
+	type Rules = Partial<typeof DEFAULT_GAME_CONFIG.enabledRules>;
+
+	const makeGame = async (rules: Rules = {}) => {
+		const game = new Game('LEAK01', 60, vi.fn<CallbackType>(), {
+			...DEFAULT_GAME_CONFIG,
+			enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, ...rules },
+		});
+		await game.initialize();
+		sessions.forEach((s, i) => game.addNewPlayer(`P${i + 1}`, s));
+		game.getLatestRound()!.QCard = pick2 as any;
+		// Text no real card has, so finding it in a payload can only mean that card was sent.
+		for (const s of sessions) game.players[s].cards.forEach((c: any) => { c.text = `secret-${c.id}-`; });
+		return game;
+	};
+	const round = (game: Game) => game.rounds[game.rounds.length - 1];
+	const playersOf = (game: Game) => sessions.filter(s => game.players[s].pID !== round(game).roundJudge?.pID);
+	const play = (game: Game, s: string) =>
+		game.playCard(game.players[s].cards.slice(0, 2).map((c: any) => c.id), s, vi.fn());
+
+	const expectNoOtherHands = (game: Game) => {
+		for (const viewer of sessions) {
+			const payload = JSON.stringify(game.getPlayerRoundState(viewer));
+			for (const other of sessions.filter(s => s !== viewer)) {
+				expect(game.players[other].cards.length).toBeGreaterThan(0);
+				for (const card of game.players[other].cards) {
+					expect(payload).not.toContain(`"id":${card.id},`);
+				}
+			}
+		}
+	};
+	const expectAnswersHidden = (game: Game, playedSoFar: number) => {
+		for (const viewer of sessions) {
+			const state = game.getPlayerRoundState(viewer)!;
+			expect(state.otherPlayerCards).toEqual(
+				Array.from({ length: playedSoFar }, (_, i) => ({ cardType: 'A', owner: { pID: i + 1 } }))
+			);
+			const payload = JSON.stringify(state);
+			for (const card of round(game).otherPlayerCards!) {
+				if (card.owner!.pID !== game.players[viewer].pID) expect(payload).not.toContain(card.text);
+			}
+		}
+	};
+
+	it.each<[string, Rules, string]>([
+		['with a judge', {}, JUDGE_SELECTING],
+		['in Serious Business', { seriousBusiness: true }, JUDGE_SELECTING],
+		['in God is Dead', { godIsDead: true }, JUDGE_SELECTING],
+		['in Survival of the Fittest', { survivalOfTheFittest: true }, ELIMINATION_VOTING],
+	])('hides hands in every state, and answers until judging, %s', async (_name, rules, decidingState) => {
+		const game = await makeGame(rules);
+		const players = playersOf(game);
+
+		expectNoOtherHands(game);
+		expectAnswersHidden(game, 0);
+		players.slice(0, -1).forEach((s, i) => {
+			play(game, s);
+			expectNoOtherHands(game);
+			expectAnswersHidden(game, i + 1);
+		});
+
+		// The last answer opens judging, where everyone sees every answer.
+		play(game, players[players.length - 1]);
+		expect(round(game).roundState).toBe(decidingState);
+		expectNoOtherHands(game);
+		for (const s of sessions) {
+			const shown = game.getPlayerRoundState(s)!.otherPlayerCards!.map(c => c.text).sort();
+			expect(shown).toEqual(round(game).otherPlayerCards!.map(c => c.text).sort());
+		}
+
+		round(game).roundState = VIEWING_WINNER;
+		expectNoOtherHands(game);
+	});
+
+	it('sends only the name and pID of the judge', async () => {
+		const game = await makeGame();
+		const judge = round(game).roundJudge!;
+		for (const s of sessions) {
+			expect(game.getPlayerRoundState(s)!.roundJudge).toEqual({ name: judge.name, pID: judge.pID });
+		}
+	});
+
+	it('sends a null judge in the modes without one', async () => {
+		for (const rules of [{ godIsDead: true }, { survivalOfTheFittest: true }]) {
+			const game = await makeGame(rules);
+			expect(game.getPlayerRoundState('s1')!.roundJudge).toBeNull();
+		}
+	});
+
+	it('still sends your own answer, and leaves the stored round whole', async () => {
+		const game = await makeGame();
+		const [player] = playersOf(game);
+		const judge = sessions.find(s => !playersOf(game).includes(s))!;
+		const played = game.players[player].cards[0];
+		play(game, player);
+		expect(game.getPlayerRoundState(player)!.playerChoice).toMatchObject({ id: played.id, text: played.text });
+		expect(round(game).otherPlayerCards).toHaveLength(2);
+		expect(round(game).otherPlayerCards![0]).toMatchObject({ id: played.id, text: played.text });
+		expect(round(game).roundJudge).toBe(game.players[judge]);
+	});
+});
+
 describe('Game - saving and restoring across a restart', () => {
 	const sessions = ['s1', 's2', 's3', 's4'];
 	const ROUND = 10; // seconds
