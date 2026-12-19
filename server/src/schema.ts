@@ -1,5 +1,8 @@
 import crypto from 'crypto';
-import Game from '@/models/Game';
+import partition from 'lodash/partition';
+import type Redis from 'ioredis';
+import Game, { type GameSnapshot } from '@/models/Game';
+import logger from '@/utils/logger';
 import { CallbackType, GameInterface, LobbyInterface, PlayerInterface, RoundInterface, GameConfig, DEFAULT_GAME_CONFIG } from "@/models/types";
 
 let games: { [index: string]: any } = {};
@@ -289,4 +292,70 @@ export const sweepIdleGames = (presentIn: (partyCode: string) => Set<string>, no
     return removed;
 };
 
+// Games live in memory, so a restart (every deploy) would end them. On shutdown each game and
+// unexpired party code is written to Redis, and the next process loads them back on startup.
+// A save left unclaimed (the server stayed down) lapses like an idle game would.
+const SAVED_GAME_PREFIX = 'game:';
+const SAVED_RESERVATION_PREFIX = 'party-reservation:';
+
+// Stops every round timer first: the process is going, and a round moving on after its snapshot
+// would be lost. Restored games get fresh timers.
+export const saveGames = async (redis: Redis, now = Date.now()): Promise<number> => {
+    const codes = Object.keys(games);
+    codes.forEach(code => {
+        clearTimeout(games[code].roundTimer);
+        games[code].roundTimer = null;
+    });
+    const batch = redis.multi();
+    // A game with nobody seated may still be loading its decks for the first join: save just its
+    // code, so the party still exists and that join builds the game afresh on the next process.
+    const [seated, empty] = partition(codes, code => Object.keys(games[code].players).length > 0);
+    seated.forEach(code => batch.set(SAVED_GAME_PREFIX + code, JSON.stringify(games[code].toSnapshot()), 'PX', IDLE_GAME_TTL_MS));
+    empty.forEach(code => batch.set(SAVED_RESERVATION_PREFIX + code, '1', 'PX', PARTY_RESERVATION_MS));
+    reservedCodes.forEach((expiresAt, code) => {
+        if (expiresAt > now) batch.set(SAVED_RESERVATION_PREFIX + code, '1', 'PXAT', expiresAt);
+    });
+    await batch.exec();
+    return seated.length;
+};
+
+// Reads every key under prefix with its remaining lifetime, and deletes them.
+const takeSaved = async (redis: Redis, prefix: string): Promise<Map<string, { value: string; ttlMs: number }>> => {
+    const keys = await redis.keys(prefix + '*');
+    const saved = new Map<string, { value: string; ttlMs: number }>();
+    if (!keys.length) return saved;
+    const batch = redis.multi();
+    keys.forEach(key => batch.get(key).pttl(key));
+    const replies = (await batch.exec()) ?? [];
+    await redis.del(...keys);
+    keys.forEach((key, i) => {
+        const value = replies[2 * i]?.[1];
+        if (typeof value === 'string') saved.set(key.slice(prefix.length), { value, ttlMs: Number(replies[2 * i + 1]?.[1]) });
+    });
+    return saved;
+};
+
+// Loads what saveGames wrote and removes it from Redis. notifierFor gives each game the callback
+// that tells its party a round moved on. Returns the seated players' sessions, none of which has
+// reconnected yet. A save that can't be read is logged and skipped, so one bad game can't keep
+// the server from starting.
+export const restoreGames = async (redis: Redis, notifierFor: (partyCode: string) => CallbackType, now = Date.now()): Promise<{ partyCodes: string[]; sessionIDs: string[] }> => {
+    const partyCodes: string[] = [];
+    const sessionIDs: string[] = [];
+    for (const [code, { value }] of await takeSaved(redis, SAVED_GAME_PREFIX)) {
+        try {
+            const restored = Game.fromSnapshot(JSON.parse(value) as GameSnapshot, notifierFor(code));
+            if (presentSessions) restored.setPresenceProvider(presentSessions);
+            games[code] = restored;
+            partyCodes.push(code);
+            sessionIDs.push(...Object.keys(restored.players));
+        } catch (error) {
+            logger.error('Could not restore a saved game', { partyCode: code, error: error instanceof Error ? error.message : String(error) });
+        }
+    }
+    for (const [code, { ttlMs }] of await takeSaved(redis, SAVED_RESERVATION_PREFIX)) {
+        if (!games[code] && ttlMs > 0) reservedCodes.set(code, now + ttlMs);
+    }
+    return { partyCodes, sessionIDs };
+};
 export default { joinGame, getLobbyState, getPlayerRoundState, playCard, judgeSelectCard, judgeRankCards, shuffleCards, endRound, discardCard, rebootHand, endGameWithHaiku, restartGame };

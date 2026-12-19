@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import Redis from 'ioredis';
 import { DEFAULT_GAME_CONFIG } from '@/models/types';
-import game, { checkGameForAdvancement, createPartyCode, IDLE_GAME_TTL_MS, JOIN_DECK_EMPTY_MESSAGE, joinIgnoresRules, partyExists, PARTY_CODE_ALPHABET, PARTY_RESERVATION_MS, removePlayer, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
+import game, { checkGameForAdvancement, createPartyCode, IDLE_GAME_TTL_MS, JOIN_DECK_EMPTY_MESSAGE, joinIgnoresRules, partyExists, PARTY_CODE_ALPHABET, PARTY_RESERVATION_MS, removePlayer, restoreGames, saveGames, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
 
 const noop = () => {};
 
@@ -329,4 +330,74 @@ describe('removing a player', () => {
 		await game.endRound('kickE', 'kick-3', noop);
 		expect(await roundNum()).toBe(2);
 	});
+});
+
+describe('saving games for a restart', () => {
+    // A database of its own, emptied before each test.
+    const redis = new Redis({ host: process.env.REDIS_HOST, port: Number(process.env.REDIS_PORT), db: 11 });
+    beforeEach(async () => { await redis.flushdb(); });
+    afterAll(async () => { await redis.quit(); });
+
+    it('saves each game and party code with an expiry, and restores them once', async () => {
+        await game.joinGame('saveA', 'sess-1', 'Alice');
+        await game.joinGame('saveA', 'sess-2', 'Bob');
+        const code = createPartyCode();
+        expect(await saveGames(redis)).toBeGreaterThan(0);
+
+        const ttl = await redis.pttl('game:saveA');
+        expect(ttl).toBeGreaterThan(0);
+        expect(ttl).toBeLessThanOrEqual(IDLE_GAME_TTL_MS);
+        expect(await redis.pttl(`party-reservation:${code}`)).toBeLessThanOrEqual(PARTY_RESERVATION_MS);
+
+        const notify = vi.fn();
+        const { partyCodes, sessionIDs } = await restoreGames(redis, () => notify);
+        expect(partyCodes).toContain('saveA');
+        expect(sessionIDs).toEqual(expect.arrayContaining(['sess-1', 'sess-2']));
+        expect(partyExists(code)).toBe(true);
+        expect((await game.getLobbyState('saveA', 'sess-2', noop)).players).toEqual(['Alice', 'Bob']);
+        // Claimed: a second start doesn't bring them back again.
+        expect(await redis.keys('game:*')).toEqual([]);
+        expect(await redis.keys('party-reservation:*')).toEqual([]);
+    });
+
+    it('stops round timers when saving, so no round moves on after its snapshot', async () => {
+        await game.joinGame('saveC', 'sess-1', 'Alice');
+        await game.joinGame('saveC', 'sess-2', 'Bob');
+        await game.joinGame('saveC', 'sess-3', 'Cara');
+        startGameAsHost('saveC', 'sess-1', new Set(['sess-1', 'sess-2', 'sess-3']));
+        const set = vi.spyOn(globalThis, 'setTimeout');
+        expect(await game.getPlayerRoundState('saveC', 'sess-1')).not.toBeNull(); // starts round 1 and its timer
+        const roundTimer = set.mock.results.at(-1)?.value;
+        set.mockRestore();
+        expect(roundTimer).toBeDefined();
+
+        const clear = vi.spyOn(globalThis, 'clearTimeout');
+        await saveGames(redis);
+        expect(clear).toHaveBeenCalledWith(roundTimer);
+        clear.mockRestore();
+    });
+
+    it('saves a game nobody is seated in yet as just its party code', async () => {
+        // The first join creates the game and is still loading its decks.
+        const joining = game.joinGame('saveD', 'sess-1', 'Alice');
+        await saveGames(redis);
+        await joining;
+        expect(await redis.exists('game:saveD')).toBe(0);
+        expect(await redis.pttl('party-reservation:saveD')).toBeGreaterThan(0);
+    });
+
+    it('skips a save it cannot read, and restores the rest', async () => {
+        await game.joinGame('saveB', 'sess-1', 'Alice');
+        await saveGames(redis);
+        await redis.set('game:broken', '{not json');
+
+        const { partyCodes } = await restoreGames(redis, () => noop);
+        expect(partyCodes).toContain('saveB');
+        expect(partyCodes).not.toContain('broken');
+        expect(partyExists('broken')).toBe(false);
+    });
+
+    it('restores nothing when nothing was saved', async () => {
+        expect(await restoreGames(redis, () => noop)).toEqual({ partyCodes: [], sessionIDs: [] });
+    });
 });

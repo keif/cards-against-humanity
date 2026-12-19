@@ -18,6 +18,18 @@ export const createPresence = ({ graceMs = DISCONNECT_GRACE_MS, onGraceExpired }
 
 	const connected = (): Set<string> => new Set(socketSessions.values());
 
+	const startGrace = (sessionID: string): void => {
+		const drop = ++drops;
+		droppedAt.set(sessionID, drop);
+		const timer = setTimeout(() => {
+			// Reconnected since, or dropped again (that drop has its own timer).
+			if (droppedAt.get(sessionID) !== drop) return;
+			droppedAt.delete(sessionID);
+			onGraceExpired(sessionID);
+		}, graceMs);
+		timer.unref?.();
+	};
+
 	return {
 		connect(socketID: string, sessionID: string): void {
 			socketSessions.set(socketID, sessionID);
@@ -29,16 +41,14 @@ export const createPresence = ({ graceMs = DISCONNECT_GRACE_MS, onGraceExpired }
 			socketSessions.delete(socketID);
 			// Another tab still has this session connected: nothing was lost.
 			if (!sessionID || connected().has(sessionID)) return;
+			startGrace(sessionID);
+		},
 
-			const drop = ++drops;
-			droppedAt.set(sessionID, drop);
-			const timer = setTimeout(() => {
-				// Reconnected since, or dropped again (that drop has its own timer).
-				if (droppedAt.get(sessionID) !== drop) return;
-				droppedAt.delete(sessionID);
-				onGraceExpired(sessionID);
-			}, graceMs);
-			timer.unref?.();
+		// After a restart nobody is connected yet: players of restored games count as just
+		// dropped, so they get the grace period to reconnect before rounds move on without them.
+		awaitReturn(sessionIDs: Iterable<string>): void {
+			const live = connected();
+			for (const sessionID of sessionIDs) if (!live.has(sessionID)) startGrace(sessionID);
 		},
 
 		sessionFor(socketID: string): string | undefined {

@@ -92,3 +92,23 @@ describe('presence', () => {
 		expect(onGraceExpired).toHaveBeenCalledWith('bob');
 	});
 });
+
+describe('presence after a restart', () => {
+	afterEach(() => vi.useRealTimers());
+
+	it('gives players of restored games the grace period to reconnect', () => {
+		vi.useFakeTimers();
+		const onGraceExpired = vi.fn();
+		const presence = createPresence({ onGraceExpired });
+		presence.connect('sock-1', 'early');
+
+		presence.awaitReturn(['early', 'back-soon', 'gone']);
+		expect([...presence.present()].sort()).toEqual(['back-soon', 'early', 'gone']);
+		expect(presence.dropped().has('early')).toBe(false);
+
+		presence.connect('sock-2', 'back-soon');
+		vi.advanceTimersByTime(DISCONNECT_GRACE_MS);
+		expect(onGraceExpired.mock.calls).toEqual([['gone']]);
+		expect(presence.present().has('gone')).toBe(false);
+	});
+});
