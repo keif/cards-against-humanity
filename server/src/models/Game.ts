@@ -1423,6 +1423,66 @@ class Game implements GameInterface {
 	}
 
 	/**
+	 * The game's state as plain JSON, so a restart (a deploy) can bring it back with fromSnapshot.
+	 * The round timer, presence hook and round notifier belong to the running process and are
+	 * set up again on restore. A new field needs adding here too: Game.test.ts checks for that.
+	 */
+	toSnapshot() {
+		return {
+			partyCode: this.partyCode,
+			gameConfig: this.gameConfig,
+			gameNum: this.gameNum,
+			gameStartDate: this.gameStartDate,
+			started: this.started,
+			active: this.active,
+			players: this.players,
+			QCardDeck: this.QCardDeck,
+			ACardDeck: this.ACardDeck,
+			roundLength: this.roundLength,
+			rounds: this.rounds,
+			roundsIdle: this.roundsIdle,
+			nextPID: this.nextPID,
+			removedSessions: [...this.removedSessions],
+			waitingForPlayers: this.waitingForPlayers,
+			lobbyNotice: this.lobbyNotice,
+			nextRoundNotice: this.nextRoundNotice,
+		};
+	}
+
+	/**
+	 * Rebuild a game from toSnapshot's output after it went through JSON. A round in progress
+	 * gets a fresh countdown: its players were offline while the server restarted.
+	 */
+	static fromSnapshot(snapshot: GameSnapshot, roundFinishedNotifier: CallbackType): Game {
+		const game = new Game(snapshot.partyCode, 60, roundFinishedNotifier, snapshot.gameConfig);
+		const toDate = (value?: Date | string) => value === undefined ? undefined : new Date(value);
+		Object.assign(game, {
+			...snapshot,
+			gameStartDate: new Date(snapshot.gameStartDate),
+			removedSessions: new Set(snapshot.removedSessions),
+			rounds: snapshot.rounds.map(round => ({
+				...round,
+				roundStartTime: toDate(round.roundStartTime),
+				judgingStartTime: toDate(round.judgingStartTime),
+				roundEndTime: toDate(round.roundEndTime),
+				// The judge was the seated player object, not a copy: point back at it.
+				roundJudge: round.roundJudge
+					? find(snapshot.players, player => player.pID === round.roundJudge?.pID) ?? round.roundJudge
+					: round.roundJudge,
+			})),
+		});
+
+		const round = game.rounds.slice(-1)[0];
+		if (round?.active && round.roundState === 'players-selecting') {
+			round.roundStartTime = new Date();
+			game.startRoundTimer(round);
+		} else if (round?.active && (round.roundState === JUDGE_SELECTING || round.roundState === ELIMINATION_VOTING)) {
+			game.startJudgingTimer(round);
+		}
+		return game;
+	}
+
+	/**
 	 * Move a round on when someone it's waiting for has gone (disconnected past the grace
 	 * period): a round whose judge has gone is skipped (as soon as it starts, if they were
 	 * already gone), cards stop waiting for absent players, and a vote resolves once everyone
@@ -1673,5 +1733,8 @@ class Game implements GameInterface {
 		}
 	}
 }
+
+// toSnapshot's output. Through JSON its dates arrive as strings; fromSnapshot turns them back.
+export type GameSnapshot = ReturnType<Game['toSnapshot']>;
 
 export default Game;

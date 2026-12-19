@@ -2277,3 +2277,103 @@ describe('Game - who played what stays hidden until the winner is shown', () => 
 		expect(mine.owner).toEqual({ name: 'Bob', pID: game.players.s2.pID });
 	});
 });
+
+describe('Game - saving and restoring across a restart', () => {
+	const sessions = ['s1', 's2', 's3', 's4'];
+	const ROUND = 10; // seconds
+
+	const makeGame = async () => {
+		const game = new Game('SAVE01', 60, vi.fn<CallbackType>(), { ...DEFAULT_GAME_CONFIG, roundTimer: ROUND });
+		await game.initialize();
+		sessions.forEach((s, i) => game.addNewPlayer(`P${i + 1}`, s));
+		game.start();
+		return game;
+	};
+	// What a restart does to it: through JSON and back.
+	const restart = (game: Game, notifier = vi.fn<CallbackType>()) => {
+		clearTimeout(game.roundTimer as ReturnType<typeof setTimeout>);
+		return Game.fromSnapshot(JSON.parse(JSON.stringify(game.toSnapshot())), notifier);
+	};
+	const judgeOf = (game: Game) => sessions.find(s => game.players[s].pID === game.getLatestRound()!.roundJudge?.pID)!;
+
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+
+	it('saves every field of the game except what belongs to the running process', async () => {
+		const game = await makeGame();
+		const processOnly = ['roundTimer', 'roundFinishedNotifier', 'presentSessions'];
+		const state = Object.keys(game).filter(key => typeof (game as any)[key] !== 'function' && !processOnly.includes(key));
+		expect(Object.keys(game.toSnapshot())).toEqual(expect.arrayContaining(state));
+	});
+
+	it('brings back players, hands, scores, decks and the round in progress', async () => {
+		const game = await makeGame();
+		const judge = judgeOf(game);
+		const [first] = sessions.filter(s => s !== judge);
+		game.playCard(cardsForPrompt(game, game.players[first]), first, vi.fn());
+		game.players[first].score = 2;
+
+		const restored = restart(game);
+
+		expect(restored.players).toEqual(game.players);
+		expect(restored.QCardDeck).toEqual(game.QCardDeck);
+		expect(restored.ACardDeck).toEqual(game.ACardDeck);
+		expect(restored.started).toBe(true);
+		const round = restored.getLatestRound()!;
+		expect(round.roundNum).toBe(1);
+		expect(round.otherPlayerCards).toEqual(game.rounds[0].otherPlayerCards);
+		expect(round.roundJudge).toBe(restored.players[judge]);
+		expect(restored.gameStartDate).toBeInstanceOf(Date);
+		expect(restored.getPlayerRoundState(first)?.timeLeft).toBe(ROUND);
+	});
+
+	it('gives a round in play a fresh timer, which tells the party when it runs out', async () => {
+		const game = await makeGame();
+		const judge = judgeOf(game);
+		const [first] = sessions.filter(s => s !== judge);
+		game.playCard(cardsForPrompt(game, game.players[first]), first, vi.fn());
+		vi.advanceTimersByTime((ROUND - 2) * 1000); // most of the time had gone before the restart
+
+		const notifier = vi.fn<CallbackType>();
+		const restored = restart(game, notifier);
+		vi.advanceTimersByTime(ROUND * 1000 - 1);
+		expect(notifier).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(1);
+		expect(notifier).toHaveBeenCalledWith(true, 'Judge-selection time!');
+		expect(restored.rounds[0].roundState).toBe(JUDGE_SELECTING);
+	});
+
+	it('gives a judge who was picking a fresh countdown', async () => {
+		const game = await makeGame();
+		const judge = judgeOf(game);
+		for (const s of sessions) if (s !== judge) game.playCard(cardsForPrompt(game, game.players[s]), s, vi.fn());
+		expect(game.rounds[0].roundState).toBe(JUDGE_SELECTING);
+
+		const notifier = vi.fn<CallbackType>();
+		const restored = restart(game, notifier);
+		expect(restored.getPlayerRoundState(judge)?.timeLeft).toBe(ROUND);
+		vi.advanceTimersByTime(ROUND * 1000);
+		expect(notifier).toHaveBeenCalledWith(true, 'Judge ran out of time - round skipped');
+	});
+
+	it('keeps a finished round finished, with no timer', async () => {
+		const game = await makeGame();
+		const judge = judgeOf(game);
+		for (const s of sessions) if (s !== judge) game.playCard(cardsForPrompt(game, game.players[s]), s, vi.fn());
+		game.judgeSelectCard(judge, game.rounds[0].otherPlayerCards![0].id, vi.fn());
+		expect(game.rounds[0].roundState).toBe(VIEWING_WINNER);
+
+		const restored = restart(game);
+		expect(restored.roundTimer).toBeNull();
+		expect(restored.rounds[0].roundState).toBe(VIEWING_WINNER);
+		expect(restored.rounds[0].roundEndTime).toBeInstanceOf(Date);
+	});
+
+	it('still keeps out players the host removed', async () => {
+		const game = await makeGame();
+		expect(game.removePlayer('s1', game.players.s4.pID)).toBeNull();
+		const restored = restart(game);
+		expect(restored.wasRemoved('s4')).toBe(true);
+		expect(restored.addNewPlayer('P4', 's4')).toBe(false);
+	});
+});

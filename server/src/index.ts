@@ -16,7 +16,7 @@ import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { RoundInterface } from '@/models/types';
-import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, IDLE_SWEEP_INTERVAL_MS, JOIN_DECK_EMPTY_MESSAGE, JOIN_REMOVED_MESSAGE, joinIgnoresRules, partyExists, removePlayer, setPresenceProvider, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
+import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, IDLE_SWEEP_INTERVAL_MS, JOIN_DECK_EMPTY_MESSAGE, JOIN_REMOVED_MESSAGE, joinIgnoresRules, partyExists, removePlayer, restoreGames, saveGames, setPresenceProvider, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
 import { createPresence } from '@/utils/presence';
@@ -285,6 +285,12 @@ const partySessionIDs = (partyCode: string): Set<string> => {
 	return new Set([...socketIDs].map(id => presence.sessionFor(id)).filter((id): id is string => !!id));
 };
 
+// Tells a party its round moved on (a timer ran out, or the game skipped ahead), so they refetch.
+const roundNotifier = (partyCode: string) => (success: boolean, message: string) => {
+	console.log(`Round ended, going to judge-selecting ${success} | ${message}`);
+	io.to(partyCode).emit('newGameState');
+};
+
 // Drop parties nobody has come back to, so finished and abandoned games don't pile up in memory.
 // Presence is by party room: a tab still open elsewhere on the site doesn't keep an old party.
 setInterval(() => {
@@ -354,10 +360,7 @@ io.on('connection', (socket) => {
 			socket.to(partyCode).emit('newLobbyState');
 		}
 
-		let response = await game.getLobbyState(partyCode, sessionID, (success, message) => {
-			console.log(`Round ended, going to judge-selecting ${success} | ${message}`)
-			io.to(partyCode).emit('newGameState');
-		}, undefined, partySessionIDs(partyCode));
+		let response = await game.getLobbyState(partyCode, sessionID, roundNotifier(partyCode), undefined, partySessionIDs(partyCode));
 		console.log('response:', response);
 		console.groupEnd();
 		socket.emit('getLobbyState', response);
@@ -667,12 +670,38 @@ app.get('*', (req, res) => {
 	res.sendFile(path.join(__dirname, '../../client', 'dist', 'index.html'));
 });
 
-// open server
+// Deploys stop this process with SIGTERM: save every game so the next process carries on with
+// them (see saveGames). As PID 1 in the container, Node would otherwise ignore the signal until
+// Docker force-kills it.
+let shuttingDown = false;
+const shutdown = async (signal: string) => {
+	if (shuttingDown) return;
+	shuttingDown = true;
+	try {
+		const count = await saveGames(redisClient);
+		logger.info('Saved games for restart', { signal, count });
+	} catch (error) {
+		logger.error('Could not save games on shutdown', { signal, error: error instanceof Error ? error.message : String(error) });
+	}
+	process.exit(0);
+};
+process.on('SIGTERM', () => { void shutdown('SIGTERM'); });
+process.on('SIGINT', () => { void shutdown('SIGINT'); });
+
+// open server, once games saved by the last process are back, so nobody finds their party missing
 const PORT = process.env.PORT || 8080;
-server.listen(PORT, () => {
-	logger.info('Server started', {
-  		port: PORT,
-  		environment: process.env.NODE_ENV || 'development',
-  		host: os.hostname()
-  	});
-});
+restoreGames(redisClient, roundNotifier)
+	.then(({ partyCodes, sessionIDs }) => {
+		presence.awaitReturn(sessionIDs);
+		if (partyCodes.length) logger.info('Restored saved games', { count: partyCodes.length, partyCodes });
+	})
+	.catch(error => logger.error('Could not restore saved games', { error: error instanceof Error ? error.message : String(error) }))
+	.finally(() => {
+		server.listen(PORT, () => {
+			logger.info('Server started', {
+				port: PORT,
+				environment: process.env.NODE_ENV || 'development',
+				host: os.hostname()
+			});
+		});
+	});
