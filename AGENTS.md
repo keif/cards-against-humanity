@@ -20,7 +20,7 @@ Vitest powers both layers, with frontend tests colocated beside components (e.g.
 Commits follow Conventional Commit prefixes (`feat:`, `fix:`, `refactor:`) plus an optional scope, mirroring `git log`. Keep patches focused and reference the subsystem (`fix(server): countdown timer`). Pull requests should summarize gameplay impact, link issues, include screenshots or terminal output for UX/CLI work, and enumerate any required scripts (e.g., `./scripts/clear-redis-cards.sh`) so reviewers can reproduce results.
 
 ## Security & Environment
-Copy `.env.example` files into `server/.env` and `client/.env`, set `SESSION_SECRET`, `ALLOWED_ORIGINS`, Redis coordinates, and moderator/admin keys before running services or tests. Never commit secrets. Redis must be reachable for local dev, socket tests, and card seeding, and rate-limiter settings in `server/src/middleware/rateLimiter.ts` should be reviewed before exposing new endpoints.
+Copy `.env.example` files into `server/.env` and `client/.env`, set `SESSION_SECRET`, `ALLOWED_ORIGINS`, Redis coordinates, and moderator/admin keys before running services or tests. Never commit secrets. Redis must be reachable for local dev and card seeding (the server tests start their own throwaway `redis-server`, so it must be installed; CI sets `TEST_REDIS_PORT` instead), and rate-limiter settings in `server/src/middleware/rateLimiter.ts` should be reviewed before exposing new endpoints.
 
 ## Design System
 Read `DESIGN.md` before visual or UI work: it defines the fonts, colors, spacing, and aesthetic direction. Ask before departing from it. When reviewing or QA-ing UI, flag code that doesn't match `DESIGN.md`.
