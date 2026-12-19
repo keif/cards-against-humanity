@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.1](https://github.com/keif/cards-against-humanity/compare/v1.12.0...v1.12.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **server:** log the restore count on every start ([#81](https://github.com/keif/cards-against-humanity/issues/81)) ([32faed6](https://github.com/keif/cards-against-humanity/commit/32faed64540ed0331521b82ade4e77fba1bacb61))
+
 ## [1.12.0](https://github.com/keif/cards-against-humanity/compare/v1.11.2...v1.12.0) (2026-12-19)
 
 
