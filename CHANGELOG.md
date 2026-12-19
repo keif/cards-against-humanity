@@ -5,7 +5,6 @@
 
 ### Features
 
-* **server:** keep games across deploys ([b6f6e6e](https://github.com/keif/cards-against-humanity/commit/b6f6e6e4e6422e5931c5ef18e33631fe743baef3))
 * **server:** keep games across restarts ([8b18c09](https://github.com/keif/cards-against-humanity/commit/8b18c0941dcca2cd369d2665ef34c5bf38802f9b))
 
 
