@@ -5,8 +5,8 @@ import { CardService, displayLength, MAX_COMMUNITY_ANSWER_LENGTH, MAX_COMMUNITY_
 
 // A database of its own (fixUserCardIds tests use 14); flushed before each test. Test files run in parallel.
 const redis = new Redis({
-	host: process.env.REDIS_HOST || 'localhost',
-	port: Number(process.env.REDIS_PORT || 6379),
+	host: process.env.REDIS_HOST,
+	port: Number(process.env.REDIS_PORT),
 	db: 13,
 });
 

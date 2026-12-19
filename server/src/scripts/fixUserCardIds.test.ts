@@ -6,8 +6,8 @@ import { fixUserCardIds } from './fixUserCardIds';
 
 // A database of its own: the fix scans and rewrites shared key names like card:{id}.
 const redis = new Redis({
-	host: process.env.REDIS_HOST || 'localhost',
-	port: Number(process.env.REDIS_PORT || 6379),
+	host: process.env.REDIS_HOST,
+	port: Number(process.env.REDIS_PORT),
 	db: 14,
 });
 

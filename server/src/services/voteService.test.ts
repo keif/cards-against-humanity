@@ -13,7 +13,7 @@ describe('VoteService', () => {
 
 	beforeEach(() => {
 		prefix = `test:voteService:${randomUUID()}:`;
-		redis = new Redis({ keyPrefix: prefix });
+		redis = new Redis({ host: process.env.REDIS_HOST, port: Number(process.env.REDIS_PORT), keyPrefix: prefix });
 		voteService = new VoteService(redis);
 	});
 

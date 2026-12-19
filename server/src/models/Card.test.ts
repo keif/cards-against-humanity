@@ -34,7 +34,7 @@ describe('Card decks from the static card list (Redis unavailable)', () => {
 
 describe('Card decks from Redis', () => {
 	// A database of its own (other suites use 0, 13 and 14); flushed before seeding.
-	const redis = new Redis({ host: process.env.REDIS_HOST || 'localhost', port: Number(process.env.REDIS_PORT || 6379), db: 12 });
+	const redis = new Redis({ host: process.env.REDIS_HOST, port: Number(process.env.REDIS_PORT), db: 12 });
 
 	beforeAll(async () => {
 		await redis.flushdb();

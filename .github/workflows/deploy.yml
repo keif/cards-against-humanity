@@ -62,6 +62,8 @@ jobs:
 
       - name: Run tests
         run: pnpm test
+        env:
+          TEST_REDIS_PORT: 6379  # the job's own Redis service above
 
   deploy:
     name: Deploy to Production

@@ -1,4 +1,4 @@
-import { beforeAll, afterAll, vi } from 'vitest';
+import { beforeAll, afterAll, inject, vi } from 'vitest';
 import { Test } from 'supertest';
 
 // supertest starts each app with `listen(0)`, which binds the dual-stack `::`
@@ -20,7 +20,9 @@ testProto.serverAddress = function (app: any, path: string) {
 process.env.NODE_ENV = 'test';
 process.env.SESSION_SECRET = 'test-session-secret';
 process.env.ADMIN_KEY = 'test-admin-key';
-process.env.REDIS_URL = 'redis://localhost:6379';
+// The Redis that globalSetup started (or CI's), never the developer's own.
+process.env.REDIS_HOST = inject('redisHost');
+process.env.REDIS_PORT = String(inject('redisPort'));
 
 // Mock logger to avoid console spam during tests
 vi.mock('@/utils/logger', () => ({

@@ -8,8 +8,8 @@ import cards from '@/data/cards';
 
 // Initialize card service before tests
 const redis = new Redis({
-	host: process.env.REDIS_HOST || 'localhost',
-	port: Number(process.env.REDIS_PORT || 6379)
+	host: process.env.REDIS_HOST,
+	port: Number(process.env.REDIS_PORT)
 });
 
 beforeEach(async () => {
