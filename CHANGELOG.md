@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.12.0](https://github.com/keif/cards-against-humanity/compare/v1.11.2...v1.12.0) (2026-12-19)
+
+
+### Features
+
+* **server:** keep games across restarts ([8b18c09](https://github.com/keif/cards-against-humanity/commit/8b18c0941dcca2cd369d2665ef34c5bf38802f9b))
+
+
+### Bug Fixes
+
+* **server:** don't save a game still loading for its first join ([124bae4](https://github.com/keif/cards-against-humanity/commit/124bae4913790bb709570137be6aba99979be619))
+* **server:** take the shutdown snapshot with no game still moving ([4c5e2a8](https://github.com/keif/cards-against-humanity/commit/4c5e2a88e672e79951ad331615b461b592e0700a))
+
 ## [1.11.2](https://github.com/keif/cards-against-humanity/compare/v1.11.1...v1.11.2) (2026-12-17)
 
 
