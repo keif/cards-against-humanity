@@ -377,6 +377,15 @@ describe('saving games for a restart', () => {
         clear.mockRestore();
     });
 
+    it('saves a game nobody is seated in yet as just its party code', async () => {
+        // The first join creates the game and is still loading its decks.
+        const joining = game.joinGame('saveD', 'sess-1', 'Alice');
+        await saveGames(redis);
+        await joining;
+        expect(await redis.exists('game:saveD')).toBe(0);
+        expect(await redis.pttl('party-reservation:saveD')).toBeGreaterThan(0);
+    });
+
     it('skips a save it cannot read, and restores the rest', async () => {
         await game.joinGame('saveB', 'sess-1', 'Alice');
         await saveGames(redis);

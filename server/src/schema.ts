@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import partition from 'lodash/partition';
 import type Redis from 'ioredis';
 import Game, { type GameSnapshot } from '@/models/Game';
 import logger from '@/utils/logger';
@@ -306,12 +307,16 @@ export const saveGames = async (redis: Redis, now = Date.now()): Promise<number>
         games[code].roundTimer = null;
     });
     const batch = redis.multi();
-    codes.forEach(code => batch.set(SAVED_GAME_PREFIX + code, JSON.stringify(games[code].toSnapshot()), 'PX', IDLE_GAME_TTL_MS));
+    // A game with nobody seated may still be loading its decks for the first join: save just its
+    // code, so the party still exists and that join builds the game afresh on the next process.
+    const [seated, empty] = partition(codes, code => Object.keys(games[code].players).length > 0);
+    seated.forEach(code => batch.set(SAVED_GAME_PREFIX + code, JSON.stringify(games[code].toSnapshot()), 'PX', IDLE_GAME_TTL_MS));
+    empty.forEach(code => batch.set(SAVED_RESERVATION_PREFIX + code, '1', 'PX', PARTY_RESERVATION_MS));
     reservedCodes.forEach((expiresAt, code) => {
         if (expiresAt > now) batch.set(SAVED_RESERVATION_PREFIX + code, '1', 'PXAT', expiresAt);
     });
     await batch.exec();
-    return codes.length;
+    return seated.length;
 };
 
 // Reads every key under prefix with its remaining lifetime, and deletes them.
