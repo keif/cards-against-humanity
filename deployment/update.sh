@@ -67,6 +67,15 @@ restart_app() {
         $COMPOSE up -d --no-build app
 }
 
+# Every deploy leaves an untagged image behind, and they filled the disk once. Keeps tagged
+# images (running and rollback) and the last day's build cache. A slow or failed cleanup
+# must not fail a deploy that is already live.
+clean_up() {
+    timeout 60 docker image prune -f &&
+        timeout 60 docker builder prune -f --filter until=24h ||
+        echo -e "${YELLOW}Docker cleanup did not finish; check free disk space${NC}"
+}
+
 # Remember what is running now, before the build retags the image name.
 # Empty on a first deploy (no container yet), in which case there is nothing
 # to roll back to.
@@ -92,6 +101,7 @@ echo "Restarting application..."
 # Any failure from here on (container won't start, or never gets healthy)
 # must fall through to the rollback below, not exit under set -e.
 if restart_app && echo "Waiting for new container to be healthy..." && wait_healthy; then
+    clean_up
     echo
     echo "================================"
     echo -e "${GREEN}Update Complete!${NC}"
