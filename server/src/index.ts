@@ -696,7 +696,8 @@ const PORT = process.env.PORT || 8080;
 restoreGames(redisClient, roundNotifier)
 	.then(({ partyCodes, sessionIDs }) => {
 		presence.awaitReturn(sessionIDs);
-		if (partyCodes.length) logger.info('Restored saved games', { count: partyCodes.length, partyCodes });
+		// Logged even at zero: the outgoing container's save log goes with it, so this is the only record of a restart.
+		logger.info('Restored saved games', { count: partyCodes.length, partyCodes });
 	})
 	.catch(error => logger.error('Could not restore saved games', { error: error instanceof Error ? error.message : String(error) }))
 	.finally(() => {
