@@ -297,9 +297,15 @@ export const sweepIdleGames = (presentIn: (partyCode: string) => Set<string>, no
 const SAVED_GAME_PREFIX = 'game:';
 const SAVED_RESERVATION_PREFIX = 'party-reservation:';
 
+// Stops every round timer first: the process is going, and a round moving on after its snapshot
+// would be lost. Restored games get fresh timers.
 export const saveGames = async (redis: Redis, now = Date.now()): Promise<number> => {
-    const batch = redis.multi();
     const codes = Object.keys(games);
+    codes.forEach(code => {
+        clearTimeout(games[code].roundTimer);
+        games[code].roundTimer = null;
+    });
+    const batch = redis.multi();
     codes.forEach(code => batch.set(SAVED_GAME_PREFIX + code, JSON.stringify(games[code].toSnapshot()), 'PX', IDLE_GAME_TTL_MS));
     reservedCodes.forEach((expiresAt, code) => {
         if (expiresAt > now) batch.set(SAVED_RESERVATION_PREFIX + code, '1', 'PXAT', expiresAt);

@@ -360,6 +360,23 @@ describe('saving games for a restart', () => {
         expect(await redis.keys('party-reservation:*')).toEqual([]);
     });
 
+    it('stops round timers when saving, so no round moves on after its snapshot', async () => {
+        await game.joinGame('saveC', 'sess-1', 'Alice');
+        await game.joinGame('saveC', 'sess-2', 'Bob');
+        await game.joinGame('saveC', 'sess-3', 'Cara');
+        startGameAsHost('saveC', 'sess-1', new Set(['sess-1', 'sess-2', 'sess-3']));
+        const set = vi.spyOn(globalThis, 'setTimeout');
+        expect(await game.getPlayerRoundState('saveC', 'sess-1')).not.toBeNull(); // starts round 1 and its timer
+        const roundTimer = set.mock.results.at(-1)?.value;
+        set.mockRestore();
+        expect(roundTimer).toBeDefined();
+
+        const clear = vi.spyOn(globalThis, 'clearTimeout');
+        await saveGames(redis);
+        expect(clear).toHaveBeenCalledWith(roundTimer);
+        clear.mockRestore();
+    });
+
     it('skips a save it cannot read, and restores the rest', async () => {
         await game.joinGame('saveB', 'sess-1', 'Alice');
         await saveGames(redis);

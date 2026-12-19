@@ -677,6 +677,9 @@ let shuttingDown = false;
 const shutdown = async (signal: string) => {
 	if (shuttingDown) return;
 	shuttingDown = true;
+	// No more moves once the snapshot is taken: drop every client (they reconnect to the next
+	// process) and refuse new connections.
+	io.close();
 	try {
 		const count = await saveGames(redisClient);
 		logger.info('Saved games for restart', { signal, count });
