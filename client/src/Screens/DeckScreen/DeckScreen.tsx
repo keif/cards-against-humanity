@@ -63,7 +63,7 @@ const CardList = ({ heading, cards }: { heading: string; cards: string[] }) => (
 	<div className="min-w-0">
 		<h3 className="m-0 mb-2 font-bold text-base">{heading}</h3>
 		<ul className="list-none m-0 p-0 space-y-1.5">
-			{cards.map(text => <li key={text} className="break-words">{text.replaceAll('_', '____')}</li>)}
+			{cards.map(text => <li key={text} className="break-words">{text}</li>)}
 		</ul>
 	</div>
 );
@@ -138,7 +138,7 @@ const DeckView = ({ deck }: { deck: Deck }) => {
 			<details className="mt-8 border-t border-table-line pt-4">
 				<summary className="py-3 font-bold cursor-pointer">See all {countOf(deck.prompts.length + deck.answers.length, 'card')}</summary>
 				<div className="mt-3 grid gap-8 sm:grid-cols-2">
-					<CardList heading="Prompts" cards={deck.prompts} />
+					<CardList heading="Prompts" cards={deck.prompts.map(text => text.replaceAll('_', '____'))} />
 					<CardList heading="Answers" cards={deck.answers} />
 				</div>
 			</details>

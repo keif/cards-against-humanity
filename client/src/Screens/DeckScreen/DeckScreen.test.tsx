@@ -43,6 +43,13 @@ describe('DeckScreen', () => {
 		expect(within(all).getAllByRole('listitem', { hidden: true })).toHaveLength(44);
 	});
 
+	it('draws blanks in prompts but leaves underscores in answers alone', async () => {
+		vi.mocked(getDeck).mockResolvedValue(deckOf(0, 0, { prompts: ['Why _?'], answers: ['user_name'] }));
+		open();
+		const all = (await screen.findByText('See all 2 cards')).closest('details')!;
+		expect(within(all).getAllByRole('listitem', { hidden: true }).map(li => li.textContent)).toEqual(['Why ____?', 'user_name']);
+	});
+
 	it('shows HTML in a deck as text, never as markup', async () => {
 		const html = '<img src=x onerror=alert(1)>';
 		vi.mocked(getDeck).mockResolvedValue(deckOf(0, 0, { title: `<b>${html}</b>`, prompts: [`${html} _`], answers: [html] }));
