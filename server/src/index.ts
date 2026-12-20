@@ -24,10 +24,12 @@ import morgan from 'morgan';
 import { API_PATHS, checkSocketRateLimit, getSocketClientIP, mountHttpRateLimiter } from '@/middleware/rateLimiter';
 import { CardService } from '@/services/cardService';
 import { initializeCardService } from '@/models/Card';
+import { DeckService } from '@/services/deckService';
 import { VoteService } from '@/services/voteService';
 import { initializeVoteService } from '@/models/Vote';
 import cards from '@/data/cards';
 import { createCardRouter } from '@/routes/cardRoutes';
+import { createDeckRouter, deckBodyParser } from '@/routes/deckRoutes';
 import { createPartyRouter } from '@/routes/partyRoutes';
 
 // Load environment variables from .env file
@@ -172,10 +174,6 @@ const sessionMiddleware = session({
 	genid: () => crypto.randomUUID(), // Generate unique session IDs
 });
 
-// Apply middleware
-app.use(express.json());
-app.use(cookieParser());
-
 // CORS middleware for regular HTTP endpoints
 app.use((req, res, next) => {
 	const origin = req.headers.origin;
@@ -195,6 +193,11 @@ app.use((req, res, next) => {
 	next();
 });
 
+// After CORS, so other allowed origins can read a parser's error.
+app.use('/api/decks', deckBodyParser);
+app.use(express.json());
+app.use(cookieParser());
+
 // Sessions only on API paths: static assets and the SPA fallback must not
 // create Redis sessions (they are not rate limited). The client establishes
 // its session via GET /session before opening the socket.
@@ -204,6 +207,7 @@ app.use(API_PATHS, sessionMiddleware);
 app.use('/api/cards', createCardRouter(io));
 // New parties get their code here (rate limited with the rest of /api).
 app.use('/api/party', createPartyRouter(createPartyCode));
+app.use('/api/decks', createDeckRouter(new DeckService(redisClient)));
 
 // Serve production build
 app.use(express.static(path.join(__dirname, '../../client', 'dist')));
@@ -663,6 +667,12 @@ io.on('connection', (socket) => {
 			}
 		});
 	});
+});
+
+// Decks are unlisted: keep their pages out of search results.
+app.use('/decks', (_req, res, next) => {
+	res.setHeader('X-Robots-Tag', 'noindex');
+	next();
 });
 
 // serve routing to build
