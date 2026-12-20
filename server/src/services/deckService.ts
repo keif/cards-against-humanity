@@ -74,7 +74,9 @@ export class DeckService {
 		const updated: StoredDeck = { ...deck, ...input, updatedAt: new Date().toISOString() };
 		// XX: a deck deleted since it was read stays deleted.
 		const saved = await this.redis.set(deckKey(id), JSON.stringify(updated), 'EX', DECK_TTL_SECONDS, 'XX');
-		return saved ? 'ok' : 'missing';
+		if (!saved) return 'missing';
+		await this.redis.expire(reportsKey(id), DECK_TTL_SECONDS); // open reports last as long as the deck
+		return 'ok';
 	}
 
 	async delete(id: string, editKey: unknown): Promise<DeckChange> {

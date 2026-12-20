@@ -1,4 +1,4 @@
-import { Request, RequestHandler, Response, Router } from 'express';
+import express, { ErrorRequestHandler, Request, RequestHandler, Response, Router } from 'express';
 import { requireModerator } from '@/middleware/auth';
 import { createDeckRateLimiter } from '@/middleware/rateLimiter';
 import type { DeckChange, DeckService } from '@/services/deckService';
@@ -6,6 +6,15 @@ import { parseDeckInput, parseDeckReport } from '@/utils/deckInput';
 import logger from '@/utils/logger';
 
 const NOT_FOUND = { error: 'No deck here. It may have expired or been removed.' };
+
+// Express would log the parser's error, which can quote the body, and answer with an HTML page.
+const onBadBody: ErrorRequestHandler = (error, _req, res, _next) => {
+	const tooBig = error.type === 'entity.too.large';
+	res.status(tooBig ? 413 : 400).json({ error: tooBig ? 'That deck is too big' : "That request couldn't be read" });
+};
+
+// Mounted ahead of the app's own parser: a full deck in a script like Japanese outgrows its 100 KB.
+export const deckBodyParser: (RequestHandler | ErrorRequestHandler)[] = [express.json({ limit: '500kb' }), onBadBody];
 
 // Deck text, request bodies and edit keys must never be logged.
 export const createDeckRouter = (decks: DeckService): Router => {

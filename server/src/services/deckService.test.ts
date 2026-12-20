@@ -120,6 +120,14 @@ describe('reports and takedown', () => {
 		expect(reports[0].details).toBe(`${MAX_REPORTS_KEPT}`);
 	});
 
+	it('keeps open reports as long as the deck when it is edited', async () => {
+		const { id, editKey } = await service.create(input);
+		await service.report(id, { reason: 'other', details: '' });
+		await redis.expire(`deck-reports:${id}`, 100);
+		await service.update(id, editKey, edited);
+		expect(await redis.ttl(`deck-reports:${id}`)).toBeGreaterThan(DECK_TTL_SECONDS - 10);
+	});
+
 	it('will not report a deck that is not there', async () => {
 		expect(await service.report('0123456789abcdef', { reason: 'other', details: '' })).toBe(false);
 		expect(await redis.keys('*')).toEqual([]);

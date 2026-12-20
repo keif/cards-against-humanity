@@ -29,7 +29,7 @@ import { VoteService } from '@/services/voteService';
 import { initializeVoteService } from '@/models/Vote';
 import cards from '@/data/cards';
 import { createCardRouter } from '@/routes/cardRoutes';
-import { createDeckRouter } from '@/routes/deckRoutes';
+import { createDeckRouter, deckBodyParser } from '@/routes/deckRoutes';
 import { createPartyRouter } from '@/routes/partyRoutes';
 
 // Load environment variables from .env file
@@ -175,8 +175,7 @@ const sessionMiddleware = session({
 });
 
 // Apply middleware
-// A full deck in a script like Japanese outgrows the default 100 KB. First parser wins.
-app.use('/api/decks', express.json({ limit: '500kb' }));
+app.use('/api/decks', deckBodyParser);
 app.use(express.json());
 app.use(cookieParser());
 

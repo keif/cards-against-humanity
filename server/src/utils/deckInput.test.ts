@@ -72,8 +72,8 @@ describe('parseDeckInput', () => {
 		expect(parseDeckInput(deck({ answers: [] })).error).toBeUndefined();
 	});
 
-	it('flattens control characters and direction overrides but keeps emoji and accents', () => {
-		expect(parseDeckInput(deck({ answers: ['one\r\n\ttwo\u0000', 'ab\u202ecd', '👩‍👩‍👧 café'] })).value?.answers).toEqual(['one two', 'ab cd', '👩‍👩‍👧 café']);
+	it('flattens control characters, drops invisible marks, and keeps emoji and accents', () => {
+		expect(parseDeckInput(deck({ answers: ['one\r\n\ttwo\u0000', 'ab\u202ecd', 'ภาษา\u200bไทย', '👩‍👩‍👧 café'] })).value?.answers).toEqual(['one two', 'abcd', 'ภาษาไทย', '👩‍👩‍👧 café']);
 	});
 
 	it('keeps HTML and SQL as typed', () => {

@@ -5,7 +5,7 @@ import request from 'supertest';
 import { createDeckRateLimiter } from '@/middleware/rateLimiter';
 import { DeckService } from '@/services/deckService';
 import logger from '@/utils/logger';
-import { createDeckRouter } from './deckRoutes';
+import { createDeckRouter, deckBodyParser } from './deckRoutes';
 
 // A database of its own, flushed before each test. Test files run in parallel.
 const redis = new Redis({ host: process.env.REDIS_HOST, port: Number(process.env.REDIS_PORT), db: 9 });
@@ -15,6 +15,7 @@ const MISSING = '/api/decks/0123456789abcdef';
 
 const appAs = (role: 'user' | 'moderator' = 'user') => {
 	const app = express();
+	app.use('/api/decks', deckBodyParser);
 	app.use(express.json());
 	app.use((req, _res, next) => { req.session = { id: 's1', role } as any; next(); });
 	app.use('/api/decks', createDeckRouter(decks));
@@ -51,6 +52,25 @@ describe('creating and reading', () => {
 
 	it.each(['*', '__proto__', '..%2Fx', '0123456789abcdef'])('answers 404 for the id %s', async id => {
 		expect((await player.get(`/api/decks/${id}`)).status).toBe(404);
+	});
+});
+
+describe('request bodies', () => {
+	it('accepts a full deck in a wide script', async () => {
+		const answers = Array.from({ length: 300 }, (_, i) => `${i}`.padStart(3, '0') + '漢'.repeat(109));
+		const big = { title: 'x', prompts: [], answers };
+		expect(Buffer.byteLength(JSON.stringify({ ...big, editKey: 'x'.repeat(22) }))).toBeGreaterThan(99_000);
+		expect((await player.post('/api/decks').send(big)).status).toBe(201);
+	});
+
+	it('answers in JSON, logging nothing, when a body is too big or malformed', async () => {
+		const printed = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const big = await player.post('/api/decks').send({ title: 'x'.repeat(600_000) });
+		expect([big.status, big.body]).toEqual([413, { error: 'That deck is too big' }]);
+		const bad = await player.post('/api/decks').type('json').send('{"editKey":secret}');
+		expect([bad.status, bad.body]).toEqual([400, { error: "That request couldn't be read" }]);
+		expect(printed).not.toHaveBeenCalled();
+		printed.mockRestore();
 	});
 });
 
