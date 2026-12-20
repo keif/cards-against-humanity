@@ -163,3 +163,30 @@ describe('client CARD_PACKS', () => {
 		}
 	});
 });
+
+describe('normalizeGameConfig: player-made decks', () => {
+	const deckID = '0123456789abcdef';
+	const send = (sent: Record<string, unknown>) => normalizeGameConfig({ ...DEFAULT_GAME_CONFIG, packs: ['NSFH'], ...sent } as GameConfig);
+
+	it('deals a deck along with the packs, or on its own with none', () => {
+		expect(send({ deckID })).toMatchObject({ deckID, packs: ['Base', 'NSFH'] });
+		expect(send({ deckID }).deckOnly).toBeUndefined();
+		expect(send({ deckID, deckOnly: true })).toMatchObject({ deckID, deckOnly: true, packs: [] });
+	});
+
+	it('gives the same result when run again on a saved game', () => {
+		const once = send({ deckID, deckOnly: true });
+		expect(normalizeGameConfig(once)).toEqual(once);
+	});
+
+	it.each([null, '', 5, '*', '../x', '0123456789ABCDEF', [deckID], { id: deckID }])('drops the bad deck id %j, and deckOnly with it', bad => {
+		const result = send({ deckID: bad, deckOnly: true });
+		expect(result.deckID).toBeUndefined();
+		expect(result.deckOnly).toBeUndefined();
+		expect(result.packs).toEqual(['Base', 'NSFH']);
+	});
+
+	it.each(['true', 1, {}, null])('treats deckOnly %j as off', deckOnly => {
+		expect(send({ deckID, deckOnly }).deckOnly).toBeUndefined();
+	});
+});

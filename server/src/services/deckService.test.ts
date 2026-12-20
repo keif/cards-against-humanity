@@ -184,3 +184,42 @@ describe('reports and takedown', () => {
 		await expect(service.report(id, { reason: 'other', details: '' })).rejects.toThrow('WRONGTYPE');
 	});
 });
+
+describe('loading a deck for a game', () => {
+	it('escapes card text, counts blanks and numbers the cards', async () => {
+		const { id } = await service.create({ title: 'A & B', prompts: ['No blank', '<img onerror=x> _', '_ + _ = _'], answers: ['Salt & "vinegar"', "It's"] });
+		const deck = (await service.loadForGame(id))!;
+		expect(deck.title).toBe('A & B');
+		expect(deck.prompts.map(c => [c.id, c.text, c.numAnswers])).toEqual([
+			[999500, 'No blank', 1],
+			[999501, '&lt;img onerror=x&gt; _', 1],
+			[999502, '_ + _ = _', 3],
+		]);
+		expect(deck.answers).toEqual([
+			{ id: 999000, cardType: 'A', text: 'Salt &amp; &quot;vinegar&quot;', numAnswers: 0, expansion: 'Custom' },
+			{ id: 999001, cardType: 'A', text: 'It&#39;s', numAnswers: 0, expansion: 'Custom' },
+		]);
+	});
+
+	it('renews the expiry of the deck and its reports', async () => {
+		const { id } = await service.create(input);
+		await service.report(id, { reason: 'other', details: '' });
+		await redis.multi().expire(`deck:${id}`, 60).expire(`deck-reports:${id}`, 60).exec();
+		await service.loadForGame(id);
+		expect(await redis.ttl(`deck:${id}`)).toBeGreaterThan(DECK_TTL_SECONDS - 10);
+		expect(await redis.ttl(`deck-reports:${id}`)).toBeGreaterThan(DECK_TTL_SECONDS - 10);
+	});
+
+	it('finds nothing for a deck that is missing or taken down', async () => {
+		expect(await service.loadForGame('0123456789abcdef')).toBeNull();
+		const { id } = await service.create(input);
+		await service.remove(id);
+		expect(await service.loadForGame(id)).toBeNull();
+	});
+
+	it('counts plays per deck', async () => {
+		await service.countPlay('0123456789abcdef');
+		await service.countPlay('0123456789abcdef');
+		expect(await redis.hgetall('decks:plays')).toEqual({ '0123456789abcdef': '2' });
+	});
+});

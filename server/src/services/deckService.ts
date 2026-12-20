@@ -1,5 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { Redis } from 'ioredis';
+import { Card } from '@/data/types';
+import { escapeHtml } from '@/services/cardService';
 import { DeckInput, DeckReport } from '@/utils/deckInput';
 
 export interface Deck extends DeckInput {
@@ -18,19 +20,33 @@ export interface ReportedDeck {
 	reports: (DeckReport & { at: string })[]; // newest first, at most MAX_REPORTS_KEPT
 }
 
+// A deck as a game deals it: card text is HTML-escaped, the title is not.
+export interface DealtDeck {
+	title: string;
+	prompts: Card[];
+	answers: Card[];
+}
+
 export type DeckChange = 'ok' | 'wrong-key' | 'missing';
 
-// Decks nobody edits for this long expire.
+// Decks nobody plays or edits for this long expire.
 export const DECK_TTL_SECONDS = 180 * 24 * 60 * 60;
 export const MAX_REPORTS_KEPT = 20;
 const MAX_REPORTED_LISTED = 50;
 
+// Card ids are handed out per game, from the top of the range a client may send (see
+// InputValidator.validateCardId). Player-submitted cards count up from 100000, far below.
+const ANSWER_ID_START = 999000;
+const PROMPT_ID_START = 999500;
+const DECK_EXPANSION = 'Custom';
+
 const REMOVED = 'decks:removed';
 const REPORTED = 'decks:reported';
+const PLAYS = 'decks:plays';
 const deckKey = (id: string) => `deck:${id}`;
 const reportsKey = (id: string) => `deck-reports:${id}`;
 
-const isDeckID = (id: unknown): id is string => typeof id === 'string' && /^[0-9a-f]{16}$/.test(id);
+export const isDeckID = (id: unknown): id is string => typeof id === 'string' && /^[0-9a-f]{16}$/.test(id);
 const hashKey = (editKey: string): string => createHash('sha256').update(editKey).digest('hex');
 const keyMatches = (editKey: unknown, editKeyHash: string): boolean =>
 	typeof editKey === 'string' && timingSafeEqual(Buffer.from(hashKey(editKey)), Buffer.from(editKeyHash));
@@ -46,6 +62,7 @@ const withoutKey = ({ editKeyHash: _hash, ...deck }: StoredDeck): Deck => deck;
  *   saved at the same moment can't undo a takedown.
  * - decks:reported -> Sorted set of ids, scored by open reports
  * - deck-reports:{id} -> List of the newest reports, as JSON
+ * - decks:plays -> Hash of id to the number of parties started with it
  */
 export class DeckService {
 	constructor(private redis: Redis) {}
@@ -65,6 +82,31 @@ export class DeckService {
 	async get(id: unknown): Promise<Deck | null> {
 		const deck = await this.read(id);
 		return deck && withoutKey(deck);
+	}
+
+	/** The deck's cards ready to deal, or null if it can't be used. Counts as use, so it renews the expiry. */
+	async loadForGame(id: string): Promise<DealtDeck | null> {
+		const deck = await this.read(id);
+		if (!deck) return null;
+		await this.exec(this.redis.multi().expire(deckKey(id), DECK_TTL_SECONDS).expire(reportsKey(id), DECK_TTL_SECONDS));
+		const toCard = (cardType: 'A' | 'Q', firstID: number) => (text: string, i: number): Card => ({
+			id: firstID + i,
+			cardType,
+			text: escapeHtml(text), // the game's card renderer draws text as HTML
+			// Each blank is one underscore; a prompt without any still takes one answer.
+			numAnswers: cardType === 'Q' ? Math.max(1, text.split('_').length - 1) : 0,
+			expansion: DECK_EXPANSION,
+		});
+		return {
+			title: deck.title,
+			prompts: deck.prompts.map(toCard('Q', PROMPT_ID_START)),
+			answers: deck.answers.map(toCard('A', ANSWER_ID_START)),
+		};
+	}
+
+	/** Count a party started with this deck. */
+	async countPlay(id: string): Promise<void> {
+		await this.redis.hincrby(PLAYS, id, 1);
 	}
 
 	async update(id: string, editKey: unknown, input: DeckInput): Promise<DeckChange> {
@@ -142,3 +184,8 @@ export class DeckService {
 		if (failed) throw failed[0];
 	}
 }
+
+// Set once at startup, for the games to load decks from.
+let deckService: DeckService | null = null;
+export const initializeDeckService = (service: DeckService): void => { deckService = service; };
+export const getDeckService = (): DeckService | null => deckService;

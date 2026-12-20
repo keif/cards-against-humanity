@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import partition from 'lodash/partition';
 import type Redis from 'ioredis';
 import Game, { type GameSnapshot } from '@/models/Game';
+import { getDeckService } from '@/services/deckService';
 import logger from '@/utils/logger';
 import { CallbackType, GameInterface, LobbyInterface, PlayerInterface, PlayerRoundState, GameConfig, DEFAULT_GAME_CONFIG } from "@/models/types";
 
@@ -59,7 +60,14 @@ const createGame = async (partyCode: string, roundLength: number, cb: CallbackTy
     if (presentSessions) games[partyCode].setPresenceProvider(presentSessions);
 
     // Initialize game with cards from Redis
-    await games[partyCode].initialize();
+    try {
+        await games[partyCode].initialize();
+    } catch (error) {
+        // Nobody is seated yet: free the code for another try, e.g. without the deck that failed.
+        delete games[partyCode];
+        reservedCodes.set(partyCode, Date.now() + PARTY_RESERVATION_MS);
+        throw error;
+    }
 
     console.group('created game:');
     console.log('partyCode:', partyCode);
@@ -96,6 +104,11 @@ const getGame = async (partyCode: string, cb?: CallbackType, gameConfig?: GameCo
 
 // A party's packs are fixed when it's created, so the way out is a new party.
 export const JOIN_DECK_EMPTY_MESSAGE = 'There aren\'t enough answer cards left to deal you a hand. Start a new party with more packs to play.';
+
+const JOIN_CUSTOM_DECK_EMPTY_MESSAGE = 'This party\'s deck doesn\'t have enough answers to seat another player.';
+
+export const joinRefusedMessage = (partyCode: string): string =>
+    games[partyCode]?.gameConfig.deckOnly ? JOIN_CUSTOM_DECK_EMPTY_MESSAGE : JOIN_DECK_EMPTY_MESSAGE;
 
 export const JOIN_REMOVED_MESSAGE = 'The host removed you from this party.';
 
@@ -166,7 +179,12 @@ export const getLobbyState = async (partyCode: string, sessionID: string, cb: Ca
         // Same rule startGameAsHost enforces, so only the player who can start sees the button.
         hostName: hostSessionID ? existingGame.players[hostSessionID]?.name ?? null : null,
         isHost: hostSessionID !== null && hostSessionID === sessionID,
-        notice: existingGame.lobbyNotice
+        notice: existingGame.lobbyNotice,
+        deck: existingGame.deckTitle === undefined ? undefined : {
+            id: existingGame.gameConfig.deckID,
+            title: existingGame.deckTitle,
+            only: existingGame.gameConfig.deckOnly === true
+        }
     };
 };
 
@@ -241,6 +259,12 @@ export const restartGame = async (partyCode: string, sessionID: string, getConne
 export const startGameAsHost = (partyCode: string, sessionID: string, connectedSessionIDs: Set<string>): boolean => {
     const existingGame = games[partyCode];
     if (!existingGame || existingGame.getHostSessionID(connectedSessionIDs) !== sessionID) return false;
+    const { deckID } = existingGame.gameConfig;
+    // Once per party: not for a repeated press, or a return to the lobby mid-game.
+    if (deckID && !existingGame.started && existingGame.rounds.length === 0) {
+        getDeckService()?.countPlay(deckID).catch(error =>
+            logger.error('Could not count a deck play', { deckID, error: error instanceof Error ? error.message : String(error) }));
+    }
     existingGame.start();
     return true;
 };

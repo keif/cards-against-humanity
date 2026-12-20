@@ -16,7 +16,7 @@ import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { PlayerRoundState } from '@/models/types';
-import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, IDLE_SWEEP_INTERVAL_MS, JOIN_DECK_EMPTY_MESSAGE, JOIN_REMOVED_MESSAGE, joinIgnoresRules, partyExists, removePlayer, restoreGames, saveGames, setPresenceProvider, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
+import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, IDLE_SWEEP_INTERVAL_MS, JOIN_REMOVED_MESSAGE, joinIgnoresRules, joinRefusedMessage, partyExists, removePlayer, restoreGames, saveGames, setPresenceProvider, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
 import { createPresence } from '@/utils/presence';
@@ -24,7 +24,8 @@ import morgan from 'morgan';
 import { API_PATHS, checkSocketRateLimit, getSocketClientIP, mountHttpRateLimiter } from '@/middleware/rateLimiter';
 import { CardService } from '@/services/cardService';
 import { initializeCardService } from '@/models/Card';
-import { DeckService } from '@/services/deckService';
+import { DeckService, initializeDeckService } from '@/services/deckService';
+import { DeckUnavailableError } from '@/models/Game';
 import { VoteService } from '@/services/voteService';
 import { initializeVoteService } from '@/models/Vote';
 import cards from '@/data/cards';
@@ -113,6 +114,9 @@ redisClient.on('error', (err) => {
 // Initialize CardService and seed cards
 const cardService = new CardService(redisClient);
 initializeCardService(cardService);
+
+const deckService = new DeckService(redisClient);
+initializeDeckService(deckService);
 
 // Initialize VoteService
 const voteService = new VoteService(redisClient);
@@ -207,7 +211,7 @@ app.use(API_PATHS, sessionMiddleware);
 app.use('/api/cards', createCardRouter(io));
 // New parties get their code here (rate limited with the rest of /api).
 app.use('/api/party', createPartyRouter(createPartyCode));
-app.use('/api/decks', createDeckRouter(new DeckService(redisClient)));
+app.use('/api/decks', createDeckRouter(deckService));
 
 // Serve production build
 app.use(express.static(path.join(__dirname, '../../client', 'dist')));
@@ -426,13 +430,13 @@ io.on('connection', (socket) => {
 			}
 			socket.join(sanitizedPartyCode);
 			if (!seated) {
-				socket.emit('error', { message: JOIN_DECK_EMPTY_MESSAGE });
+				socket.emit('error', { message: joinRefusedMessage(sanitizedPartyCode) });
 				return;
 			}
 			if (rulesIgnored) socket.emit('houseRulesIgnored');
 			io.to(sanitizedPartyCode).emit('newLobbyState');
 		} catch (error) {
-			socket.emit('error', { message: 'Failed to join party' });
+			socket.emit('error', { message: error instanceof DeckUnavailableError ? error.message : 'Failed to join party' });
 		}
 	});
 
