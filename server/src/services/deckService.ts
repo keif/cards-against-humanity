@@ -34,10 +34,10 @@ export const DECK_TTL_SECONDS = 180 * 24 * 60 * 60;
 export const MAX_REPORTS_KEPT = 20;
 const MAX_REPORTED_LISTED = 50;
 
-// Card ids are handed out per game. These start clear of official and player-submitted ids, and
-// stay under the largest id a client may send (see InputValidator.validateCardId).
-const ANSWER_ID_START = 500000;
-const PROMPT_ID_START = 600000;
+// Card ids are handed out per game, from the top of the range a client may send (see
+// InputValidator.validateCardId). Player-submitted cards count up from 100000, far below.
+const ANSWER_ID_START = 999000;
+const PROMPT_ID_START = 999500;
 const DECK_EXPANSION = 'Custom';
 
 const REMOVED = 'decks:removed';

@@ -116,6 +116,18 @@ describe('dealing a player-made deck', () => {
 	});
 });
 
+it('counts Packing Heat extras in hands when someone joins', async () => {
+	const { id } = await decks.create(makeDeck(52, 5, 3));
+	const current = await newGame(id, { winningScore: 50, enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, packingHeat: true } });
+	current.getLatestRound(); // deals the two extras
+	expect(current.addNewPlayer('Late', 's4')).toBe(true);
+	expect(current.addNewPlayer('Later', 's5')).toBe(false);
+	for (let i = 0; i < 20; i++) {
+		expect(playRound(current)).toBe(0);
+		current.endRound(noop);
+	}
+});
+
 // With nothing to spare, hands here ran short of a Pick 3 within a few rounds and the game stuck.
 describe('the smallest decks stay playable', () => {
 	it.each([[3, 5], [3, 10], [6, 10], [3, 20]])('%i players with %i-card hands, every prompt a Pick 3', async (players, handSize) => {

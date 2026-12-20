@@ -178,8 +178,9 @@ class Game implements GameInterface {
 		if (!this.gameConfig.deckOnly) return true;
 		const round = this.rounds[this.rounds.length - 1];
 		const onTable = round?.active ? round.otherPlayerCards?.length ?? 0 : 0; // back in the deck after the round
-		const seated = Object.keys(this.players).length;
-		return this.ACardDeck.length + onTable >= this.gameConfig.handSize + MAX_PROMPT_BLANKS * (seated + 1);
+		const seated = Object.values(this.players);
+		const inHands = seated.reduce((total, player) => total + player.cards.length, 0);
+		return this.ACardDeck.length + onTable + inHands >= this.answersNeededFor(seated.length + 1);
 	}
 
 	// Returns whether the player is seated, so the caller can tell them when there's no hand to deal.

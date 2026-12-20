@@ -191,13 +191,13 @@ describe('loading a deck for a game', () => {
 		const deck = (await service.loadForGame(id))!;
 		expect(deck.title).toBe('A & B');
 		expect(deck.prompts.map(c => [c.id, c.text, c.numAnswers])).toEqual([
-			[600000, 'No blank', 1],
-			[600001, '&lt;img onerror=x&gt; _', 1],
-			[600002, '_ + _ = _', 3],
+			[999500, 'No blank', 1],
+			[999501, '&lt;img onerror=x&gt; _', 1],
+			[999502, '_ + _ = _', 3],
 		]);
 		expect(deck.answers).toEqual([
-			{ id: 500000, cardType: 'A', text: 'Salt &amp; &quot;vinegar&quot;', numAnswers: 0, expansion: 'Custom' },
-			{ id: 500001, cardType: 'A', text: 'It&#39;s', numAnswers: 0, expansion: 'Custom' },
+			{ id: 999000, cardType: 'A', text: 'Salt &amp; &quot;vinegar&quot;', numAnswers: 0, expansion: 'Custom' },
+			{ id: 999001, cardType: 'A', text: 'It&#39;s', numAnswers: 0, expansion: 'Custom' },
 		]);
 	});
 
