@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import DropCardSpace from './DropCardSpace';
 import { Q } from '../Card/Card';
 import { JUDGE, JUDGE_SELECTING, JUDGE_WAITING, PLAYER, PLAYER_SELECTING, PLAYER_WAITING, VIEWING_WINNER } from '@/constants/constants';
@@ -230,5 +230,47 @@ describe('DropCardSpace Component', () => {
 		const shrunk = '.min-\\[381px\\]\\:max-\\[460px\\]\\:\\[zoom\\:0\\.82\\]';
 		expect(screen.getByText(/What is the best thing in life/).closest(shrunk)).not.toBeNull();
 		expect(screen.getByText(text).closest(shrunk)).not.toBeNull();
+	});
+
+	describe('a full Pick 2 or Pick 3 before it is played', () => {
+		const width = window.innerWidth;
+		afterEach(() => { window.innerWidth = width; });
+
+		const cardsAt = (innerWidth: number, picked: number, needed = picked) => {
+			window.innerWidth = innerWidth;
+			renderWithDnd(
+				<DropCardSpace
+					playersIn={0}
+					roundRole={PLAYER}
+					roundState={PLAYER_SELECTING}
+					QCard={{ ...mockQCard, numAnswers: needed }}
+					playerChoice={null}
+					droppedCards={Array.from({ length: picked }, (_, i) => ({ cardType: 'A' as const, id: 10 + i, text: `Pick ${i + 1}.` }))}
+					dropHandler={vi.fn()}
+				/>
+			);
+			return screen.getAllByText(/^Pick \d\.$/).map(el => el.closest<HTMLElement>('[data-qa="card"]')!);
+		};
+
+		it.each([2, 3])('steps %i cards down in order on a phone, with none moved sideways', (count) => {
+			const cards = cardsAt(390, count);
+			expect(cards.map(card => card.textContent?.slice(0, 7))).toEqual(Array.from({ length: count }, (_, i) => `Pick ${i + 1}.`));
+			cards.forEach((card, i) => {
+				expect(card.style.transform).toBe('');
+				expect(card.className.includes('-mt-[156px]')).toBe(i > 0);
+			});
+		});
+
+		it.each([2, 3])('still fans %i cards out on a wide screen', (count) => {
+			const cards = cardsAt(1280, count);
+			expect(cards[0].style.transform).toContain('translateX(-');
+			expect(cards.some(card => card.className.includes('-mt-'))).toBe(false);
+		});
+
+		it('keeps the open slots in plain rows until the last card is in', () => {
+			const cards = cardsAt(390, 2, 3);
+			expect(screen.getAllByText('Drop Card Here')).toHaveLength(1);
+			expect(cards.some(card => card.className.includes('-mt-'))).toBe(false);
+		});
 	});
 });
