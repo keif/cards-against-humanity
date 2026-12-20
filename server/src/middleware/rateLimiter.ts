@@ -272,3 +272,25 @@ export const votingRateLimiter = rateLimit({
         return process.env.NODE_ENV === 'test';
     }
 });
+
+/**
+ * Rate limiter for creating and reporting decks: 10 an hour per IP, since sessions are free to
+ * make. Refused requests don't count, so fixing mistakes in a deck never locks its maker out.
+ * DISABLED in test environment (NODE_ENV=test) unless skipInTest is false
+ */
+export const createDeckRateLimiter = (kind: 'creation' | 'report', { skipInTest = true } = {}) => rateLimit({
+	windowMs: 60 * 60 * 1000, // 1 hour
+	max: 10,
+	standardHeaders: true,
+	legacyHeaders: false,
+	skipFailedRequests: true,
+	skip: () => skipInTest && process.env.NODE_ENV === 'test',
+	handler: (req, res) => {
+		logger.warn('Deck rate limit exceeded', { ip: req.ip, limitType: `deck_${kind}` });
+		res.status(429).json({
+			error: kind === 'creation'
+				? 'Too many new decks. Try again in an hour.'
+				: 'Too many reports. Try again in an hour.'
+		});
+	}
+});
