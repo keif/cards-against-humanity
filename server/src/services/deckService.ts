@@ -113,6 +113,8 @@ export class DeckService {
 			const reports = (await this.redis.lrange(reportsKey(id), 0, -1)).map(report => JSON.parse(report));
 			listed.push({ deck, reportCount: Number(ranked[i + 1]), reports });
 		}
+		// Every entry was stale and is now gone, so look at the ones ranked below them.
+		if (ranked.length > 0 && listed.length === 0) return this.listReported();
 		return listed;
 	}
 

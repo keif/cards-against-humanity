@@ -141,6 +141,13 @@ describe('reports and takedown', () => {
 		expect(await redis.keys('*')).toEqual([]);
 	});
 
+	it('looks past a full page of expired decks', async () => {
+		const { id } = await service.create(input);
+		await service.report(id, { reason: 'other', details: '' });
+		for (let i = 0; i < 50; i++) await redis.zadd('decks:reported', 9, i.toString(16).padStart(16, '0'));
+		expect((await service.listReported()).map(({ deck }) => deck.id)).toEqual([id]);
+	});
+
 	it('takes a deck down for everyone, its maker included', async () => {
 		const { id, editKey } = await service.create(input);
 		await service.report(id, { reason: 'illegal', details: '' });

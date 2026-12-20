@@ -174,11 +174,6 @@ const sessionMiddleware = session({
 	genid: () => crypto.randomUUID(), // Generate unique session IDs
 });
 
-// Apply middleware
-app.use('/api/decks', deckBodyParser);
-app.use(express.json());
-app.use(cookieParser());
-
 // CORS middleware for regular HTTP endpoints
 app.use((req, res, next) => {
 	const origin = req.headers.origin;
@@ -197,6 +192,11 @@ app.use((req, res, next) => {
 
 	next();
 });
+
+// After CORS, so other allowed origins can read a parser's error.
+app.use('/api/decks', deckBodyParser);
+app.use(express.json());
+app.use(cookieParser());
 
 // Sessions only on API paths: static assets and the SPA fallback must not
 // create Redis sessions (they are not rate limited). The client establishes
