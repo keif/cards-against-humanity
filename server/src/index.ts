@@ -15,7 +15,7 @@ import * as path from 'path';
 import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
-import { RoundInterface } from '@/models/types';
+import { PlayerRoundState } from '@/models/types';
 import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, IDLE_SWEEP_INTERVAL_MS, JOIN_DECK_EMPTY_MESSAGE, JOIN_REMOVED_MESSAGE, joinIgnoresRules, partyExists, removePlayer, restoreGames, saveGames, setPresenceProvider, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
@@ -463,7 +463,7 @@ io.on('connection', (socket) => {
 		if (!partyCode) return;
 		console.log(`${sessionID} | getPlayerRoundState`)
 		if (!wasRemoved(partyCode, sessionID)) socket.join(partyCode);
-		let gameState: RoundInterface | null = await game.getPlayerRoundState(partyCode, sessionID, partySessionIDs(partyCode));
+		let gameState: PlayerRoundState | null = await game.getPlayerRoundState(partyCode, sessionID, partySessionIDs(partyCode));
 		socket.emit('getPlayerRoundState', gameState);
 	});
 

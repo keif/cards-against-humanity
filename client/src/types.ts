@@ -1,5 +1,3 @@
-import { CardProps } from './components/Card/Card';
-
 export type CallbackType = (message: string) => void;
 
 export const ItemTypes = {
@@ -29,11 +27,8 @@ export interface LobbyStateResponse {
 }
 
 export interface PlayerInfo {
-	cards: CardProps[];
 	name: string;
 	pID: number;
-	roundState: string;
-	type: string;
 }
 
 // Community Voting Types

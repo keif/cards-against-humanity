@@ -3,7 +3,7 @@ import partition from 'lodash/partition';
 import type Redis from 'ioredis';
 import Game, { type GameSnapshot } from '@/models/Game';
 import logger from '@/utils/logger';
-import { CallbackType, GameInterface, LobbyInterface, PlayerInterface, RoundInterface, GameConfig, DEFAULT_GAME_CONFIG } from "@/models/types";
+import { CallbackType, GameInterface, LobbyInterface, PlayerInterface, PlayerRoundState, GameConfig, DEFAULT_GAME_CONFIG } from "@/models/types";
 
 let games: { [index: string]: any } = {};
 // Party code -> when the idle sweep first found none of its players present. Any player action or
@@ -170,7 +170,7 @@ export const getLobbyState = async (partyCode: string, sessionID: string, cb: Ca
     };
 };
 
-export const getPlayerRoundState = async (partyCode: string, sessionID: string, connectedSessionIDs?: Set<string>): Promise<RoundInterface | null> => {
+export const getPlayerRoundState = async (partyCode: string, sessionID: string, connectedSessionIDs?: Set<string>): Promise<PlayerRoundState | null> => {
     // Check if game exists - don't create one if it doesn't
     const existingGame = games[partyCode];
     if (!existingGame) {
