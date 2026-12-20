@@ -212,4 +212,23 @@ describe('DropCardSpace Component', () => {
 			expect(container.textContent).toContain('invalid-state');
 		});
 	});
+
+	it.each([
+		['the drop slot', PLAYER_SELECTING, 'Drop Card Here'],
+		['the winning card', VIEWING_WINNER, 'Crushing your enemies'],
+	])('shrinks the prompt and %s together on phones too narrow for full-size cards', (_name, roundState, text) => {
+		renderWithDnd(
+			<DropCardSpace
+				playersIn={1}
+				roundRole={PLAYER}
+				roundState={roundState}
+				QCard={mockQCard}
+				playerChoice={roundState === VIEWING_WINNER ? mockPlayerChoice : null}
+				dropHandler={vi.fn()}
+			/>
+		);
+		const shrunk = '.min-\\[381px\\]\\:max-\\[460px\\]\\:\\[zoom\\:0\\.82\\]';
+		expect(screen.getByText(/What is the best thing in life/).closest(shrunk)).not.toBeNull();
+		expect(screen.getByText(text).closest(shrunk)).not.toBeNull();
+	});
 });

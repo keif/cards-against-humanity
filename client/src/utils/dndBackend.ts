@@ -3,7 +3,7 @@
  * This reduces initial bundle size by only loading the backend needed
  */
 
-const isTouchDevice = () => !!("ontouchstart" in window);
+export const isTouchDevice = () => !!("ontouchstart" in window);
 
 // Touch backend options for better mobile support
 export const touchBackendOptions = {

@@ -37,6 +37,10 @@ const getFanStyle = (index: number, total: number, isMobile: boolean = false): R
 	};
 };
 
+// Full-size cards need 454px to sit side by side, and the small ones only start at 380px. Phones in
+// between shrink this row instead, so the slot and the winning card aren't cut off at the right edge.
+const PHONE_FIT = 'min-[381px]:max-[460px]:[zoom:0.82]';
+
 interface DropCardSpaceProps {
 	playersIn: number; // players who have played, not cards: a Pick 3 is three cards from one player
 	dropHandler: (card: DraggedCard) => void;
@@ -101,13 +105,13 @@ const DropCardSpace = ({ playersIn, roundRole, roundState, QCard, playerChoice, 
 		const shouldFan = roundState === PLAYER_SELECTING && roundRole === PLAYER && droppedCards.length > 1 && allCardsDropped;
 
 		return (
-			<div className="flex w-full flex-nowrap overflow-hidden pl-[5%] pr-[5%] pt-[5%] gap-8">
-				<div className="flex-shrink-0">
+			<div className="flex w-full flex-nowrap overflow-hidden pl-[5%] pr-[5%] pt-[5%] gap-8 max-[380px]:gap-3">
+				<div className={`flex-shrink-0 ${PHONE_FIT}`}>
 					<Card {...QCard} status={roundState !== JUDGE_SELECTING ? status : undefined} />
 				</div>
 				<div
 					ref={drop}
-					className={shouldFan ? `relative flex justify-center items-center ${isMobile ? 'min-h-[200px]' : 'min-h-[280px]'} flex-1` : "flex gap-2.5 flex-wrap justify-center flex-1"}
+					className={`${PHONE_FIT} ${shouldFan ? `relative flex justify-center items-center ${isMobile ? 'min-h-[200px]' : 'min-h-[280px]'} flex-1` : "flex gap-2.5 flex-wrap justify-center flex-1"}`}
 				>
 					{cardsToDisplay.map((card, index) => {
 						const fanStyle = shouldFan ? getFanStyle(index, cardsToDisplay.length, isMobile) : {};
