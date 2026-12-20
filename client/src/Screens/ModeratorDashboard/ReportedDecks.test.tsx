@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getReportedDecks, moderateDeck } from '@/api';
@@ -50,5 +50,20 @@ describe('ReportedDecks', () => {
 		await userEvent.click(await screen.findByRole('button', { name: 'Keep deck, clear reports' }));
 		expect(await screen.findByRole('alert')).toHaveTextContent('Could not moderate the deck');
 		expect(screen.getByRole('link', { name: 'Bad <b>deck</b>' })).toBeInTheDocument();
+	});
+
+	it('ignores an older list that arrives after a deck was cleared', async () => {
+		let finishRefresh: (decks: ReportedDeck[]) => void = () => {};
+		vi.mocked(getReportedDecks).mockReset()
+			.mockResolvedValueOnce([reported])
+			.mockImplementationOnce(() => new Promise(resolve => { finishRefresh = resolve; }))
+			.mockResolvedValue([]);
+		render(<ReportedDecks />);
+		const keep = await screen.findByRole('button', { name: 'Keep deck, clear reports' });
+		await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+		await userEvent.click(keep);
+		await screen.findByText('No decks have been reported.');
+		await act(async () => finishRefresh([reported]));
+		expect(screen.getByText('No decks have been reported.')).toBeInTheDocument();
 	});
 });

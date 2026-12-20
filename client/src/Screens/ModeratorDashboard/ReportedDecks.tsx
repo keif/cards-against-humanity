@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getReportedDecks, moderateDeck } from '@/api';
 import ConfirmDialog from '@/components/ConfirmDialog/ConfirmDialog';
 import { DECK_REPORT_REASONS, ReportedDeck } from '@/types';
@@ -14,12 +14,16 @@ const ReportedDecks = () => {
 	const [removing, setRemoving] = useState<ReportedDeck | null>(null);
 	const closeRemove = useCallback(() => setRemoving(null), []);
 
+	const latestLoad = useRef(0);
 	const load = useCallback(async () => {
+		const thisLoad = ++latestLoad.current; // a slower, older reply must not bring back a removed deck
 		try {
-			setDecks(await getReportedDecks());
+			const reported = await getReportedDecks();
+			if (thisLoad !== latestLoad.current) return;
+			setDecks(reported);
 			setError(null);
 		} catch (err) {
-			setError((err as Error).message);
+			if (thisLoad === latestLoad.current) setError((err as Error).message);
 		}
 	}, []);
 	useEffect(() => { load(); }, [load]);

@@ -44,6 +44,7 @@ const DeckEditor = ({ deckID }: { deckID?: string }) => {
 	const [loading, setLoading] = useState(!!editKey);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
+	const [importing, setImporting] = useState(false);
 	const [changed, setChanged] = useState(!!draft);
 	const [imported, setImported] = useState<Message | null>(null);
 	const [saved, setSaved] = useState<Message | null>(
@@ -92,7 +93,9 @@ const DeckEditor = ({ deckID }: { deckID?: string }) => {
 		const input = event.target;
 		const file = input.files?.[0];
 		if (!file) return;
+		setImporting(true); // saving now would miss these cards
 		const csv = await readCsv(file);
+		setImporting(false);
 		input.value = ''; // so choosing the same file again imports it again
 		if ('error' in csv) {
 			setImported({ kind: 'error', text: csv.error });
@@ -271,7 +274,7 @@ const DeckEditor = ({ deckID }: { deckID?: string }) => {
 
 					{saved && <Notice kind={saved.kind}>{saved.text}</Notice>}
 					<div className="flex flex-wrap items-center gap-3">
-						<Button type="submit" disabled={busy} text={busy ? 'Working…' : deckID ? 'Save changes' : 'Save this deck'} />
+						<Button type="submit" disabled={busy || importing} text={busy ? 'Working…' : deckID ? 'Save changes' : 'Save this deck'} />
 						{deckID && <button type="button" onClick={() => setConfirmingDelete(true)} className={ghostButton}>Delete this deck</button>}
 					</div>
 				</fieldset>

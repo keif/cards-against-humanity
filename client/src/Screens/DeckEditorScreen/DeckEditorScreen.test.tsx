@@ -121,6 +121,21 @@ describe('importing a CSV', () => {
 	});
 });
 
+describe('saving during an import', () => {
+	it('waits until the file has been read', async () => {
+		open('/decks/new');
+		const file = new File([''], 'deck.csv');
+		let finishRead: (bytes: ArrayBuffer) => void = () => {};
+		file.arrayBuffer = () => new Promise(resolve => { finishRead = resolve; });
+		await userEvent.upload(screen.getByLabelText('Import a CSV'), file);
+		expect(screen.getByRole('button', { name: 'Save this deck' })).toBeDisabled();
+
+		finishRead(new TextEncoder().encode('type,text\nanswer,Soup').buffer as ArrayBuffer);
+		await waitFor(() => expect(answers()).toHaveValue('Soup'));
+		expect(screen.getByRole('button', { name: 'Save this deck' })).toBeEnabled();
+	});
+});
+
 describe('editing a deck', () => {
 	it('uses the key in the link, and remembers it once a save shows it works', async () => {
 		vi.mocked(updateDeck).mockResolvedValue({ success: true });
