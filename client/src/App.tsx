@@ -9,6 +9,8 @@ const JoinPartyScreen = lazy(() => import("./Screens/JoinPartyScreen/JoinPartySc
 const StartGameScreen = lazy(() => import("./Screens/StartGameScreen/StartGameScreen"));
 const PlayerSelectionScreen = lazy(() => import('./Screens/PlayerSelectionScreen/PlayerSelectionScreen'));
 const CommunityVotingScreen = lazy(() => import('./Screens/CommunityVotingScreen/CommunityVotingScreen'));
+const DeckEditorScreen = lazy(() => import('./Screens/DeckEditorScreen/DeckEditorScreen'));
+const DeckScreen = lazy(() => import('./Screens/DeckScreen/DeckScreen'));
 const ModeratorDashboard = lazy(() => import('./Screens/ModeratorDashboard/ModeratorDashboard'));
 
 // Documentation screens
@@ -24,6 +26,7 @@ const ProductsScreen = lazy(() => import('./Screens/ProductsScreen/ProductsScree
 // Routing
 export const enum ROUTE_PARAM {
 	PARTY_CODE = 'partyCode',
+	DECK_ID = 'deckID',
 }
 
 export const enum ROUTE_PATH {
@@ -32,6 +35,9 @@ export const enum ROUTE_PATH {
 	START_GAME = `/join/:${ROUTE_PARAM.PARTY_CODE}`,
 	PLAYER_SELECTION = `/:${ROUTE_PARAM.PARTY_CODE}`,
 	COMMUNITY_VOTING = '/community/cards',
+	NEW_DECK = '/decks/new',
+	DECK = `/decks/:${ROUTE_PARAM.DECK_ID}`,
+	EDIT_DECK = `/decks/:${ROUTE_PARAM.DECK_ID}/edit`,
 	MODERATOR_DASHBOARD = '/moderator',
 	HOW_TO_PLAY = '/how-to-play',
 	GAME_RULES = '/game-rules',
@@ -71,6 +77,18 @@ const App = () => {
 					<Route
 						path={`${ROUTE_PATH.COMMUNITY_VOTING}`}
 						element={<CommunityVotingScreen/>}
+					/>
+					<Route
+						path={`${ROUTE_PATH.NEW_DECK}`}
+						element={<DeckEditorScreen/>}
+					/>
+					<Route
+						path={`${ROUTE_PATH.DECK}`}
+						element={<DeckScreen/>}
+					/>
+					<Route
+						path={`${ROUTE_PATH.EDIT_DECK}`}
+						element={<DeckEditorScreen/>}
 					/>
 					<Route
 						path={`${ROUTE_PATH.MODERATOR_DASHBOARD}`}

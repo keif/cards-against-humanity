@@ -158,6 +158,20 @@ const ModerationGuidelinesScreen: React.FC = () => {
 			</section>
 
 			<section className="mb-8">
+				<h2 className="text-3xl font-bold mb-4">Reported Decks</h2>
+				<p className="text-lg leading-relaxed mb-4">
+					Custom decks aren't reviewed before they're shared, so reports are the only way we hear about a bad one. The dashboard lists reported decks with the most reported first.
+				</p>
+				<ul className="list-disc pl-6 mb-6 space-y-2 text-lg">
+					<li>Read the reports and the whole deck before deciding. One card can be reason enough</li>
+					<li><strong>Remove</strong> decks with illegal content, harassment of a real person, someone's personal information, or cards copied without permission</li>
+					<li><strong>Keep</strong> decks that are only crude, and clear their reports</li>
+					<li>Removing a deck can't be undone from the dashboard. Games already running finish with it</li>
+					<li>Never copy personal information from a deck or a report into a public GitHub issue</li>
+				</ul>
+			</section>
+
+			<section className="mb-8">
 				<h2 className="text-3xl font-bold mb-4">Consistency & Collaboration</h2>
 
 				<h3 className="text-2xl font-semibold mb-3">Stay Aligned</h3>

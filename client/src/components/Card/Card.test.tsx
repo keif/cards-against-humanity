@@ -60,6 +60,16 @@ describe('Card Component', () => {
 		});
 	});
 
+	it('label cards from a custom deck CUSTOM, without their made-up numbers', () => {
+		renderWithDnd(<>
+			<Card cardType={Q} text="Why _?" id={999500} expansion="Custom" />
+			<Card cardType={A} text="An answer" id={999000} index={0} expansion="Custom" />
+		</>);
+		expect(screen.getAllByText('CUSTOM')).toHaveLength(2);
+		expect(screen.queryByText(/Nº/)).toBeNull();
+		expect(screen.queryByText('PHUCKING CARDS')).toBeNull();
+	});
+
 	it('renders Question card with status', () => {
 		renderWithDnd(
 			<Card

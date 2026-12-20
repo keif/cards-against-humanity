@@ -11,7 +11,11 @@ import {
 	ModeratorStats,
 	BatchApproveResult,
 	BatchRejectResult,
-	RejectionReason
+	RejectionReason,
+	Deck,
+	DeckInput,
+	DeckReportReason,
+	ReportedDeck
 } from "@/types";
 import { SERVER_URL } from "@/constants/serverUrl";
 
@@ -546,3 +550,39 @@ export function onCardModerated(callback: (data: { cardIds: number[]; status: 'a
 export function offCardModerated() {
 	socket.off('cardModerated');
 }
+
+// Player-made decks
+
+// The server's reason when it gives one; its messages are written for players.
+const deckRequest = async <T>(path: string, body?: object): Promise<T> => {
+	const response = await fetch(`${SERVER_URL}/api/decks${path}`, {
+		method: body ? 'POST' : 'GET',
+		credentials: 'include',
+		headers: { 'Accept': 'application/json', ...(body && { 'Content-Type': 'application/json' }) },
+		body: body && JSON.stringify(body)
+	}).catch(() => { throw new Error('Couldn\'t reach the server. Check your connection and try again.'); });
+	const data = await response.json().catch(() => null);
+	if (!response.ok || !data) throw new Error(data?.error || 'Something went wrong. Try again.');
+	return data;
+};
+
+export const getDeck = (id: string) => deckRequest<Deck>(`/${encodeURIComponent(id)}`);
+
+// The only reply that carries the edit key.
+export const createDeck = (deck: DeckInput) => deckRequest<{ id: string; editKey: string }>('/', { ...deck });
+
+export const updateDeck = (id: string, editKey: string, deck: DeckInput) =>
+	deckRequest<{ success: boolean }>(`/${encodeURIComponent(id)}`, { ...deck, editKey });
+
+export const deleteDeck = (id: string, editKey: string) =>
+	deckRequest<{ success: boolean }>(`/${encodeURIComponent(id)}/delete`, { editKey });
+
+export const reportDeck = (id: string, reason: DeckReportReason, details: string) =>
+	deckRequest<{ success: boolean }>(`/${encodeURIComponent(id)}/report`, { reason, details });
+
+// Moderators only
+export const getReportedDecks = async () => (await deckRequest<{ decks: ReportedDeck[] }>('/reported')).decks;
+
+// 'remove' takes the deck down; 'dismiss' clears its reports and keeps it.
+export const moderateDeck = (id: string, action: 'remove' | 'dismiss') =>
+	deckRequest<{ success: boolean }>(`/${encodeURIComponent(id)}/moderate`, { action });

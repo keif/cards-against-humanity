@@ -89,3 +89,31 @@ describe('reconnect handling', () => {
 		expect(fakeSocket.off).toHaveBeenCalledWith('newLobbyState', updateHandler);
 	});
 });
+
+describe('deck requests', () => {
+	const reply = (status: number, body: string) => vi.mocked(fetch).mockResolvedValueOnce(new Response(body, { status }));
+
+	it('sends the edit key in the body, never in the address', async () => {
+		reply(200, '{"success":true}');
+		await api.updateDeck('0123456789abcdef', 'secret-key', { title: 'T', prompts: ['Q'], answers: [] });
+		const [url, options] = vi.mocked(fetch).mock.lastCall!;
+		expect(url).toMatch(/\/api\/decks\/0123456789abcdef$/);
+		expect(options).toMatchObject({ method: 'POST', credentials: 'include' });
+		expect(JSON.parse(options!.body as string)).toEqual({ title: 'T', prompts: ['Q'], answers: [], editKey: 'secret-key' });
+	});
+
+	it('gives the server\'s reason, or a plain one when there is none', async () => {
+		reply(404, '{"error":"No deck here."}');
+		await expect(api.getDeck('x')).rejects.toThrow('No deck here.');
+		reply(502, '<html>Bad gateway</html>');
+		await expect(api.getDeck('x')).rejects.toThrow('Something went wrong. Try again.');
+		vi.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		await expect(api.getDeck('x')).rejects.toThrow('Couldn\'t reach the server');
+	});
+
+	it('can\'t be steered to another address by a deck id', async () => {
+		reply(404, '{"error":"No deck here."}');
+		await api.getDeck('../cards/x?y').catch(() => undefined);
+		expect(vi.mocked(fetch).mock.lastCall![0]).toMatch(/\/api\/decks\/\.\.%2Fcards%2Fx%3Fy$/);
+	});
+});

@@ -6,7 +6,7 @@ const ContentPolicyScreen: React.FC = () => {
 	return (
 		<DocumentationLayout title="Content Policy">
 			<section className="mb-8">
-				<p className="text-sm text-brand-gray mb-4">Last Updated: November 8, 2025</p>
+				<p className="text-sm text-brand-gray mb-4">Last Updated: December 20, 2026</p>
 				<p className="text-lg leading-relaxed mb-4">
 					Cards Against Humanity is a game designed for mature audiences and features offensive humor. This content policy outlines what's acceptable on our platform and what crosses the line.
 				</p>
@@ -76,6 +76,19 @@ const ContentPolicyScreen: React.FC = () => {
 			</section>
 
 			<section className="mb-8">
+				<h2 className="text-3xl font-bold mb-4">Custom Decks</h2>
+				<p className="text-lg leading-relaxed mb-4">
+					Anyone can make a deck and share its link. <strong>Nobody reviews a deck before it's shared</strong>, so a deck can contain anything its maker typed. The rules on this page still apply:
+				</p>
+				<ul className="list-disc pl-6 mb-6 space-y-2 text-lg">
+					<li>Whoever makes a deck is responsible for its cards, and needs the right to use them</li>
+					<li>Don't use a deck to harass a real person or share their private information</li>
+					<li>Every deck page has a "Report this deck" button. Reports go only to moderators</li>
+					<li>Moderators remove decks that break this policy. A removed deck can't be opened or used in a new game, and games already running finish with it</li>
+				</ul>
+			</section>
+
+			<section className="mb-8">
 				<h2 className="text-3xl font-bold mb-4">Moderation Process</h2>
 
 				<h3 className="text-2xl font-semibold mb-3">Community Voting</h3>
@@ -120,6 +133,7 @@ const ContentPolicyScreen: React.FC = () => {
 					If you encounter content that violates this policy:
 				</p>
 				<ul className="list-disc pl-6 mb-6 space-y-2 text-lg">
+					<li><strong>Report Decks:</strong> Use "Report this deck" on the deck's page, including for copied work or personal information. Reports are private</li>
 					<li><strong>Flag Cards:</strong> Use the "Flag as Duplicate" or downvote feature on submitted cards</li>
 					<li><strong>Report Issues:</strong> Open a{' '}
 						<a
@@ -143,6 +157,7 @@ const ContentPolicyScreen: React.FC = () => {
 				</p>
 				<ul className="list-disc pl-6 mb-6 space-y-2 text-lg">
 					<li>Card rejection and removal from the community deck</li>
+					<li>Removal of a custom deck</li>
 					<li>Temporary or permanent ban from submitting cards</li>
 					<li>Reporting to law enforcement for illegal content</li>
 				</ul>

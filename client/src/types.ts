@@ -24,6 +24,44 @@ export interface LobbyStateResponse {
 	isHost?: boolean; // whether this player is that host
 	notice?: string; // e.g. who was removed
 	removed?: boolean; // the host removed this player from the party
+	deck?: PartyDeck; // the player-made deck in play
+}
+
+// Player-made decks
+export interface PartyDeck {
+	id: string;
+	title: string;
+	only: boolean; // dealt on its own, without the base game
+}
+
+export interface DeckInput {
+	title: string;
+	prompts: string[]; // each blank is an underscore
+	answers: string[];
+}
+
+// Text is as the maker typed it, not HTML: see cardHtml in utils/deck.ts.
+export interface Deck extends DeckInput {
+	id: string;
+	createdAt: string;
+	updatedAt: string;
+}
+
+// The server rejects any reason missing from REPORT_REASONS in server/src/utils/deckInput.ts
+export type DeckReportReason = 'illegal' | 'personal_info' | 'copyright' | 'harassment' | 'other';
+
+export const DECK_REPORT_REASONS: Record<DeckReportReason, string> = {
+	illegal: 'Illegal content',
+	personal_info: 'Someone\'s personal information',
+	harassment: 'Harassment of a real person',
+	copyright: 'Copied without permission',
+	other: 'Something else',
+};
+
+export interface ReportedDeck {
+	deck: Deck;
+	reportCount: number;
+	reports: { reason: DeckReportReason; details: string; at: string }[]; // newest first, only the latest few
 }
 
 export interface PlayerInfo {
@@ -99,6 +137,8 @@ export interface GameConfig {
 	handSize: number; // Cards per player (default: 10)
 	roundTimer?: number | null; // seconds; null = no timer
 	packs?: string[]; // card packs dealt; Base is always included (see CARD_PACKS)
+	deckID?: string; // a player-made deck to deal as well
+	deckOnly?: boolean; // deal only that deck, with no packs
 	enabledRules: {
 		rebootingTheUniverse: boolean; // Discard hand and draw new cards
 		packingHeat: boolean; // Draw extra card before multi-choice cards

@@ -5,7 +5,7 @@ const PrivacyScreen: React.FC = () => {
 	return (
 		<DocumentationLayout title="Privacy Policy">
 			<section className="mb-8">
-				<p className="text-sm text-brand-gray mb-4">Last Updated: November 8, 2025</p>
+				<p className="text-sm text-brand-gray mb-4">Last Updated: December 20, 2026</p>
 				<p className="text-lg leading-relaxed mb-4">
 					This privacy policy describes how we collect, use, and protect your information when you use our Cards Against Humanity online game platform.
 				</p>
@@ -19,6 +19,8 @@ const PrivacyScreen: React.FC = () => {
 					<li><strong>Display Name:</strong> The username you choose when joining a game</li>
 					<li><strong>Game Data:</strong> Cards you play, votes you cast, and game interactions</li>
 					<li><strong>Submitted Cards:</strong> Custom cards you submit for community review</li>
+					<li><strong>Custom Decks:</strong> The title and cards of any deck you make. Anyone with its link can read them</li>
+					<li><strong>Deck Reports:</strong> The reason you choose and anything you add, without your name or session</li>
 				</ul>
 
 				<h3 className="text-2xl font-semibold mb-3">Automatically Collected Information</h3>
@@ -69,6 +71,8 @@ const PrivacyScreen: React.FC = () => {
 				</p>
 				<ul className="list-disc pl-6 mb-6 space-y-2 text-lg">
 					<li><strong>Submitted Cards:</strong> Custom cards you submit are stored for community voting and potential inclusion in the game</li>
+					<li><strong>Custom Decks:</strong> Stored until you delete them, or until 180 days pass with nobody playing or editing them. A deck removed by a moderator can't be opened, and is deleted on the same schedule</li>
+					<li><strong>Deck Reports:</strong> Kept as long as the deck they're about, or until a moderator clears them</li>
 					<li><strong>Moderation Data:</strong> Card approvals, rejections, and voting history for quality control</li>
 				</ul>
 			</section>
@@ -86,12 +90,15 @@ const PrivacyScreen: React.FC = () => {
 				<p className="text-lg leading-relaxed mb-4">
 					By using this service, you consent to the use of essential session cookies.
 				</p>
+				<p className="text-lg leading-relaxed mb-4">
+					If you make a deck, your browser also remembers its edit key in local storage, so you can edit it again on the same device. We keep only a scrambled copy of that key, so we can't recover a lost edit link.
+				</p>
 			</section>
 
 			<section className="mb-8">
 				<h2 className="text-3xl font-bold mb-4">Analytics</h2>
 				<p className="text-lg leading-relaxed mb-4">
-					We use a self-hosted instance of Umami to count page views and a few anonymous game events (a party was created or joined, a game started, a round was judged) to understand how the site is used. Party codes are removed from page addresses before anything is sent, and display names, cards and anything you type are never included. It is:
+					We use a self-hosted instance of Umami to count page views and a few anonymous game events (a party was created or joined, a game started, with or without a custom deck, a round was judged, a deck was made) to understand how the site is used. Party codes and deck links are removed from page addresses before anything is sent, and display names, cards and anything you type are never included. It is:
 				</p>
 				<ul className="list-disc pl-6 mb-4 space-y-2 text-lg">
 					<li><strong>Cookieless:</strong> It sets no cookies and does not follow you across sites</li>

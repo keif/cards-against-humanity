@@ -19,6 +19,7 @@ import {
 import { SERVER_URL } from '@/constants/serverUrl';
 import ModeratorStatsDisplay from './ModeratorStatsDisplay';
 import PendingCardsList from './PendingCardsList';
+import ReportedDecks from './ReportedDecks';
 
 const ModeratorDashboard: React.FC = () => {
 	// Authentication state
@@ -336,6 +337,8 @@ const ModeratorDashboard: React.FC = () => {
 					/>
 				)}
 			</div>
+
+			<ReportedDecks />
 		</div>
 	);
 };
