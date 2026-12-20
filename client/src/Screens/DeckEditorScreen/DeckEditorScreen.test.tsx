@@ -34,7 +34,7 @@ beforeEach(() => {
 	vi.resetAllMocks();
 	vi.mocked(getDeck).mockResolvedValue(stored);
 });
-afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
+afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); sessionStorage.clear(); });
 
 describe('making a deck', () => {
 	it('saves the lines as typed, then shows both links and remembers the key', async () => {
@@ -166,5 +166,49 @@ describe('editing a deck', () => {
 		expect(deleteDeck).toHaveBeenCalledWith(ID, 'k');
 		expect(await screen.findByRole('heading', { name: 'Deck deleted' })).toBeInTheDocument();
 		expect(localStorage.getItem(`deck-key:${ID}`)).toBeNull();
+	});
+});
+
+describe('leaving with unsaved work', () => {
+	it('brings a new deck back, and forgets it once saved', async () => {
+		vi.mocked(createDeck).mockResolvedValue({ id: ID, editKey: 'secret-key' });
+		const first = open('/decks/new');
+		type(screen.getByLabelText('Title'), 'Our chat');
+		type(answers(), 'Puppies\nSoup');
+		first.unmount();
+
+		const second = open('/decks/new');
+		expect(screen.getByLabelText('Title')).toHaveValue('Our chat');
+		expect(answers()).toHaveValue('Puppies\nSoup');
+		expect(screen.getByText(/Your unsaved changes are still here/)).toBeInTheDocument();
+		await userEvent.click(screen.getByRole('button', { name: 'Save this deck' }));
+		await screen.findByLabelText('Play link');
+		second.unmount();
+
+		open('/decks/new');
+		expect(answers()).toHaveValue('');
+	});
+
+	it('keeps edits over the saved deck until they are saved', async () => {
+		vi.mocked(updateDeck).mockResolvedValue({ success: true });
+		const first = open(`/decks/${ID}/edit#secret-key`);
+		await waitFor(() => expect(answers()).toHaveValue('Puppies\nSoup'));
+		type(answers(), 'Kittens');
+		first.unmount();
+
+		const second = open(`/decks/${ID}/edit#secret-key`);
+		expect(await screen.findByLabelText('Answers, one per line')).toHaveValue('Kittens');
+		await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+		await screen.findByText(/Changes saved/);
+		second.unmount();
+
+		open(`/decks/${ID}/edit#secret-key`);
+		await waitFor(() => expect(answers()).toHaveValue('Puppies\nSoup'));
+	});
+
+	it('ignores a damaged draft', () => {
+		sessionStorage.setItem('deck-draft:new', '{oops');
+		open('/decks/new');
+		expect(answers()).toHaveValue('');
 	});
 });

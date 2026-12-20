@@ -7,7 +7,7 @@ import { DeckPage, field, ghostButton, LinkField, Notice } from '@/components/De
 import { trackEvent } from '@/utils/analytics';
 import {
 	countCards, countOf, deckSeats, forgetDeckKey, MAX_DECK_CARDS, MAX_DECK_TITLE_LENGTH, MIN_DECK_ANSWERS,
-	MIN_DECK_PROMPTS, playsAlone, readDeckKey, rememberDeckKey
+	MIN_DECK_PROMPTS, playsAlone, readDeckKey, readDraft, rememberDeckKey, saveDraft
 } from '@/utils/deck';
 import { MAX_CSV_BYTES, parseDeckCsv } from '@/utils/deckCsv';
 
@@ -37,16 +37,18 @@ const DeckEditor = ({ deckID }: { deckID?: string }) => {
 	const { hash, state } = useLocation();
 	const editKey = deckID ? hash.slice(1) || readDeckKey(deckID) : null;
 
-	const [title, setTitle] = useState('');
-	const [prompts, setPrompts] = useState('');
-	const [answers, setAnswers] = useState('');
+	const [draft] = useState(() => readDraft(deckID));
+	const [title, setTitle] = useState(draft?.title ?? '');
+	const [prompts, setPrompts] = useState(draft?.prompts ?? '');
+	const [answers, setAnswers] = useState(draft?.answers ?? '');
 	const [loading, setLoading] = useState(!!editKey);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
-	const [changed, setChanged] = useState(false);
+	const [changed, setChanged] = useState(!!draft);
 	const [imported, setImported] = useState<Message | null>(null);
 	const [saved, setSaved] = useState<Message | null>(
-		state?.created ? { kind: 'success', text: 'Deck saved. Keep the edit link somewhere safe: it can\'t be recovered.' } : null
+		draft ? { kind: 'warning', text: 'Your unsaved changes are still here. Save to keep them.' }
+		: state?.created ? { kind: 'success', text: 'Deck saved. Keep the edit link somewhere safe: it can\'t be recovered.' } : null
 	);
 	const [confirmingDelete, setConfirmingDelete] = useState(false);
 	const [deleted, setDeleted] = useState(false);
@@ -58,7 +60,7 @@ const DeckEditor = ({ deckID }: { deckID?: string }) => {
 		let cancelled = false;
 		getDeck(deckID)
 			.then(deck => {
-				if (cancelled) return;
+				if (cancelled || draft) return;
 				setTitle(deck.title);
 				setPrompts(deck.prompts.join('\n'));
 				setAnswers(deck.answers.join('\n'));
@@ -66,9 +68,13 @@ const DeckEditor = ({ deckID }: { deckID?: string }) => {
 			.catch((error: Error) => { if (!cancelled) setLoadError(error.message); })
 			.finally(() => { if (!cancelled) setLoading(false); });
 		return () => { cancelled = true; };
-	}, [deckID, canEdit]);
+	}, [deckID, canEdit, draft]);
 
-	// A reload or closed tab would lose everything typed since the last save.
+	useEffect(() => {
+		saveDraft(deckID, changed ? { title, prompts, answers } : null);
+	}, [deckID, changed, title, prompts, answers]);
+
+	// Closing the tab loses the draft too.
 	useEffect(() => {
 		if (!changed) return;
 		const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
@@ -121,6 +127,7 @@ const DeckEditor = ({ deckID }: { deckID?: string }) => {
 				const created = await createDeck(deck);
 				rememberDeckKey(created.id, created.editKey);
 				trackEvent('deck_created');
+				saveDraft(undefined, null);
 				// The address becomes the edit link, so a reload can't lose the key.
 				navigate(`/decks/${created.id}/edit#${created.editKey}`, { replace: true, state: { created: true } });
 			}
@@ -177,8 +184,8 @@ const DeckEditor = ({ deckID }: { deckID?: string }) => {
 		);
 	}
 
-	const promptCount = countCards(prompts);
-	const answerCount = countCards(answers);
+	const promptCount = countCards(prompts, 'Q');
+	const answerCount = countCards(answers, 'A');
 	const total = promptCount + answerCount;
 
 	return (

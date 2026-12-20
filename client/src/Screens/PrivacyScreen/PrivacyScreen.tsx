@@ -91,7 +91,7 @@ const PrivacyScreen: React.FC = () => {
 					By using this service, you consent to the use of essential session cookies.
 				</p>
 				<p className="text-lg leading-relaxed mb-4">
-					If you make a deck, your browser also remembers its edit key in local storage, so you can edit it again on the same device. We keep only a scrambled copy of that key, so we can't recover a lost edit link.
+					If you make a deck, your browser also remembers its edit key in local storage, so you can edit it again on the same device. We keep only a scrambled copy of that key, so we can't recover a lost edit link. Changes you haven't saved stay in your browser until you close the tab.
 				</p>
 			</section>
 

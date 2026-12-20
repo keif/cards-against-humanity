@@ -13,10 +13,13 @@ export const deckSeats = (answers: number): number => Math.floor(answers / ANSWE
 export const playsAlone = (prompts: number, answers: number): boolean =>
 	prompts >= MIN_DECK_PROMPTS && answers >= MIN_DECK_ANSWERS;
 
-// How many cards the server will keep: it drops blank lines and repeats, and treats any run of
-// underscores as one blank.
-export const countCards = (lines: string): number =>
-	new Set(lines.split('\n').map(line => line.replace(/\s+/g, ' ').replace(/_+/g, '_').trim()).filter(Boolean)).size;
+// How many cards the server will keep. Mirrors its clean-up (server/src/utils/deckInput.ts): blank
+// lines and repeats go, and in prompts any run of underscores is one blank.
+export const countCards = (lines: string, cardType: 'A' | 'Q'): number =>
+	new Set(lines.split('\n').map(line => {
+		const text = line.replace(/[\u200b\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\p{Cc}\s]+/gu, ' ').trim();
+		return cardType === 'Q' ? text.replace(/_+/g, '_') : text;
+	}).filter(Boolean)).size;
 
 export const countOf = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
@@ -47,4 +50,23 @@ export const forgetDeckKey = (deckID: string): void => {
 	try {
 		localStorage.removeItem(storageKey(deckID));
 	} catch { /* nothing was stored */ }
+};
+
+// Unsaved work in the editor, kept for this tab so following a link or going back can't lose it.
+export interface DeckDraft { title: string; prompts: string; answers: string }
+const draftKey = (deckID?: string) => `deck-draft:${deckID ?? 'new'}`;
+
+export const readDraft = (deckID?: string): DeckDraft | null => {
+	try {
+		return JSON.parse(sessionStorage.getItem(draftKey(deckID)) ?? 'null');
+	} catch {
+		return null;
+	}
+};
+
+export const saveDraft = (deckID: string | undefined, draft: DeckDraft | null): void => {
+	try {
+		if (draft) sessionStorage.setItem(draftKey(deckID), JSON.stringify(draft));
+		else sessionStorage.removeItem(draftKey(deckID));
+	} catch { /* storage is blocked or full: the text is still on the page */ }
 };

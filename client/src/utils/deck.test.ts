@@ -3,8 +3,12 @@ import { cardHtml, countCards, deckSeats, forgetDeckKey, numAnswers, playsAlone,
 
 describe('countCards', () => {
 	it('counts what the server will keep: no blank lines, repeats or extra underscores', () => {
-		expect(countCards('')).toBe(0);
-		expect(countCards('One\n\n  One \nTwo\r\nWhy _?\nWhy ____?')).toBe(3);
+		expect(countCards('', 'Q')).toBe(0);
+		expect(countCards('One\n\n  One \nTwo\r\nWhy _?\nWhy ____?\nT\u200bwo', 'Q')).toBe(3);
+	});
+
+	it('leaves underscores in answers alone, as the server does', () => {
+		expect(countCards('a_b\na__b', 'A')).toBe(2);
 	});
 });
 
