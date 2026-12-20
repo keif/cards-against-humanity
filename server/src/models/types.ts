@@ -7,7 +7,9 @@ export interface GameConfig {
 	winningScore: number; // Points needed to win (default: 10)
 	handSize: number; // Cards per player (default: 10)
 	roundTimer?: number | null; // seconds; null = no timer; undefined = server default (60s)
-	packs?: string[]; // Card packs dealt; Base is always included (see CARD_PACKS)
+	packs?: string[]; // Card packs dealt; Base is always included, unless deckOnly (see normalizePacks)
+	deckID?: string; // A player-made deck to deal as well (see DeckService)
+	deckOnly?: boolean; // Deal only that deck, with no packs
 	enabledRules: {
 		rebootingTheUniverse: boolean; // Discard hand and draw new cards
 		packingHeat: boolean; // Draw extra card before multi-choice cards
@@ -75,6 +77,7 @@ export interface LobbyInterface {
     isHost: boolean; // whether the requesting player is that host
     notice?: string; // e.g. who was removed
     removed?: boolean; // the host removed the requesting player from this party
+    deck?: { id: string; title: string; only: boolean }; // the player-made deck in play
 }
 
 export interface RoundInterface {

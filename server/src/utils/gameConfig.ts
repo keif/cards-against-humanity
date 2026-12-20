@@ -1,4 +1,5 @@
 import { DEFAULT_GAME_CONFIG, GameConfig } from '@/models/types';
+import { isDeckID } from '@/services/deckService';
 import logger from '@/utils/logger';
 
 // Every pack a party can deal. Base is always in; the rest are optional add-ons. Pack names
@@ -49,6 +50,9 @@ export const normalizeGameConfig = (config: GameConfig | undefined, partyCode?: 
 		logger.warn('House rules turned off', { partyCode, turnedOff: changed });
 	}
 
+	const deckID = isDeckID(config.deckID) ? config.deckID : undefined;
+	const deckOnly = deckID !== undefined && config.deckOnly === true;
+
 	return {
 		...config,
 		winningScore: wholeNumberIn(config.winningScore, 1, 50, DEFAULT_GAME_CONFIG.winningScore),
@@ -56,7 +60,9 @@ export const normalizeGameConfig = (config: GameConfig | undefined, partyCode?: 
 		// null is an explicit "No Timer"; anything else that isn't a sane length gets the server default.
 		roundTimer: config.roundTimer === null ? null : wholeNumberIn(config.roundTimer, 10, 600, undefined),
 		enabledRules: rules,
-		packs: normalizePacks(config.packs),
+		packs: deckOnly ? [] : normalizePacks(config.packs),
+		deckID,
+		deckOnly: deckOnly || undefined,
 	};
 };
 

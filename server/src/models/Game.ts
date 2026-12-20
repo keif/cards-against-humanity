@@ -7,11 +7,20 @@ import { ELIMINATION_VOTING, HAIKU_CARD_ID, JUDGE, JUDGE_SELECTING, JUDGE_WAITIN
 import { Card } from '@/data/types';
 import { getShuffledACard, getShuffledQCard } from '@/models/Card';
 import { CallbackType, GameInterface, PlayerInterface, PlayerRoundState, RoundInterface, GameConfig, DEFAULT_GAME_CONFIG } from '@/models/types';
+import { DealtDeck, getDeckService } from '@/services/deckService';
+import { MAX_PROMPT_BLANKS } from '@/utils/deckInput';
 import logger from '@/utils/logger';
 import { normalizeGameConfig } from '@/utils/gameConfig';
 
 // Serious Business: points for 1st, 2nd and 3rd place.
 export const RANKED_POINTS = [3, 2, 1];
+
+// Smallest deck that can be played on its own: a few prompts, and answers for the fewest players.
+const MIN_DECK_PROMPTS = 5;
+const MIN_PLAYERS = 3;
+
+// The party's player-made deck can't be dealt. The message is written for players.
+export class DeckUnavailableError extends Error {}
 
 class Game implements GameInterface {
 	ACardDeck: Card[];
@@ -29,6 +38,7 @@ class Game implements GameInterface {
 	// A removal left too few players to go on: no rounds until the host starts again from the lobby.
 	private waitingForPlayers = false;
 	lobbyNotice?: string; // shown in the lobby, e.g. who was removed
+	deckTitle?: string; // the player-made deck in play, as it was titled when dealt
 	partyCode: string;
 	gameConfig: GameConfig;
 	gameNum: number; // 1 for the first game, +1 for each rematch
@@ -94,14 +104,13 @@ class Game implements GameInterface {
 	 * Must be called after constructor to load cards
 	 */
 	async initialize(): Promise<void> {
-		const { QCardDeck, ACardDeck } = await this.loadDecks();
-		this.QCardDeck = QCardDeck;
-		this.ACardDeck = ACardDeck;
+		Object.assign(this, await this.loadDecks());
 	}
 
-	// Fetch freshly shuffled decks from the party's packs without touching the game's own,
-	// so a caller can decide whether to use them.
-	private async loadDecks(): Promise<{ QCardDeck: Card[]; ACardDeck: Card[] }> {
+	// Fetch freshly shuffled decks from the party's packs and player-made deck without touching
+	// the game's own, so a caller can decide whether to use them. Throws DeckUnavailableError
+	// rather than dealing without a deck the party asked for.
+	private async loadDecks(): Promise<{ QCardDeck: Card[]; ACardDeck: Card[]; deckTitle?: string }> {
 		const packs = this.gameConfig.packs ?? ['Base'];
 		logger.info('Initializing game cards', { partyCode: this.partyCode, packs });
 
@@ -116,21 +125,61 @@ class Game implements GameInterface {
 			});
 		}
 
+		const deck = await this.loadCustomDeck();
 		const [QCards, ACards] = await Promise.all([
 			Promise.all(packs.map(pack => getShuffledQCard(pack, numAnswersFilter))),
 			Promise.all(packs.map(pack => getShuffledACard(pack))),
 		]);
-		const QCardDeck = shuffle(QCards.flat());
-		const ACardDeck = shuffle(ACards.flat());
+		const QCardDeck = shuffle([...QCards.flat(), ...(deck?.prompts ?? [])]);
+		const ACardDeck = shuffle([...ACards.flat(), ...(deck?.answers ?? [])]);
 
 		logger.info('Game cards initialized', {
 			partyCode: this.partyCode,
 			packs,
+			deckID: this.gameConfig.deckID,
 			qCards: QCardDeck.length,
 			aCards: ACardDeck.length,
 			testMode: testMultiAnswerOnly
 		});
-		return { QCardDeck, ACardDeck };
+		return { QCardDeck, ACardDeck, deckTitle: deck?.title };
+	}
+
+	private async loadCustomDeck(): Promise<DealtDeck | undefined> {
+		const { deckID, deckOnly, handSize } = this.gameConfig;
+		if (!deckID) return undefined;
+
+		let deck: DealtDeck | null;
+		try {
+			const decks = getDeckService();
+			if (!decks) throw new Error('DeckService not initialized');
+			deck = await decks.loadForGame(deckID);
+		} catch (error) {
+			logger.error('Could not load a deck', { partyCode: this.partyCode, deckID, error: error instanceof Error ? error.message : String(error) });
+			throw new DeckUnavailableError('Couldn\'t load the deck. Try again.');
+		}
+		if (!deck) throw new DeckUnavailableError('That deck is no longer available. It may have expired or been removed.');
+
+		const minAnswers = this.answersNeededFor(MIN_PLAYERS);
+		if (deckOnly && (deck.prompts.length < MIN_DECK_PROMPTS || deck.answers.length < minAnswers)) {
+			throw new DeckUnavailableError(`That deck is too small to play on its own with ${handSize}-card hands. It needs ${MIN_DECK_PROMPTS} prompts and ${minAnswers} answers, and has ${deck.prompts.length} and ${deck.answers.length}.`);
+		}
+		return deck;
+	}
+
+	// Hands refill only when their player plays, so a deck with nothing to spare leaves hands too
+	// short for a Pick 3 and the game stuck. The packs are far too big for that; a player-made
+	// deck on its own keeps enough back for everyone to play the biggest prompt.
+	private answersNeededFor(players: number): number {
+		return players * (this.gameConfig.handSize + MAX_PROMPT_BLANKS);
+	}
+
+	// Whether a player-made deck played on its own has enough answers for one more player.
+	private canSeatAnother(): boolean {
+		if (!this.gameConfig.deckOnly) return true;
+		const round = this.rounds[this.rounds.length - 1];
+		const onTable = round?.active ? round.otherPlayerCards?.length ?? 0 : 0; // back in the deck after the round
+		const seated = Object.keys(this.players).length;
+		return this.ACardDeck.length + onTable >= this.gameConfig.handSize + MAX_PROMPT_BLANKS * (seated + 1);
 	}
 
 	// Returns whether the player is seated, so the caller can tell them when there's no hand to deal.
@@ -144,7 +193,7 @@ class Game implements GameInterface {
 		} else if (this.players[sessionID]) {
 			// A repeat join (e.g. a double-clicked Join) keeps their seat, number and hand.
 			console.log(`${name} is already seated in ${this.partyCode}`);
-		} else if (this.ACardDeck.length < handSize) {
+		} else if (this.ACardDeck.length < handSize || !this.canSeatAnother()) {
 			console.log(`Cannot add new ${name} to deck, ACardDeck has ran out of cards!`);
 		} else {
 			console.log(`adding ${name} to ${this.partyCode} with hand size: ${handSize}`);
@@ -479,7 +528,14 @@ class Game implements GameInterface {
 		}
 
 		const finishedGame = this.gameNum;
-		const { QCardDeck, ACardDeck } = await this.loadDecks();
+		let decks: Awaited<ReturnType<typeof this.loadDecks>>;
+		try {
+			decks = await this.loadDecks();
+		} catch (error) {
+			if (!(error instanceof DeckUnavailableError)) throw error;
+			cb(false, error.message);
+			return;
+		}
 		// A second request may have restarted the game while the decks loaded. Its decks are
 		// already dealt from, so this request must leave them alone.
 		if (this.gameNum !== finishedGame) {
@@ -493,8 +549,13 @@ class Game implements GameInterface {
 			return;
 		}
 
-		this.QCardDeck = QCardDeck;
-		this.ACardDeck = ACardDeck;
+		// The deck may have been cut down since the last game.
+		if (this.gameConfig.deckOnly && decks.ACardDeck.length < this.answersNeededFor(stayingPlayers().length)) {
+			cb(false, 'The deck no longer has enough answers for everyone here');
+			return;
+		}
+
+		Object.assign(this, decks);
 
 		clearTimeout(this.roundTimer as ReturnType<typeof setTimeout>);
 		this.roundTimer = null;
@@ -1322,6 +1383,10 @@ class Game implements GameInterface {
 			if (player.pID === judgePID) {
 				return;
 			}
+			// Someone who keeps missing turns would pile up extras and drain a small deck.
+			if (this.gameConfig.deckOnly && player.cards.length > this.gameConfig.handSize) {
+				return;
+			}
 			if (this.ACardDeck.length > 0) {
 				player.cards.push(this.ACardDeck.shift());
 			}
@@ -1454,6 +1519,7 @@ class Game implements GameInterface {
 			removedSessions: [...this.removedSessions],
 			waitingForPlayers: this.waitingForPlayers,
 			lobbyNotice: this.lobbyNotice,
+			deckTitle: this.deckTitle,
 			nextRoundNotice: this.nextRoundNotice,
 		};
 	}
