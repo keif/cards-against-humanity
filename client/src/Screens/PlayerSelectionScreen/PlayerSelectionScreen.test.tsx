@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GAME_CONFIG } from '@/types';
 import type { RoundInterface } from './PlayerSelectionScreen';
 
@@ -579,5 +579,34 @@ describe('answer order while deciding', () => {
 		mountScreen();
 		await broadcast(round({ roundState: 'judge-selecting', otherPlayerCards: [played[3], played[0], played[1], played[2]] }));
 		expect(await shown()).toEqual(['Seat two', 'Seat two again', 'Seat three', 'Seat one']);
+	});
+});
+
+describe('PlayerSelectionScreen directions', () => {
+	const touchWindow = window as unknown as Record<string, unknown>;
+	const rules = (on: Partial<typeof DEFAULT_GAME_CONFIG.enabledRules>) => ({ ...DEFAULT_GAME_CONFIG, enabledRules: { ...DEFAULT_GAME_CONFIG.enabledRules, ...on } });
+	const pick2 = { cardType: 'Q' as const, id: 8, text: '_ and _', numAnswers: 2 };
+	const cases: [string, Partial<RoundInterface>, string, string][] = [
+		['picking one', {}, 'Tap a Card', 'Choose one Card'],
+		['picking two', { QCard: pick2 }, 'Tap 2 Cards', 'Pick 2 Cards'],
+		['judging', { roundState: 'judge-selecting', roundRole: 'judge' }, 'Tap your favorite card', 'Choose your favorite card'],
+		['picking in God is Dead', { gameConfig: rules({ godIsDead: true }), roundJudge: null }, 'Tap a Card', 'Choose one Card'],
+		['voting in God is Dead', { gameConfig: rules({ godIsDead: true }), roundJudge: null, roundState: 'judge-selecting' }, 'Tap the winning card to vote', 'Click the winning card to vote'],
+		['picking in Survival', { gameConfig: rules({ survivalOfTheFittest: true }), roundJudge: null }, 'Tap a Card. Then everyone votes cards out.', 'Choose one Card. Then everyone votes cards out.'],
+	];
+
+	afterEach(() => { delete touchWindow.ontouchstart; });
+
+	it.each(cases)('%s: says tap on a touch screen', async (_name, state, touch) => {
+		touchWindow.ontouchstart = null;
+		mountScreen();
+		await broadcast(round(state));
+		expect(await screen.findByText(touch)).toBeInTheDocument();
+	});
+
+	it.each(cases)('%s: keeps the mouse wording elsewhere', async (_name, state, _touch, mouse) => {
+		mountScreen();
+		await broadcast(round(state));
+		expect(await screen.findByText(mouse)).toBeInTheDocument();
 	});
 });

@@ -116,4 +116,18 @@ describe('CardCarousel Component', () => {
 		expect(wrapper).toBeInTheDocument();
 		expect(wrapper).toHaveClass('flex', 'overflow-x-auto');
 	});
+
+	it('labels a voted-out answer once, and dims its cards rather than the label', () => {
+		const group = (playerID: number, ids: number[]) => ({ playerID, cards: ids.map(id => ({ cardType: A, text: `Answer ${id}`, id })) });
+		renderWithDnd(<CardCarousel cardGroups={[group(1, [10, 11]), group(2, [20, 21])]} eliminatedCards={[10, 11]} />);
+		const label = screen.getByText('ELIMINATED');
+		expect(screen.queryByText('OUT')).not.toBeInTheDocument();
+		for (let el: HTMLElement | null = label; el; el = el.parentElement) {
+			expect(['', '1']).toContain(el.style.opacity);
+			expect(el.className).not.toMatch(/(^|\s)opacity-/);
+		}
+		// On the wrapper: Card's inline opacity would override a class on the card itself.
+		expect(screen.getByText('Answer 10').closest('[data-qa="card"]')?.parentElement).toHaveClass('opacity-50');
+		expect(screen.getByText('Answer 20').closest('[data-qa="card"]')?.parentElement).not.toHaveClass('opacity-50');
+	});
 });

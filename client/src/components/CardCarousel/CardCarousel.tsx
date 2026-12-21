@@ -84,13 +84,13 @@ const DraggableCardGroup = ({ group, groupIndex, onCardClick, selectedCards, eli
 			key={`group-${group.playerID}`}
 			className={`relative flex flex-row gap-2 p-3 mr-5 rounded-xl shrink-0 transition-all duration-200 ease-in-out ${
 				isGroupEliminated
-					? 'bg-table border-2 border-table-line opacity-40 cursor-not-allowed'
+					? 'bg-table border-2 border-table-line cursor-not-allowed'
 					: isGroupSelected
 						? 'bg-table border-[3px] border-pink'
 						: 'bg-table/40 border-2 border-table-line hover:border-muted hover:-translate-y-0.5'
 			} ${!isGroupEliminated && onCardClick ? 'cursor-pointer' : !isGroupEliminated && isDragging ? 'cursor-grabbing' : !isGroupEliminated ? 'cursor-grab' : ''}`}
 			style={{
-				opacity: isDragging ? 0.5 : isGroupEliminated ? 0.5 : 1
+				opacity: isDragging ? 0.5 : 1
 			}}
 		>
 			{rank !== -1 && (
@@ -98,6 +98,7 @@ const DraggableCardGroup = ({ group, groupIndex, onCardClick, selectedCards, eli
 					{RANK_LABELS[rank]}
 				</span>
 			)}
+			{/* An answer goes out whole, so one label covers the group. The cards dim, not the label. */}
 			{isGroupEliminated && (
 				<div className="absolute inset-0 flex items-center justify-center z-10 pointer-events-none">
 					<span className="font-mono font-bold text-sm tracking-[0.06em] bg-error text-ink px-3 py-1.5 rounded-sm">ELIMINATED</span>
@@ -110,24 +111,20 @@ const DraggableCardGroup = ({ group, groupIndex, onCardClick, selectedCards, eli
 				return (
 					<div
 						key={card.id}
-						className="relative"
+						// Dimmed here because Card sets its own inline opacity, which would win over a class on it.
+						className={`relative ${isCardEliminated ? 'opacity-50 grayscale' : ''}`}
 						onClick={(e) => {
 							e.stopPropagation();
 							handleGroupClick(card.id);
 						}}
 					>
-						{isCardEliminated && (
-							<div className="absolute inset-0 flex items-center justify-center z-10 pointer-events-none bg-table/60 rounded-lg">
-								<span className="font-mono font-bold text-xs bg-error text-ink px-2 py-1 rounded-sm">OUT</span>
-							</div>
-						)}
 						<Card
 							{...card}
 							index={groupIndex * 100 + cardIndex}
 							onClick={undefined} // Handle click at div level
 							isSelected={isCardSelected}
 							disableDrag={true}
-							className={`${isCardEliminated ? 'opacity-50 grayscale' : ''} pointer-events-none`}
+							className="pointer-events-none"
 						/>
 					</div>
 				);
