@@ -310,6 +310,62 @@ docker compose -f docker-compose.prod.yml exec redis redis-cli
 # - Exit: exit
 ```
 
+### Move Redis to a New Server
+
+Redis holds the only copy of player-made decks, plus games in progress and sessions. A fresh deploy starts with an empty volume, so copy the data across **before** pointing DNS at the new server. Run every command from the repo folder.
+
+**1. On the old server: stop writes and pack the data.**
+
+```bash
+# Note the key count so you can compare after the move
+docker compose -f docker-compose.prod.yml exec redis redis-cli DBSIZE
+
+# Stop the app first so nothing writes during the copy (the site is down from here)
+docker compose -f docker-compose.prod.yml stop app
+
+# Stopping Redis flushes everything to disk
+docker compose -f docker-compose.prod.yml stop redis
+
+# Pack the whole data folder (append-only files and dump.rdb)
+docker run --rm -v cards-against-humanity_redis-data:/data -v "$PWD":/backup alpine \
+  tar czf /backup/redis-data.tgz -C /data .
+```
+
+If `docker volume ls` shows a different name for the Redis volume, use that name instead. Compose prefixes the volume with the name of the repo folder.
+
+**2. Copy the archive to the new server.**
+
+```bash
+scp redis-data.tgz NEW_SERVER:~/cards-against-humanity/
+```
+
+**3. On the new server: restore it before the first full deploy.** First complete Step 3 (clone the repo and set up `.env`), then:
+
+```bash
+# Start Redis once so Compose creates and labels the volume, then stop it
+docker compose -f docker-compose.prod.yml up -d redis
+docker compose -f docker-compose.prod.yml stop redis
+
+# Replace the empty data with the archive
+docker run --rm -v cards-against-humanity_redis-data:/data -v "$PWD":/backup alpine \
+  sh -c 'rm -rf /data/* && tar xzf /backup/redis-data.tgz -C /data'
+
+# Deploy as usual (Step 4)
+./deployment/deploy.sh
+```
+
+**4. Check before switching DNS.**
+
+```bash
+# Should match the count from step 1
+docker compose -f docker-compose.prod.yml exec redis redis-cli DBSIZE
+
+# Decks came across
+docker compose -f docker-compose.prod.yml exec redis redis-cli --scan --pattern 'deck:*' | head
+```
+
+Then point DNS at the new server and run Step 5 (SSL). Keep the old server and `redis-data.tgz` until the new site is working, then delete the archive. It contains session data.
+
 ### SSL Certificate Renewal
 
 Certificates auto-renew every 12 hours. To manually renew:
