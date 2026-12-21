@@ -19,6 +19,9 @@ export const HAIKU_CARD_ID = -999;
 // Approved player cards. Not in CARD_PACKS: its size changes, so the picker fetches a live count.
 export const COMMUNITY_PACK = 'Community';
 
+// What the server marks cards from a player-made deck with (server/src/services/deckService.ts).
+export const CUSTOM_DECK = 'Custom';
+
 // Card packs a party can deal, in the server's order (server/src/utils/gameConfig.ts ADD_ON_PACKS).
 // Base is always dealt. Counts are the cards each pack adds; prompts include Pick 2 and Pick 3.
 export const CARD_PACKS: { id: string; name: string; answers: number; prompts: number }[] = [

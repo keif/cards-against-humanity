@@ -28,6 +28,10 @@ describe('party code scrubbing', () => {
 		['/privacy/', '/privacy'],
 		['/join', '/join'],
 		['/join/abc-123', '/join/:code'],
+		['/decks/new', '/decks/new'],
+		['/decks/0123456789abcdef', '/decks/:id'],
+		['/decks/0123456789abcdef/edit', '/decks/:id/edit'],
+		['/decks/0123456789abcdef/edit/', '/decks/:id/edit'],
 		['/abc-123', '/game/:partyCode'],
 		['/abc-123/', '/game/:partyCode'],
 	])('cleans %s to %s', (path, expected) => {
@@ -37,6 +41,7 @@ describe('party code scrubbing', () => {
 	it('cleans absolute and relative same-site URLs and drops query and hash', () => {
 		expect(cleanUrl(`${origin}/join/secret?x=1#y`, origin)).toBe(`${origin}/join/:code`);
 		expect(cleanUrl('/secret?x=1', origin)).toBe('/game/:partyCode');
+		expect(cleanUrl(`${origin}/decks/0123456789abcdef/edit#secret-key`, origin)).toBe(`${origin}/decks/:id/edit`);
 	});
 
 	it('leaves other sites and empty values alone', () => {

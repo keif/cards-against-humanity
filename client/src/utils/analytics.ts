@@ -11,12 +11,13 @@ declare global {
 	}
 }
 
-// Paths that contain no party code. Keep in step with ROUTE_PATH in App.tsx: any other path is
+// Paths that contain no party code or deck id. Keep in step with ROUTE_PATH in App.tsx: any other path is
 // treated as a party code, so a new static page reads as /game/:partyCode until it's added here.
 const STATIC_PATHS = new Set([
 	'/',
 	'/join',
 	'/community/cards',
+	'/decks/new',
 	'/moderator',
 	'/how-to-play',
 	'/game-rules',
@@ -28,12 +29,13 @@ const STATIC_PATHS = new Set([
 	'/products',
 ]);
 
-// Replaces party codes in a path: /join/:code for the lobby, /game/:partyCode for the game
-// itself (served at /:partyCode).
+// Replaces party codes and deck ids in a path: /join/:code for the lobby, /decks/:id for a deck,
+// /game/:partyCode for the game itself (served at /:partyCode).
 export const cleanPath = (pathname: string): string => {
 	const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
 	if (STATIC_PATHS.has(path)) return path;
 	if (path.startsWith('/join/')) return '/join/:code';
+	if (path.startsWith('/decks/')) return path.endsWith('/edit') ? '/decks/:id/edit' : '/decks/:id';
 	return '/game/:partyCode';
 };
 

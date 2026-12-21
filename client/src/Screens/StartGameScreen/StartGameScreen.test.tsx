@@ -4,7 +4,7 @@ import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import type { LobbyStateResponse } from '@/types';
+import { DEFAULT_GAME_CONFIG, type LobbyStateResponse } from '@/types';
 
 // Capture the lobby callback so tests can replay server broadcasts.
 let lobbyCallback: ((response: LobbyStateResponse) => void) | undefined;
@@ -16,6 +16,10 @@ const leaveParty = vi.fn();
 let serverErrorHandler: ((message: string) => void) | undefined;
 let rulesIgnoredHandler: (() => void) | undefined;
 
+let gameStartedHandler: ((data: { partyCode: string }) => void) | undefined;
+const trackEvent = vi.fn();
+vi.mock('@/utils/analytics', () => ({ trackEvent: (...args: unknown[]) => trackEvent(...args) }));
+
 const removePlayer = vi.fn();
 
 vi.mock('@/api', () => ({
@@ -26,7 +30,7 @@ vi.mock('@/api', () => ({
 	joinParty: (...args: unknown[]) => joinParty(...args),
 	removePlayer: (...args: unknown[]) => removePlayer(...args),
 	startGame: vi.fn(),
-	onGameStarted: vi.fn(),
+	onGameStarted: (handler: (data: { partyCode: string }) => void) => { gameStartedHandler = handler; },
 	offGameStarted: vi.fn(),
 	onResync: (handler: () => void) => { resyncHandler = handler; return () => { resyncHandler = undefined; }; },
 	requestLobbyState: (...args: unknown[]) => requestLobbyState(...args),
@@ -36,9 +40,9 @@ vi.mock('@/api', () => ({
 
 const { default: StartGameScreen } = await import('./StartGameScreen');
 
-const renderLobby = () => render(
+const renderLobby = (state?: unknown) => render(
 	<DndProvider backend={HTML5Backend}>
-		<MemoryRouter initialEntries={['/join/qaround1']}>
+		<MemoryRouter initialEntries={[{ pathname: '/join/qaround1', state }]}>
 			<Routes>
 				<Route path="/join/:partyCode" element={<StartGameScreen />} />
 				<Route path="/:partyCode" element={<p>In the game</p>} />
@@ -357,5 +361,73 @@ describe('StartGameScreen removing players', () => {
 		expect(screen.getByRole('alert')).toHaveTextContent(/The host removed you/);
 		expect(screen.queryByPlaceholderText('Enter Name Here')).toBeNull();
 		expect(screen.getByRole('link', { name: 'Start a new party' })).toHaveAttribute('href', '/');
+	});
+});
+
+describe('StartGameScreen with a custom deck', () => {
+	const deck = { id: '0123456789abcdef', title: 'Our <b>chat</b>', only: true };
+	const empty: LobbyStateResponse = { currentPlayer: null, players: [] };
+	const joinAs = async (name: string) => {
+		await userEvent.type(screen.getByPlaceholderText('Enter Name Here'), name);
+		await userEvent.click(screen.getByRole('button', { name: 'Join party' }));
+	};
+
+	beforeEach(() => {
+		lobbyCallback = undefined;
+		joinParty.mockClear();
+		trackEvent.mockClear();
+	});
+
+	it('names the deck before joining and sends it with the join', async () => {
+		renderLobby({ deck });
+		broadcast(empty);
+		expect(screen.getByText('Our <b>chat</b>')).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'See the cards' })).toHaveAttribute('href', '/decks/0123456789abcdef');
+		await joinAs('Cat');
+		expect(joinParty).toHaveBeenCalledWith(expect.objectContaining({
+			gameConfig: { ...DEFAULT_GAME_CONFIG, deckID: deck.id, deckOnly: true },
+		}));
+	});
+
+	it('keeps the deck when the house rules are reset', async () => {
+		renderLobby({ deck });
+		broadcast(empty);
+		await userEvent.click(screen.getByRole('button', { name: /Set house rules/ }));
+		await userEvent.click(screen.getByRole('button', { name: 'Reset to Defaults' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Save Configuration' }));
+		await joinAs('Cat');
+		expect(joinParty).toHaveBeenCalledWith(expect.objectContaining({
+			gameConfig: expect.objectContaining({ deckID: deck.id, deckOnly: true }),
+		}));
+	});
+
+	it('can drop the deck, e.g. after the server refuses it', async () => {
+		renderLobby({ deck });
+		broadcast(empty);
+		await userEvent.click(screen.getByRole('button', { name: 'Play without this deck' }));
+		expect(screen.queryByText(deck.title)).toBeNull();
+		await joinAs('Cat');
+		expect(joinParty).toHaveBeenCalledWith(expect.objectContaining({ gameConfig: undefined }));
+	});
+
+	it('shows everyone the deck the server says is in play, not the one picked here', () => {
+		renderLobby({ deck });
+		broadcast({ currentPlayer: null, players: ['Alice'], deck: { ...deck, title: 'Alice\'s deck', only: false } });
+		expect(screen.getByText('Alice\'s deck')).toBeInTheDocument();
+		expect(screen.queryByText(deck.title)).toBeNull();
+		expect(screen.getByText(/mixed with the base game/)).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Play without this deck' })).toBeNull();
+	});
+
+	it.each([
+		['none', undefined],
+		['mixed', { ...deck, only: false }],
+		['only', deck],
+	])('counts a started game as %s, without the deck\'s id or title', async (mode, partyDeck) => {
+		renderLobby();
+		broadcast({ currentPlayer: { name: 'Cat', pID: 0 }, players: ['Cat', 'Bo', 'Al'], playerIDs: [0, 1, 2], isHost: true, deck: partyDeck });
+		await userEvent.click(screen.getByRole('button', { name: 'Start the game' }));
+		act(() => gameStartedHandler?.({ partyCode: 'qaround1' }));
+		expect(trackEvent).toHaveBeenCalledWith('game_started', { players: 3, deck: mode });
 	});
 });

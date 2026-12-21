@@ -143,6 +143,13 @@ describe('GameConfigModal card packs', () => {
 		expect(within(packs()).getAllByRole('checkbox').filter(box => (box as HTMLInputElement).checked)).toHaveLength(1);
 	});
 
+	it('are hidden when the party plays only a custom deck, leaving the other settings', () => {
+		render(<GameConfigModal isOpen onClose={vi.fn()} onSave={vi.fn()} deckOnly />);
+		expect(screen.queryByRole('group', { name: 'Card packs' })).toBeNull();
+		expect(screen.queryByText(/The base game is always in/)).toBeNull();
+		expect(screen.getByLabelText(/Hand Size/)).toBeInTheDocument();
+	});
+
 	describe('Community', () => {
 		it('shows the live count and adds its cards to the deal', async () => {
 			vi.mocked(getCommunityPackCount).mockResolvedValueOnce({ answers: 6, prompts: 3 });

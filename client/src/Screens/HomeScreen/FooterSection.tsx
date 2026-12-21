@@ -51,6 +51,14 @@ const FooterSection: React.FC = () => {
                                     Submit Cards
                                 </Link>
                             </li>
+                            <li>
+                                <Link
+                                    to="/decks/new"
+                                    className="text-sm text-muted no-underline transition-colors hover:text-paper hover:underline"
+                                >
+                                    Make a Deck
+                                </Link>
+                            </li>
                         </ul>
                     </div>
 
