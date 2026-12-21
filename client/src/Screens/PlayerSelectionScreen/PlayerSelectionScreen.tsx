@@ -19,7 +19,7 @@ import { DndProvider } from 'react-dnd';
 import { useNavigate, useParams } from 'react-router-dom';
 import { DraggedCard, GameConfig, ItemTypes, PlayerInfo } from '@/types';
 import { trackEvent } from '@/utils/analytics';
-import { loadDndBackend, touchBackendOptions } from '@/utils/dndBackend';
+import { isTouchDevice as detectTouchDevice, loadDndBackend, touchBackendOptions } from '@/utils/dndBackend';
 import type { BackendFactory } from 'dnd-core';
 
 type RoundTypes = 'judge-selecting' | 'judge-waiting' | 'player-selecting' | 'player-waiting' | 'viewing-winner' | 'elimination-voting';
@@ -83,7 +83,8 @@ const PlayerSelectionScreen = () => {
 	const [timeLeft, setTimeLeft] = useState(0);
 	const [serverTimeLeft, setServerTimeLeft] = useState(0); // Track server's timeLeft separately
 	const [dndBackend, setDndBackend] = useState<BackendFactory | null>(null);
-	const [isTouchDevice, setIsTouchDevice] = useState(false);
+	// Known from the first render: the round-state handler below is created once and keeps this value.
+	const [isTouchDevice] = useState(detectTouchDevice);
 	const [droppedCards, setDroppedCards] = useState<CardProps[]>([]); // Cards in drop zone
 	const [scoreboardOpen, setScoreboardOpen] = useState(false);
 	const [copied, setCopied] = useState(false);
@@ -174,9 +175,6 @@ const PlayerSelectionScreen = () => {
 
 	// Load DnD backend dynamically based on device type
 	useEffect(() => {
-		const isTouch = !!("ontouchstart" in window);
-		setIsTouchDevice(isTouch);
-
 		loadDndBackend().then(backend => {
 			// Wrap in function to prevent React from treating it as a state updater
 			setDndBackend(() => backend);
@@ -202,6 +200,9 @@ const PlayerSelectionScreen = () => {
 			}
 			let headerText;
 			let directions = '';
+			const pickDirections = (numCards: number) => isTouchDevice
+				? (numCards > 1 ? `Tap ${numCards} Cards` : 'Tap a Card')
+				: (numCards > 1 ? `Pick ${numCards} Cards` : 'Choose one Card');
 			const isGodIsDeadMode = roundState.gameConfig?.enabledRules?.godIsDead;
 			const isSurvivalMode = roundState.gameConfig?.enabledRules?.survivalOfTheFittest;
 			const isSeriousBusiness = roundState.gameConfig?.enabledRules?.seriousBusiness;
@@ -224,13 +225,13 @@ const PlayerSelectionScreen = () => {
 			} else if (isGodIsDeadMode && roundState.roundState === JUDGE_SELECTING) {
 				// God is Dead: Everyone votes
 				headerText = 'Everyone Votes!';
-				directions = 'Click the winning card to vote';
+				directions = `${isTouchDevice ? 'Tap' : 'Click'} the winning card to vote`;
 			} else if ((isSurvivalMode || isGodIsDeadMode) && (roundState.roundState === 'player-selecting' || roundState.roundState === 'player-waiting')) {
 				// No Card Czar in either mode: everyone submits (the judge branch below would say "Judge is the Judge")
 				const numCards = roundState.QCard?.numAnswers || 1;
 				headerText = isGodIsDeadMode ? 'God is Dead' : 'Survival of the Fittest';
 				if (roundState.roundState === 'player-selecting') {
-					directions = numCards > 1 ? `Pick ${numCards} Cards` : 'Choose one Card';
+					directions = pickDirections(numCards);
 					// Replaces the old Survival banner, which covered the drop slot for the whole phase.
 					if (isSurvivalMode) directions += '. Then everyone votes cards out.';
 				} else {
@@ -247,11 +248,7 @@ const PlayerSelectionScreen = () => {
 				headerText = `${roundState.roundJudge?.name || 'Judge'} is the Judge`;
 				if (roundState.roundState === 'player-selecting') {
 					const numCards = roundState.QCard?.numAnswers || 1;
-					if (isTouchDevice) {
-						directions = numCards > 1 ? `Tap ${numCards} Cards` : 'Tap a Card';
-					} else {
-						directions = numCards > 1 ? `Pick ${numCards} Cards` : 'Choose one Card';
-					}
+					directions = pickDirections(numCards);
 				} else if (roundState.roundState === 'player-waiting') {
 					directions = 'Waiting for other players';
 				} else if (roundState.roundState === JUDGE_SELECTING) {

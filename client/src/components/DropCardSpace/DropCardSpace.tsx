@@ -6,22 +6,15 @@ import Card, { CardProps, PLACEHOLDER } from "../Card/Card";
 // The prompt, plus a slot for answers. The slot shows while this player can drop a card into it (a
 // player choosing, or the judge picking) and while the winner is up. Otherwise only the prompt shows.
 
-// Helper function to calculate fan position styles
-const getFanStyle = (index: number, total: number, isMobile: boolean = false): React.CSSProperties => {
+// Helper function to calculate fan position styles (wide screens only; phones use STEP_DOWN)
+const getFanStyle = (index: number, total: number): React.CSSProperties => {
 	// Fan configurations for different card counts [translateX, rotate]
-	const desktopConfigs: Record<number, Array<[number, number]>> = {
+	const configs: Record<number, Array<[number, number]>> = {
 		2: [[-100, -12], [100, 12]],
 		3: [[-150, -15], [0, 0], [150, 15]],
 		4: [[-200, -18], [-70, -8], [70, 8], [200, 18]]
 	};
 
-	const mobileConfigs: Record<number, Array<[number, number]>> = {
-		2: [[-70, -10], [70, 10]],
-		3: [[-100, -12], [0, 0], [100, 12]],
-		4: [[-130, -15], [-50, -6], [50, 6], [130, 15]]
-	};
-
-	const configs = isMobile ? mobileConfigs : desktopConfigs;
 	const config = configs[total];
 
 	if (!config || index >= config.length) {
@@ -36,6 +29,14 @@ const getFanStyle = (index: number, total: number, isMobile: boolean = false): R
 		zIndex
 	};
 };
+
+// Full-size cards need 454px to sit side by side, and the small ones only start at 380px. Phones in
+// between shrink this row instead, so the slot and the winning card aren't cut off at the right edge.
+const PHONE_FIT = 'min-[381px]:max-[460px]:[zoom:0.82]';
+
+// Beside the prompt a phone has room for one card's width, so a full Pick 2 or 3 steps down instead of
+// fanning out: each card overlaps the one before it and leaves that card's first two lines showing.
+const STEP_DOWN = '-mt-[156px] max-[380px]:-mt-[102px]';
 
 interface DropCardSpaceProps {
 	playersIn: number; // players who have played, not cards: a Pick 3 is three cards from one player
@@ -95,28 +96,30 @@ const DropCardSpace = ({ playersIn, roundRole, roundState, QCard, playerChoice, 
 		(roundState === VIEWING_WINNER)) {
 		const cardsToDisplay = getCardsToDisplay();
 
-		// Check if we should show fanning effect (only when all required cards are dropped, no placeholders)
+		// Once every required card is in, show them as one answer: a fan, or steps on a phone
 		const requiredCards = QCard?.numAnswers || 1;
 		const allCardsDropped = droppedCards.length === requiredCards;
-		const shouldFan = roundState === PLAYER_SELECTING && roundRole === PLAYER && droppedCards.length > 1 && allCardsDropped;
+		const answerComplete = roundState === PLAYER_SELECTING && roundRole === PLAYER && droppedCards.length > 1 && allCardsDropped;
+		const shouldFan = answerComplete && !isMobile;
+		const shouldStep = answerComplete && isMobile;
 
 		return (
-			<div className="flex w-full flex-nowrap overflow-hidden pl-[5%] pr-[5%] pt-[5%] gap-8">
-				<div className="flex-shrink-0">
+			<div className="flex w-full flex-nowrap overflow-hidden pl-[5%] pr-[5%] pt-[5%] gap-8 max-[380px]:gap-3">
+				<div className={`flex-shrink-0 ${PHONE_FIT}`}>
 					<Card {...QCard} status={roundState !== JUDGE_SELECTING ? status : undefined} />
 				</div>
 				<div
 					ref={drop}
-					className={shouldFan ? `relative flex justify-center items-center ${isMobile ? 'min-h-[200px]' : 'min-h-[280px]'} flex-1` : "flex gap-2.5 flex-wrap justify-center flex-1"}
+					className={`${PHONE_FIT} ${shouldFan ? "relative flex justify-center items-center min-h-[280px] flex-1" : shouldStep ? "flex flex-col items-center flex-1" : "flex gap-2.5 flex-wrap justify-center flex-1"}`}
 				>
 					{cardsToDisplay.map((card, index) => {
-						const fanStyle = shouldFan ? getFanStyle(index, cardsToDisplay.length, isMobile) : {};
+						const fanStyle = shouldFan ? getFanStyle(index, cardsToDisplay.length) : {};
 						return (
 							<Card
 								key={card.id ?? `card-${index}`}
 								{...card}
 								index={index}
-								className={shouldFan ? "absolute transition-all duration-300 ease-in-out cursor-grab hover:!translate-y-[-20px] hover:!scale-105 hover:!z-10" : roundState === VIEWING_WINNER ? "animate-register" : ""}
+								className={shouldFan ? "absolute transition-all duration-300 ease-in-out cursor-grab hover:!translate-y-[-20px] hover:!scale-105 hover:!z-10" : shouldStep ? (index > 0 ? STEP_DOWN : "") : roundState === VIEWING_WINNER ? "animate-register" : ""}
 								style={fanStyle}
 							/>
 						);

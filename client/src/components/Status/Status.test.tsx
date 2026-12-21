@@ -55,4 +55,9 @@ describe('Status Component', () => {
 		expect(statusDiv).toBeInTheDocument();
 		expect(statusDiv.className).not.toContain('undefined');
 	});
+
+	it('is centered', () => {
+		render(<Status message="Choose one Card" />);
+		expect(screen.getByText('Choose one Card')).toHaveClass('mx-auto');
+	});
 });
