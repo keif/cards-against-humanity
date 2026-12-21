@@ -9,13 +9,15 @@ interface GameConfigModalProps {
 	onClose: () => void;
 	onSave: (config: GameConfig) => void;
 	initialConfig?: GameConfig;
+	deckOnly?: boolean; // the party plays only a player-made deck, so no packs are dealt
 }
 
 const GameConfigModal: React.FC<GameConfigModalProps> = ({
 	isOpen,
 	onClose,
 	onSave,
-	initialConfig = DEFAULT_GAME_CONFIG
+	initialConfig = DEFAULT_GAME_CONFIG,
+	deckOnly = false
 }) => {
 	const [config, setConfig] = useState<GameConfig>(() => setWinnerMode(initialConfig, getWinnerMode(initialConfig.enabledRules)));
 	// Approved player cards change as moderators work, so the Community count is fetched live.
@@ -163,7 +165,7 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 					</section>
 
 					{/* Card Packs */}
-					<section className="mb-6">
+					{!deckOnly && <section className="mb-6">
 						<h3 className="font-display font-bold text-[22px] mb-1">Card Packs</h3>
 						<p className="text-sm text-ink-muted mb-4" aria-live="polite">
 							The base game is always in. Dealing {dealtAnswers} answers and {dealtPrompts} prompts.
@@ -203,7 +205,7 @@ const GameConfigModal: React.FC<GameConfigModalProps> = ({
 								<span className="font-mono text-xs text-ink-muted shrink-0">{communityNote}</span>
 							</label>
 						</div>
-					</section>
+					</section>}
 
 					{/* House Rules */}
 					<section className="mb-6">

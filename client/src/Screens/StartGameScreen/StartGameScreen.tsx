@@ -10,8 +10,8 @@ import GameConfigModal from '@/components/GameConfigModal/GameConfigModal';
 
 import { getLobbyState, joinParty, leaveParty, newLobbyState, startGame, onGameStarted, offGameStarted, onHouseRulesIgnored, onResync, onServerError, removePlayer, requestLobbyState } from '@/api';
 import { trackEvent } from '@/utils/analytics';
-import { Link, useParams, useNavigate } from 'react-router-dom';
-import { LobbyStateResponse, GameConfig, DEFAULT_GAME_CONFIG } from '@/types';
+import { Link, useLocation, useParams, useNavigate } from 'react-router-dom';
+import { LobbyStateResponse, GameConfig, DEFAULT_GAME_CONFIG, PartyDeck } from '@/types';
 
 interface GameState {
 	currentPlayerName: string;
@@ -20,11 +20,16 @@ interface GameState {
 	playerIDs: number[]; // same order as players
 	currentPlayerID?: number;
 	notice?: string;
+	deck?: PartyDeck; // the player-made deck the party is playing
 }
 
 const StartGameScreen = () => {
 	const { partyCode } = useParams();
 	const navigate = useNavigate();
+	// Picked on the deck's page. It stays in the history entry, so it survives a reload, and apart
+	// from gameConfig, so resetting the house rules can't drop it.
+	const { pathname, state: routeState } = useLocation();
+	const chosenDeck: PartyDeck | undefined = routeState?.deck;
 	const [state, setState] = useState<GameState>({
 		currentPlayerName: '',
 		joined: false,
@@ -63,7 +68,8 @@ const StartGameScreen = () => {
 					players: response?.players || [],
 					playerIDs: response?.playerIDs || [],
 					currentPlayerID: response?.currentPlayer?.pID,
-					notice: response?.notice
+					notice: response?.notice,
+					deck: response?.deck
 				}));
 				setRemoved(response?.removed === true);
 				// The server picks the host (earliest seat still here) and only accepts Start from them.
@@ -82,7 +88,7 @@ const StartGameScreen = () => {
 				// Only the host's client counts the start, once the server confirms it.
 				if (startPending.current) {
 					startPending.current = false;
-					trackEvent('game_started', { players: playerCountRef.current });
+					trackEvent('game_started', { players: playerCountRef.current, deck: deckModeRef.current });
 				}
 				navigate(`/${data.partyCode}`);
 			});
@@ -119,6 +125,8 @@ const StartGameScreen = () => {
 	const startPending = useRef(false);
 	const playerCountRef = useRef(0);
 	playerCountRef.current = state.players.length;
+	const deckModeRef = useRef('none');
+	deckModeRef.current = !state.deck ? 'none' : state.deck.only ? 'only' : 'mixed';
 	useEffect(() => {
 		if (state.joined && joinPending.current) {
 			joinPending.current = false;
@@ -135,7 +143,13 @@ const StartGameScreen = () => {
 			localStorage.setItem('cah_party_code', partyCode);
 			setServerError(null);
 			setRulesIgnored(false);
-			joinParty({ name, partyCode, gameConfig: rulesSaved ? gameConfig : undefined });
+			joinParty({
+				name,
+				partyCode,
+				gameConfig: chosenDeck
+					? { ...gameConfig, deckID: chosenDeck.id, deckOnly: chosenDeck.only }
+					: rulesSaved ? gameConfig : undefined
+			});
 			joinPending.current = true;
 		}
 	}
@@ -231,6 +245,9 @@ const StartGameScreen = () => {
 		</div>
 	)
 
+	// Once someone has joined, the party's deck is the server's to say.
+	const deck = state.players.length > 0 ? state.deck : chosenDeck;
+
 	if (removed) {
 		return (
 			<div className="flex flex-col flex-1">
@@ -295,6 +312,24 @@ const StartGameScreen = () => {
 								playerIDs={state.playerIDs} currentPlayerID={state.currentPlayerID}
 								onRemove={state.joined && isHost ? setRemovingID : undefined}
 								onChange={updatePlayerName} />
+							{deck && (
+								<div className="my-3 text-left text-paper">
+									<p className="m-0 break-words">
+										Playing <strong>{deck.title}</strong>{deck.only ? ', and nothing else.' : ', mixed with the base game.'}{' '}
+										{/* A new tab, since leaving the lobby gives up the player's place in it. */}
+										<a href={`/decks/${deck.id}`} target="_blank" rel="noopener noreferrer" className="text-paper font-bold underline underline-offset-4">See the cards</a>
+									</p>
+									{state.players.length === 0 && (
+										<button
+											type="button"
+											onClick={() => navigate(pathname, { replace: true, state: null })}
+											className="min-h-[48px] p-0 border-0 bg-transparent text-muted font-bold underline underline-offset-4 cursor-pointer hover:text-paper"
+										>
+											Play without this deck
+										</button>
+									)}
+								</div>
+							)}
 							{state.notice && (
 								<p role="status" className="m-0 mb-3 flex items-start gap-2 text-left text-paper">
 									<span className="shrink-0 font-mono font-bold text-xs bg-riso-yellow text-ink px-1.5 py-0.5 rounded-sm">HEADS UP</span>
@@ -304,7 +339,7 @@ const StartGameScreen = () => {
 							{rulesIgnored && (
 								<p role="status" className="m-0 mb-3 flex items-start gap-2 text-left text-paper">
 									<span className="shrink-0 font-mono font-bold text-xs bg-riso-yellow text-ink px-1.5 py-0.5 rounded-sm">HEADS UP</span>
-									<span className="min-w-0 break-words">Someone else joined first, so their house rules apply. Yours weren't used.</span>
+									<span className="min-w-0 break-words">Someone else joined first, so their {chosenDeck ? 'deck and house rules apply' : 'house rules apply'}. Yours weren't used.</span>
 								</p>
 							)}
 							{serverError && (
@@ -340,6 +375,7 @@ const StartGameScreen = () => {
 				onClose={() => setIsConfigModalOpen(false)}
 				onSave={handleSaveConfig}
 				initialConfig={gameConfig}
+				deckOnly={chosenDeck?.only}
 			/>
 		</div>
 	);

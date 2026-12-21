@@ -1,6 +1,6 @@
 // external imports
 import { useState } from "react";
-import { COMMUNITY_PACK, SITE_NAME } from "@/constants/constants";
+import { COMMUNITY_PACK, CUSTOM_DECK, SITE_NAME } from "@/constants/constants";
 import { ItemTypes } from "@/types";
 import { useDrag } from "react-dnd";
 
@@ -64,6 +64,15 @@ const CardFoot = ({ id, label = 'PC', shortLabel }: { id?: number; label?: strin
 	</span>
 );
 
+// Names where a player-written card came from; house cards get the given label. Below 380px the
+// cards can't fit "COMMUNITY" beside a six-digit number. A custom deck's ids are made up for each
+// game, so they aren't printed.
+const PackFoot = ({ expansion, id, ...house }: { expansion?: string; id?: number; label?: string; shortLabel?: string }) => {
+	if (expansion === CUSTOM_DECK) return <CardFoot label="CUSTOM" />;
+	if (expansion === COMMUNITY_PACK) return <CardFoot id={id} label="COMMUNITY" shortLabel="CMTY" />;
+	return <CardFoot id={id} {...house} />;
+};
+
 /**
  * Invite-code size by length, so codes stay on one line where possible.
  * Atkinson Hyperlegible Mono is 0.63em per character; the code has 148px on desktop and 100px below 380px.
@@ -120,9 +129,7 @@ const Card = ({ cardType, className, disableDrag, expansion, id, isSelected, lin
 				)}
 				<div className={`w-[200px] h-[275px] max-[380px]:w-[144px] max-[380px]:h-[198px] card-text ${questionTextSize(formattedText)} hyphens-auto [hyphenate-limit-chars:10_4_4] rounded-lg p-4 max-[380px]:p-[11px] break-words relative z-[1] select-none bg-pink text-ink shadow-card flex flex-col justify-between ${className}`}>
 					<p className="m-0" dangerouslySetInnerHTML={{ __html: formattedText }} />
-					{expansion === COMMUNITY_PACK
-						? <CardFoot id={id} label="COMMUNITY" shortLabel="CMTY" />
-						: <CardFoot id={id} label="PHUCKING CARDS" shortLabel="PC" />}
+					<PackFoot expansion={expansion} id={id} label="PHUCKING CARDS" shortLabel="PC" />
 				</div>
 				{
 					status &&
@@ -232,8 +239,7 @@ const Card = ({ cardType, className, disableDrag, expansion, id, isSelected, lin
 					{onDiscard && <span className="float-right w-4 h-4" aria-hidden="true" />}
 					<p className="m-0" dangerouslySetInnerHTML={{ __html: text || '' }} />
 				</div>
-				{/* Below 380px the answer card can't fit "COMMUNITY" beside a six-digit number. */}
-				{expansion === COMMUNITY_PACK ? <CardFoot id={id} label="COMMUNITY" shortLabel="CMTY" /> : <CardFoot id={id} />}
+				<PackFoot expansion={expansion} id={id} />
 			</div>
 		);
 	}

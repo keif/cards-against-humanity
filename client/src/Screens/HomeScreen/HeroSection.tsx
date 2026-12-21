@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { createParty } from '@/api';
 import { trackEvent } from '@/utils/analytics';
 import { parsePartyCode } from '@/utils/partyCode';
@@ -107,7 +107,13 @@ const HeroSection: React.FC = () => {
                             </p>
                         )}
 
-                        <p className="mt-5 mb-0 text-sm text-muted">
+                        <p className="mt-3 mb-0">
+                            <Link to="/decks/new" className="inline-flex items-center min-h-[48px] text-paper font-bold underline underline-offset-4">
+                                Or make your own deck
+                            </Link>
+                        </p>
+
+                        <p className="mt-2 mb-0 text-sm text-muted">
                             18+ · Free, no ads · No account · Fan-made, not affiliated with Cards Against Humanity
                         </p>
                     </div>

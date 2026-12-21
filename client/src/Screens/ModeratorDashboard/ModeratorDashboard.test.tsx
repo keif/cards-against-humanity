@@ -19,7 +19,8 @@ vi.mock('@/api', () => ({
 	onCardModerated: vi.fn(),
 	offCardModerated: vi.fn(),
 	onVoteUpdated: vi.fn(),
-	offVoteUpdated: vi.fn()
+	offVoteUpdated: vi.fn(),
+	getReportedDecks: () => Promise.resolve([])
 }));
 
 const LONG_WORD = 'a'.repeat(120);
