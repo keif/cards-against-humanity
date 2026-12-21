@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Redis from 'ioredis';
 import { DEFAULT_GAME_CONFIG } from '@/models/types';
-import game, { checkGameForAdvancement, createPartyCode, IDLE_GAME_TTL_MS, JOIN_DECK_EMPTY_MESSAGE, joinIgnoresRules, partyExists, PARTY_CODE_ALPHABET, PARTY_RESERVATION_MS, removePlayer, restoreGames, saveGames, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
+import game, { checkGameForAdvancement, createPartyCode, getPublicState, IDLE_GAME_TTL_MS, JOIN_DECK_EMPTY_MESSAGE, joinIgnoresRules, partyExists, PARTY_CODE_ALPHABET, PARTY_RESERVATION_MS, removePlayer, restoreGames, saveGames, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
 
 const noop = () => {};
 
@@ -400,4 +400,37 @@ describe('saving games for a restart', () => {
     it('restores nothing when nothing was saved', async () => {
         expect(await restoreGames(redis, () => noop)).toEqual({ partyCodes: [], sessionIDs: [] });
     });
+});
+
+describe('watching a party from a shared screen', () => {
+	it('says an unknown code does not exist, and a code handed out but unjoined does', () => {
+		expect(getPublicState('nosuchtv')).toEqual({ exists: false, players: [], hostName: null, started: false, round: null });
+		expect(getPublicState(createPartyCode()).exists).toBe(true);
+	});
+
+	it('shows the lobby without starting a round, seating anyone or becoming host', async () => {
+		for (const [s, name] of [['tv-1', 'Alice'], ['tv-2', 'Bob'], ['tv-3', 'Cat']]) await game.joinGame('tvA', s, name);
+		const state = getPublicState('tvA', new Set(['tv-watcher', 'tv-1', 'tv-2', 'tv-3']));
+		expect(state).toMatchObject({ exists: true, players: ['Alice', 'Bob', 'Cat'], hostName: 'Alice', started: false, round: null });
+		expect(getPublicState('tvA', new Set(['tv-watcher'])).hostName).toBe('Alice'); // falls back to the first seat, never the screen
+		expect((await game.getLobbyState('tvA', 'tv-watcher', noop)).currentPlayer).toBeNull();
+	});
+
+	it('shows the round once the host starts', async () => {
+		for (const [s, name] of [['tvb-1', 'Alice'], ['tvb-2', 'Bob'], ['tvb-3', 'Cat']]) await game.joinGame('tvB', s, name);
+		startGameAsHost('tvB', 'tvb-1', new Set(['tvb-1', 'tvb-2', 'tvb-3']));
+		const state = getPublicState('tvB');
+		expect(state.started).toBe(true);
+		expect(state.round).toMatchObject({ roundNum: 1, answersExpected: 2 });
+	});
+
+	it('does not keep an abandoned party alive', async () => {
+		await game.joinGame('tvC', 'tvc-1', 'Alice');
+		const start = 1000 * IDLE_GAME_TTL_MS;
+		const onlyTheTv = () => new Set(['tvc-watcher']);
+		sweepIdleGames(onlyTheTv, start);
+		getPublicState('tvC', onlyTheTv());
+		expect(sweepIdleGames(onlyTheTv, start + IDLE_GAME_TTL_MS)).toContain('tvC');
+		expect(getPublicState('tvC').exists).toBe(false);
+	});
 });

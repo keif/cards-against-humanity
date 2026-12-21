@@ -16,7 +16,7 @@ import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { PlayerRoundState } from '@/models/types';
-import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, IDLE_SWEEP_INTERVAL_MS, JOIN_REMOVED_MESSAGE, joinIgnoresRules, joinRefusedMessage, partyExists, removePlayer, restoreGames, saveGames, setPresenceProvider, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
+import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, getPublicState, IDLE_SWEEP_INTERVAL_MS, JOIN_REMOVED_MESSAGE, joinIgnoresRules, joinRefusedMessage, partyExists, removePlayer, restoreGames, saveGames, setPresenceProvider, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
 import { createPresence } from '@/utils/presence';
@@ -462,6 +462,23 @@ io.on('connection', (socket) => {
 		// Notify all clients in the party to navigate to game view
 		logger.info('Game started', { partyCode: sanitizedPartyCode, startedBy: sessionID });
 		io.to(sanitizedPartyCode).emit('gameStarted', { partyCode: sanitizedPartyCode });
+	});
+
+	// TvScreen: a shared screen follows the party without a seat. It joins the room for the
+	// broadcasts (newLobbyState, gameStarted, newGameState) and refetches on each. Being in the room
+	// makes it neither host nor a player anyone waits on: those go by seated players only.
+	socket.on('watchParty', (rawPartyCode) => {
+		const partyCode = normalizePartyCode(rawPartyCode);
+		if (!partyCode) {
+			socket.emit('watchParty', { exists: false, players: [], hostName: null, started: false, round: null });
+			return;
+		}
+		// Removed players don't follow the party's updates (see wasRemoved), on a TV either.
+		const state = wasRemoved(partyCode, sessionID)
+			? { exists: false, players: [], hostName: null, started: false, round: null }
+			: getPublicState(partyCode, partySessionIDs(partyCode));
+		if (state.exists) socket.join(partyCode);
+		socket.emit('watchParty', state);
 	});
 
 	// PlayerSelectionScreen

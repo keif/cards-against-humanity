@@ -6,7 +6,7 @@ import shuffle from 'lodash/shuffle';
 import { ELIMINATION_VOTING, HAIKU_CARD_ID, JUDGE, JUDGE_SELECTING, JUDGE_WAITING, PLAYER, PLAYER_SELECTING, PLAYER_WAITING, VIEWING_WINNER } from '@/constants';
 import { Card } from '@/data/types';
 import { getShuffledACard, getShuffledQCard } from '@/models/Card';
-import { CallbackType, GameInterface, PlayerInterface, PlayerRoundState, RoundInterface, GameConfig, DEFAULT_GAME_CONFIG } from '@/models/types';
+import { CallbackType, GameInterface, PlayerInterface, PlayerRoundState, PublicRoundState, RoundInterface, GameConfig, DEFAULT_GAME_CONFIG } from '@/models/types';
 import { DealtDeck, getDeckService } from '@/services/deckService';
 import { MAX_PROMPT_BLANKS } from '@/utils/deckInput';
 import logger from '@/utils/logger';
@@ -736,6 +736,43 @@ class Game implements GameInterface {
 			gameNum: this.gameNum,
 			hostName: this.players[this.getHostSessionID(connectedSessionIDs) ?? '']?.name,
 			isHost: this.getHostSessionID(connectedSessionIDs) === sessionID,
+		};
+	}
+
+	/**
+	 * The round as a shared screen shows it (see PublicRoundState): no hand, and answers only as
+	 * every player already sees them. Null until the host starts, so a screen opened in the lobby
+	 * can't start round 1. Once playing it may create the next round, as a player's fetch does:
+	 * creating one broadcasts nothing, so a screen that fetched first would otherwise be left on
+	 * the last winner.
+	 */
+	getPublicRoundState(connectedSessionIDs?: Set<string>): PublicRoundState | null {
+		if (!this.started || this.waitingForPlayers) return null;
+		const round = this.getLatestRound();
+		if (!round) return null;
+		const deciding = round.roundState === JUDGE_SELECTING || round.roundState === ELIMINATION_VOTING;
+		const seated = Object.values(this.players);
+		return {
+			// Rounds store 'players-selecting' while open; the shared screen uses the players' word for it.
+			roundState: deciding || round.roundState === VIEWING_WINNER ? round.roundState : PLAYER_SELECTING,
+			roundNum: round.roundNum,
+			gameNum: this.gameNum,
+			QCard: round.QCard,
+			judgeName: round.roundJudge?.name ?? null,
+			answers: this.answersAsShown(round) ?? [],
+			answersExpected: seated.length - (round.roundJudge ? 1 : 0),
+			timeLeft: round.roundState === VIEWING_WINNER || (deciding && !round.judgingStartTime) ? 0 : this.timeLeftIn(round),
+			enabledRules: this.gameConfig.enabledRules,
+			winningScore: this.gameConfig.winningScore,
+			notice: round.notice,
+			eliminatedCards: round.eliminatedCards,
+			eliminationRound: round.eliminationRound,
+			rankings: round.rankings,
+			winner: round.winner,
+			winningCards: round.winningCards ?? (round.winningCard ? [round.winningCard] : null),
+			gameWinners: this.getGameWinners(),
+			hostName: this.players[this.getHostSessionID(connectedSessionIDs) ?? '']?.name ?? null,
+			playerScores: seated.map(p => ({ name: p.name, score: p.score, pID: p.pID })),
 		};
 	}
 
