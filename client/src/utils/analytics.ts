@@ -35,6 +35,7 @@ export const cleanPath = (pathname: string): string => {
 	const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
 	if (STATIC_PATHS.has(path)) return path;
 	if (path.startsWith('/join/')) return '/join/:code';
+	if (path.startsWith('/tv/')) return '/tv/:code';
 	if (path.startsWith('/decks/')) return path.endsWith('/edit') ? '/decks/:id/edit' : '/decks/:id';
 	return '/game/:partyCode';
 };

@@ -2,6 +2,7 @@ import { RoundInterface } from "@/Screens/PlayerSelectionScreen/PlayerSelectionS
 import type { Socket } from "socket.io-client";
 import {
 	LobbyStateResponse,
+	PublicGameState,
 	CommunityCardsResponse,
 	VoteType,
 	VoteStats,
@@ -204,6 +205,22 @@ export function onGameStarted(cb: (data: { partyCode: string }) => void) {
 
 export function offGameStarted() {
 	socket.off('gameStarted');
+}
+
+// TvScreen: follow a party without a seat. Refetches whenever the party changes, and after a
+// reconnect. Returns a function that stops watching.
+export function watchParty(partyCode: string, cb: (state: PublicGameState) => void): () => void {
+	const ask = () => socket.emit('watchParty', partyCode);
+	socket.on('watchParty', cb);
+	const events = ['newGameState', 'newLobbyState', 'gameStarted'];
+	events.forEach(event => socket.on(event, ask));
+	const stopResync = onResync(ask);
+	ask();
+	return () => {
+		socket.off('watchParty', cb);
+		events.forEach(event => socket.off(event, ask));
+		stopResync();
+	};
 }
 
 // PlayerSelectionScreen
