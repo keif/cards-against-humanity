@@ -479,14 +479,21 @@ io.on('connection', (socket) => {
 			socket.emit('watchParty', { exists: false, players: [], hostName: null, started: false, round: null });
 			return;
 		}
+		// A TV opened in a player's browser shares their session: stop this socket counting as that
+		// player being here, so rounds, hosting and the idle sweep go by their game tab alone. If it
+		// was counted in this party already (the tab went from the lobby to the TV view), the party
+		// refetches, since who is host may have changed.
+		const leftAsPlayer = !!presence.sessionFor(socket.id) && socket.rooms.has(partyCode);
+		presence.disconnect(socket.id);
 		// Removed players don't follow the party's updates (see wasRemoved), on a TV either.
 		const state = wasRemoved(partyCode, sessionID)
 			? { exists: false, players: [], hostName: null, started: false, round: null }
 			: getPublicState(partyCode, partySessionIDs(partyCode));
 		if (state.exists) socket.join(partyCode);
-		// A TV opened in a player's browser shares their session: stop this socket counting as that
-		// player being here, so rounds, hosting and the idle sweep go by their game tab alone.
-		presence.disconnect(socket.id);
+		if (leftAsPlayer) {
+			socket.to(partyCode).emit('newLobbyState');
+			socket.to(partyCode).emit('newGameState');
+		}
 		socket.emit('watchParty', state);
 	});
 
