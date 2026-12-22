@@ -15,13 +15,16 @@ const joinAddress = () => `${window.location.host}/join`;
 const useWakeLock = () => {
 	useEffect(() => {
 		let lock: WakeLockSentinel | undefined;
+		let closed = false;
 		const request = () => {
 			if (document.visibilityState !== 'visible') return;
-			navigator.wakeLock?.request('screen').then(l => { lock = l; }).catch(() => {});
+			// Granted after the page closed: let it go at once.
+			navigator.wakeLock?.request('screen').then(l => { if (closed) l.release().catch(() => {}); else lock = l; }).catch(() => {});
 		};
 		request();
 		document.addEventListener('visibilitychange', request);
 		return () => {
+			closed = true;
 			document.removeEventListener('visibilitychange', request);
 			lock?.release().catch(() => {});
 		};
