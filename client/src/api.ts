@@ -82,9 +82,14 @@ async function initializeSocketConnection() {
 	// Initialize session first
 	await initializeSession();
 
-	// Configure socket with credentials to enable cookie-based sessions
+	// Websocket first. The session cookie is already set by initializeSession, and the websocket
+	// handshake sends it. Starting on polling and upgrading has a client-library race: if the
+	// websocket closes mid-upgrade (server upgradeTimeout, 10s, on a slow network), engine.io-client
+	// stays "upgrading", holds every outgoing message and stops polling, so the game freezes until
+	// the ping timeout (about 85s). tryAllTransports falls back to polling when websockets are blocked.
 	realSocket = openSocket(SERVER_URL, {
-		transports: ['polling', 'websocket'], // Start with polling to establish session, then upgrade to websocket
+		transports: ['websocket', 'polling'],
+		tryAllTransports: true,
 		withCredentials: true, // Enable sending cookies
 		autoConnect: true
 	});
