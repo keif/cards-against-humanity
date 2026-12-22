@@ -748,13 +748,18 @@ class Game implements GameInterface {
 	 */
 	getPublicRoundState(connectedSessionIDs?: Set<string>): PublicRoundState | null {
 		if (!this.started || this.waitingForPlayers) return null;
-		const round = this.getLatestRound();
+		const present = this.presentSessions?.();
+		// With every player gone, a new round would be skipped at once (its judge is absent), and the
+		// skip's broadcast would bring the screen straight back to make another. Show the last one.
+		const last = this.rounds[this.rounds.length - 1];
+		const wouldCreate = !last || (!last.active && !this.getGameWinners());
+		const anyoneHere = !present || Object.keys(this.players).some(s => present.has(s));
+		const round = wouldCreate && !anyoneHere ? last : this.getLatestRound();
 		if (!round) return null;
 		const deciding = round.roundState === JUDGE_SELECTING || round.roundState === ELIMINATION_VOTING;
 		const seated = Object.values(this.players);
 		// Who the round is waiting on, by the same rule that moves it on: players still here (or
 		// in their grace period), plus anyone who answered before leaving. Never the judge.
-		const present = this.presentSessions?.();
 		const answeredPIDs = new Set(round.otherPlayerCards?.map(card => card.owner?.pID));
 		const expected = Object.keys(this.players).filter(s => {
 			const player = this.players[s];

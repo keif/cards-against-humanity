@@ -113,6 +113,18 @@ describe('Game.getPublicRoundState', () => {
 		expect(game.getPublicRoundState()!.answersExpected).toBe(2); // first answered, then left; third just left
 	});
 
+	it('starts no rounds for a screen left watching after every player has gone', async () => {
+		const game = await newGame();
+		game.endRound(vi.fn());
+		game.setPresenceProvider(() => new Set());
+		const rounds = game.rounds.length;
+		for (let i = 0; i < 5; i++) expect(game.getPublicRoundState()!.roundNum).toBe(1);
+		expect(game.rounds).toHaveLength(rounds);
+
+		game.setPresenceProvider(() => new Set(['s2']));
+		expect(game.getPublicRoundState()!.roundNum).toBe(2); // someone's back: play on
+	});
+
 	it('has no judge and waits on everyone in God is Dead', async () => {
 		const game = await newGame(4, { godIsDead: true });
 		const state = game.getPublicRoundState()!;
