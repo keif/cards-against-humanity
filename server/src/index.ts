@@ -630,9 +630,10 @@ io.on('connection', (socket) => {
 		// Everyone refetches, the removed player included: their reply is what tells them.
 		io.to(partyCode).emit('newGameState');
 		io.to(partyCode).emit('newLobbyState');
+		// By each socket's own session, not presence: a TV tab (see watchParty) isn't in presence.
 		for (const socketID of [...(io.sockets.adapter.rooms.get(partyCode) ?? [])]) {
-			const member = presence.sessionFor(socketID);
-			if (member && wasRemoved(partyCode, member)) io.sockets.sockets.get(socketID)?.leave(partyCode);
+			const member = io.sockets.sockets.get(socketID);
+			if (member && wasRemoved(partyCode, getSessionID(member))) member.leave(partyCode);
 		}
 	});
 
