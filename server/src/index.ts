@@ -22,6 +22,7 @@ import logger, { loggerStream } from '@/utils/logger';
 import { createPresence } from '@/utils/presence';
 import morgan from 'morgan';
 import { API_PATHS, checkSocketRateLimit, getSocketClientIP, mountHttpRateLimiter } from '@/middleware/rateLimiter';
+import { createOriginCheck } from '@/middleware/originCheck';
 import { CardService } from '@/services/cardService';
 import { initializeCardService } from '@/models/Card';
 import { DeckService, initializeDeckService } from '@/services/deckService';
@@ -83,6 +84,8 @@ const io: Server = new Server(server, {
 		credentials: true
 	},
 	transports: ['polling', 'websocket'], // Allow polling first to establish session with cookies
+	// cors above does not apply to websocket handshakes; this refuses other sites' origins on both transports.
+	allowRequest: createOriginCheck(getAllowedOrigins()),
 	// Additional security options
 	allowEIO3: false, // Force latest Engine.IO version
 	pingTimeout: 60000,
@@ -167,7 +170,9 @@ const sessionMiddleware = session({
 	cookie: {
 		httpOnly: true,
 		maxAge: COOKIE_MAX_AGE,
-		sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+		// Production serves the client and server from one origin (nginx proxy), so the
+		// cookie never needs to go cross-site. Lax keeps it off other sites' requests.
+		sameSite: 'lax',
 		secure: process.env.NODE_ENV === 'production'
 	},
 	name: SESSION_NAME,
