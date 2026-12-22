@@ -752,6 +752,14 @@ class Game implements GameInterface {
 		if (!round) return null;
 		const deciding = round.roundState === JUDGE_SELECTING || round.roundState === ELIMINATION_VOTING;
 		const seated = Object.values(this.players);
+		// Who the round is waiting on, by the same rule that moves it on: players still here (or
+		// in their grace period), plus anyone who answered before leaving. Never the judge.
+		const present = this.presentSessions?.();
+		const answeredPIDs = new Set(round.otherPlayerCards?.map(card => card.owner?.pID));
+		const expected = Object.keys(this.players).filter(s => {
+			const player = this.players[s];
+			return player.pID !== round.roundJudge?.pID && (!present || present.has(s) || answeredPIDs.has(player.pID));
+		}).length;
 		return {
 			// Rounds store 'players-selecting' while open; the shared screen uses the players' word for it.
 			roundState: deciding || round.roundState === VIEWING_WINNER ? round.roundState : PLAYER_SELECTING,
@@ -760,7 +768,7 @@ class Game implements GameInterface {
 			QCard: round.QCard,
 			judgeName: round.roundJudge?.name ?? null,
 			answers: this.answersAsShown(round) ?? [],
-			answersExpected: seated.length - (round.roundJudge ? 1 : 0),
+			answersExpected: expected,
 			timeLeft: round.roundState === VIEWING_WINNER || (deciding && !round.judgingStartTime) ? 0 : this.timeLeftIn(round),
 			enabledRules: this.gameConfig.enabledRules,
 			winningScore: this.gameConfig.winningScore,

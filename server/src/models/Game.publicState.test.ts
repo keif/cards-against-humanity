@@ -105,6 +105,14 @@ describe('Game.getPublicRoundState', () => {
 		expect(next.winner).toBeFalsy();
 	});
 
+	it('stops expecting an answer from a player who left, unless they answered first', async () => {
+		const game = await newGame();
+		const [first, , third] = playersOf(game);
+		play(game, first);
+		game.setPresenceProvider(() => new Set(sessions.filter(s => s !== first && s !== third)));
+		expect(game.getPublicRoundState()!.answersExpected).toBe(2); // first answered, then left; third just left
+	});
+
 	it('has no judge and waits on everyone in God is Dead', async () => {
 		const game = await newGame(4, { godIsDead: true });
 		const state = game.getPublicRoundState()!;

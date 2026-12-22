@@ -338,6 +338,11 @@ io.on('connection', (socket) => {
 		return validation.isValid ? validation.sanitizedValue! : null;
 	};
 
+	// A tab that watched as a TV (see watchParty) and then went back to the lobby or game.
+	const countAsPlayer = () => {
+		if (!presence.sessionFor(socket.id)) presence.connect(socket.id, sessionID);
+	};
+
 	socket.on('disconnecting', () => {
 		for (const room of socket.rooms) {
 			if (room !== socket.id) socket.to(room).emit('newGameState');
@@ -358,6 +363,7 @@ io.on('connection', (socket) => {
 	socket.on('getLobbyState', async (rawPartyCode) => {
 		const partyCode = normalizePartyCode(rawPartyCode);
 		if (!partyCode) return;
+		countAsPlayer();
 		console.group(`${sessionID} | getLobbyState`);
 		console.log("partyCode:", partyCode);
 		// A socket arriving in the room (first visit or after a reconnect) can change who is host,
@@ -478,6 +484,9 @@ io.on('connection', (socket) => {
 			? { exists: false, players: [], hostName: null, started: false, round: null }
 			: getPublicState(partyCode, partySessionIDs(partyCode));
 		if (state.exists) socket.join(partyCode);
+		// A TV opened in a player's browser shares their session: stop this socket counting as that
+		// player being here, so rounds, hosting and the idle sweep go by their game tab alone.
+		presence.disconnect(socket.id);
 		socket.emit('watchParty', state);
 	});
 
@@ -486,6 +495,7 @@ io.on('connection', (socket) => {
 	socket.on('getPlayerRoundState', async (rawPartyCode) => {
 		const partyCode = normalizePartyCode(rawPartyCode);
 		if (!partyCode) return;
+		countAsPlayer();
 		console.log(`${sessionID} | getPlayerRoundState`)
 		if (!wasRemoved(partyCode, sessionID)) socket.join(partyCode);
 		let gameState: PlayerRoundState | null = await game.getPlayerRoundState(partyCode, sessionID, partySessionIDs(partyCode));
