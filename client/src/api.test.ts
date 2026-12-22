@@ -5,13 +5,15 @@ const handlers: Record<string, ((...args: unknown[]) => void)[]> = {};
 const fakeSocket = {
 	connected: false,
 	id: 'sock-1',
+	io: { opts: { transports: ['websocket', 'polling'] as string[] } },
 	on: vi.fn((event: string, handler: (...args: unknown[]) => void) => { (handlers[event] ??= []).push(handler); }),
 	off: vi.fn(),
 	emit: vi.fn(),
 };
 const fire = (event: string, ...args: unknown[]) => handlers[event]?.forEach(handler => handler(...args));
 
-vi.mock('socket.io-client', () => ({ default: () => fakeSocket }));
+const openSocket = vi.fn((..._args: unknown[]) => fakeSocket);
+vi.mock('socket.io-client', () => ({ default: (...args: unknown[]) => openSocket(...args) }));
 vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ json: () => Promise.resolve({ sessionID: 's' }) })));
 
 const api = await import('./api');
@@ -30,6 +32,28 @@ describe('reconnect handling', () => {
 		api.onConnectionChange(value => connection.push(value));
 		api.startGame('party1'); // first use opens the socket
 		await vi.waitFor(() => expect(fakeSocket.emit).toHaveBeenCalledWith('startGame', 'party1'));
+	});
+
+	it('fetches the session cookie, then opens the socket on websocket with a polling fallback', () => {
+		// Polling first meant an upgrade, and a websocket that closed mid-upgrade froze the client.
+		expect(vi.mocked(fetch).mock.calls[0][0]).toMatch(/\/session$/);
+		expect(openSocket).toHaveBeenCalledTimes(1);
+		expect(openSocket.mock.calls[0][1]).toMatchObject({
+			transports: ['websocket', 'polling'],
+			tryAllTransports: true,
+			withCredentials: true,
+		});
+	});
+
+	it('keeps websocket first when a connection attempt errors, as it does while the server is down', () => {
+		fire('connect_error', new Error('websocket error'));
+		expect(fakeSocket.io.opts.transports).toEqual(['websocket', 'polling']);
+	});
+
+	it('retries on polling alone after a connect timeout, since a hanging websocket never errors', () => {
+		fire('connect_error', new Error('timeout'));
+		expect(fakeSocket.io.opts.transports).toEqual(['polling']);
+		fakeSocket.io.opts.transports = ['websocket', 'polling'];
 	});
 
 	it('does not refetch on the first connection', () => {

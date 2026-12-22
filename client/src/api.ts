@@ -82,9 +82,14 @@ async function initializeSocketConnection() {
 	// Initialize session first
 	await initializeSession();
 
-	// Configure socket with credentials to enable cookie-based sessions
+	// Websocket first. The session cookie is already set by initializeSession, and the websocket
+	// handshake sends it. Starting on polling and upgrading has a client-library race: if the
+	// websocket closes mid-upgrade (server upgradeTimeout, 10s, on a slow network), engine.io-client
+	// stays "upgrading", holds every outgoing message and stops polling, so the game freezes until
+	// the ping timeout (about 85s). tryAllTransports falls back to polling when websockets are blocked.
 	realSocket = openSocket(SERVER_URL, {
-		transports: ['polling', 'websocket'], // Start with polling to establish session, then upgrade to websocket
+		transports: ['websocket', 'polling'],
+		tryAllTransports: true,
 		withCredentials: true, // Enable sending cookies
 		autoConnect: true
 	});
@@ -101,6 +106,14 @@ async function initializeSocketConnection() {
 
 	realSocket.on("connect_error", (err: Error) => {
 		console.error('❌ Connection error:', err.message);
+		// tryAllTransports only falls back when the websocket errors. A websocket that hangs (some
+		// proxies hold the Upgrade request) ends in the connect timeout instead, and every retry
+		// would try websocket again, so retry on polling alone. Not polling-then-upgrade: the upgrade is
+		// the step that can freeze, and a network slow enough to time out is where it does. A server
+		// that is down errors rather than timing out, so a deploy doesn't move everyone to polling.
+		if (err.message === 'timeout' && realSocket) {
+			realSocket.io.opts.transports = ['polling'];
+		}
 	});
 
 	realSocket.on("disconnect", (reason: string) => {

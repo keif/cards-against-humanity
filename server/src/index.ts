@@ -82,7 +82,7 @@ const io: Server = new Server(server, {
 		methods: ['GET', 'POST'],
 		credentials: true
 	},
-	transports: ['polling', 'websocket'], // Allow polling first to establish session with cookies
+	transports: ['polling', 'websocket'], // The client starts on websocket and falls back to polling
 	// Additional security options
 	allowEIO3: false, // Force latest Engine.IO version
 	pingTimeout: 60000,
