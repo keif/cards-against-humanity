@@ -5,6 +5,7 @@ const handlers: Record<string, ((...args: unknown[]) => void)[]> = {};
 const fakeSocket = {
 	connected: false,
 	id: 'sock-1',
+	io: { opts: { transports: ['websocket', 'polling'] as string[] } },
 	on: vi.fn((event: string, handler: (...args: unknown[]) => void) => { (handlers[event] ??= []).push(handler); }),
 	off: vi.fn(),
 	emit: vi.fn(),
@@ -42,6 +43,17 @@ describe('reconnect handling', () => {
 			tryAllTransports: true,
 			withCredentials: true,
 		});
+	});
+
+	it('keeps websocket first when a connection attempt errors, as it does while the server is down', () => {
+		fire('connect_error', new Error('websocket error'));
+		expect(fakeSocket.io.opts.transports).toEqual(['websocket', 'polling']);
+	});
+
+	it('retries on polling after a connect timeout, since a hanging websocket never errors', () => {
+		fire('connect_error', new Error('timeout'));
+		expect(fakeSocket.io.opts.transports).toEqual(['polling', 'websocket']);
+		fakeSocket.io.opts.transports = ['websocket', 'polling'];
 	});
 
 	it('does not refetch on the first connection', () => {

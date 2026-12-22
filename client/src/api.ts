@@ -106,6 +106,13 @@ async function initializeSocketConnection() {
 
 	realSocket.on("connect_error", (err: Error) => {
 		console.error('❌ Connection error:', err.message);
+		// tryAllTransports only falls back when the websocket errors. A websocket that hangs (some
+		// proxies hold the Upgrade request) ends in the connect timeout instead, and every retry
+		// would try websocket again, so retry on polling. A server that is down errors rather than
+		// timing out, so a deploy doesn't move everyone to polling.
+		if (err.message === 'timeout' && realSocket) {
+			realSocket.io.opts.transports = ['polling', 'websocket'];
+		}
 	});
 
 	realSocket.on("disconnect", (reason: string) => {
