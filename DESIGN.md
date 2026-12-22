@@ -169,7 +169,7 @@ components:
 - **Atkinson Hyperlegible Next** (Google Fonts, OFL, `wght` 200-800): body, UI, buttons, status lines, docs. Chosen for people reading half-distracted in low light. All three independent design proposals converged on this family.
 - **Atkinson Hyperlegible Mono** (Google Fonts, OFL): party codes, scores, timers, card numbers. It separates `I/1/l` and `O/0`, which matters when someone reads a code out loud.
 - **Loading:** self-hosted through Fontsource (`@fontsource-variable/bricolage-grotesque/standard.css` for all three axes, plus `@fontsource-variable/atkinson-hyperlegible-next` and `-mono`), imported in `client/src/index.tsx`. Family names carry a ` Variable` suffix. Never load fonts from a third-party CDN: the privacy policy promises no sharing with third parties.
-- **Scale:** display 48-92px, h2 32-48px, h3 22px, card 20px (17px small), body 16-19px, label 14px, fine print 13px. Each level is at least one clear step apart. Display never goes past 92px.
+- **Scale:** display 48-92px, h2 32-48px, h3 22px, card 20px (17px small), body 16-19px, label 14px, fine print 13px. Each level is at least one clear step apart. Display never goes past 92px, except on the TV view (see below).
 - Inter is removed. It was declared but never loaded, so production has been rendering system fallbacks.
 
 ## Layout
@@ -205,6 +205,17 @@ components:
 - **Content warning:** a full "Warnings & side effects" insert in the game's voice, with a 2px `ink` border on paper. Never a yellow alert box.
 - **Empty, loading and error states:** "Waiting for 2 more people" with the invite link; "Reconnecting. Your hand is safe."; never a spinner without words.
 
+## TV view
+
+`/tv/<code>` is a shared screen for the room: a laptop or tablet on a TV over HDMI or AirPlay, read from a couch about 3 meters away. Nobody touches it, so it has no buttons and no focus states.
+
+- **Size:** sized in `vw` with `clamp()` floors, laid out for 1920x1080 and still readable at 1280x720. Nothing scrolls.
+- **Display cap:** the party code in the lobby goes up to 200px and headlines up to 100px. The 92px cap is for phones and desktops, not a screen across the room.
+- **Cards:** `TvCard` and `TvPrompt` in `Screens/TvScreen/TvCard.tsx`, in the same inks as `Card.tsx`. A Pick 2 or 3 answer is one paper card with numbered lines. While judging, the prompt is a short strip so the answers get the height. Answer text is about 36px for up to 6 answers, 27px up to 12 and 22px beyond (at 1080p); if long answers still run off the screen it steps down again, to 16px at the smallest. Measured at 1080p: 19 real Pick 2 answers fit at 22px, and so do 19 Pick 1 answers that are all the longest card in the deck. Card text shows as plain text.
+- **Privacy:** it only shows what every player already sees. No hands, no answer text until judging, no names on answers until the winner.
+- **Words:** the reconnect banner says "Reconnecting to the game." (there is no hand to keep safe). The party code keeps its case, as everywhere else.
+- **Motion:** the winner reveal is the same authored moment as on phones, and reduced motion still removes it.
+
 ## Do's and Don'ts
 
 - Do: use pink only on prompt cards, the single primary action and the selection outline.
@@ -233,3 +244,4 @@ components:
 | 2026-11-26 | Move away from black/white Helvetica cards | Every clone wears the original game's trade dress. Owning a color and material differentiates and avoids imitation. |
 | 2026-11-26 | Atkinson Hyperlegible for body/UI/mono | All three independent proposals converged on it. Low-light, distracted reading. General Sans dropped because of inconsistent license reporting. |
 | 2026-11-26 | Adopted from outside voices | Codex: party-code join in the first viewport, real jokes as hero art, thumb-anchored play action. Subagent: card print numbers, content warning as a voiced "side effects" insert. |
+| 2026-12-22 | TV view goes past the 92px display cap | Read from about 3 meters away, the party code and headlines need TV sizes. The cap still holds on phones and desktops. |

@@ -10,12 +10,13 @@ Analytics runs on our self-hosted Umami at `analytics.fullybakedlabs.com`, throu
 
 Umami's tracker records a page view on load and on every client-side route change. The app never calls `analytics.page()` itself.
 
-Before anything is sent, `window.umamiBeforeSend` (installed in `client/src/index.tsx:13`) rewrites the page URL and the referrer through `cleanUrl` in `client/src/utils/analytics.ts:34-64` (PR #63):
+Before anything is sent, `window.umamiBeforeSend` (installed in `client/src/index.tsx:13`) rewrites the page URL and the referrer through `cleanUrl` in `client/src/utils/analytics.ts:34-65` (PR #63):
 
 | Real path | Recorded as |
 | --- | --- |
 | A static page listed in `STATIC_PATHS` (`/`, `/join`, `/how-to-play`, `/submit-cards`, ...) | the same path |
 | `/join/<code>` (the lobby) | `/join/:code` |
+| `/tv/<code>` (the TV view) | `/tv/:code` |
 | `/decks/<id>` (a deck's page) | `/decks/:id` |
 | `/decks/<id>/edit` | `/decks/:id/edit` |
 | Anything else, including `/<code>` (the game) | `/game/:partyCode` |
