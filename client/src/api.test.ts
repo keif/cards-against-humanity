@@ -50,9 +50,9 @@ describe('reconnect handling', () => {
 		expect(fakeSocket.io.opts.transports).toEqual(['websocket', 'polling']);
 	});
 
-	it('retries on polling after a connect timeout, since a hanging websocket never errors', () => {
+	it('retries on polling alone after a connect timeout, since a hanging websocket never errors', () => {
 		fire('connect_error', new Error('timeout'));
-		expect(fakeSocket.io.opts.transports).toEqual(['polling', 'websocket']);
+		expect(fakeSocket.io.opts.transports).toEqual(['polling']);
 		fakeSocket.io.opts.transports = ['websocket', 'polling'];
 	});
 
