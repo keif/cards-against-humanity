@@ -28,6 +28,47 @@ export interface LobbyStateResponse {
 }
 
 // Player-made decks
+// What the TV view is sent (the server's PublicGameState): the table everyone can see, never a hand.
+export interface PublicCard {
+	id?: number;
+	text?: string;
+	numAnswers?: number;
+	expansion?: string;
+	owner?: { name?: string; pID: number };
+}
+
+export interface PublicRoundState {
+	roundState?: string;
+	roundNum?: number;
+	gameNum: number;
+	QCard?: PublicCard;
+	judgeName: string | null; // null in the judge-less modes
+	answers: PublicCard[]; // one blank per player until judging starts
+	answersExpected: number;
+	timeLeft: number;
+	enabledRules: GameConfig['enabledRules'];
+	winningScore: number;
+	notice?: string;
+	eliminatedCards?: number[];
+	eliminationRound?: number;
+	rankings?: { name: string; points: number; cards: PublicCard[] }[];
+	winner?: string;
+	winningCards?: PublicCard[] | null;
+	gameWinners: string[] | null;
+	hostName: string | null;
+	playerScores: { name: string; score: number; pID: number }[];
+}
+
+export interface PublicGameState {
+	exists: boolean;
+	players: string[];
+	hostName: string | null;
+	started: boolean;
+	notice?: string;
+	deckTitle?: string;
+	round: PublicRoundState | null; // null in the lobby
+}
+
 export interface PartyDeck {
 	id: string;
 	title: string;

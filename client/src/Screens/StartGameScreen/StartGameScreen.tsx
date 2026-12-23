@@ -304,6 +304,14 @@ const StartGameScreen = () => {
 							Send the code or this page's link to your friends. You need at least 3 people to play.
 						</p>
 						<Card cardType={LINK} link={partyCode} />
+						{/* A new tab, since leaving the lobby gives up the player's place in it. */}
+						<p className="m-0 px-4 pb-4 text-center text-sm text-muted">
+							Got a TV? Open{' '}
+							<a href={`/tv/${partyCode}`} target="_blank" rel="noopener noreferrer" className="text-paper font-bold underline underline-offset-4">
+								{window.location.host}/tv/{partyCode}
+							</a>{' '}
+							on the laptop or tablet connected to it.
+						</p>
 					</PlayArea>
 					<Tray>
 						<TrayHeading>Players Joined</TrayHeading>
