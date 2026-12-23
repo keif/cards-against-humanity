@@ -127,6 +127,40 @@ export interface PlayerRoundState extends Omit<RoundInterface, 'otherPlayerCards
     otherPlayerCards: Partial<Card>[] | undefined;
 }
 
+// What a shared screen (the TV view) is sent: the table everyone can see, never a hand. Built
+// field by field in Game.getPublicRoundState, so a field added to rounds later stays private.
+export interface PublicRoundState {
+    roundState: string | undefined; // player-selecting, judge-selecting, elimination-voting or viewing-winner
+    roundNum: number | undefined;
+    gameNum: number;
+    QCard: Card | undefined;
+    judgeName: string | null; // null in the judge-less modes
+    answers: Partial<Card>[]; // blank until judging starts, as players see them (see answersAsShown)
+    answersExpected: number; // how many players are playing into this round
+    timeLeft: number;
+    enabledRules: GameConfig['enabledRules'];
+    winningScore: number;
+    notice?: string;
+    eliminatedCards?: number[];
+    eliminationRound?: number;
+    rankings?: RoundRanking[];
+    winner?: string;
+    winningCards?: Card[] | null;
+    gameWinners: string[] | null;
+    hostName: string | null;
+    playerScores: Array<{ name: string; score: number; pID: number }>;
+}
+
+export interface PublicGameState {
+    exists: boolean;
+    players: string[];
+    hostName: string | null;
+    started: boolean;
+    notice?: string;
+    deckTitle?: string;
+    round: PublicRoundState | null; // null in the lobby, or while too few players are left to play
+}
+
 // Serious Business: one ranked answer (a player's card, or both cards on a Pick 2) and its points.
 export interface RoundRanking {
     name: string;

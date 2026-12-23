@@ -16,7 +16,7 @@ import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { PlayerRoundState } from '@/models/types';
-import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, IDLE_SWEEP_INTERVAL_MS, JOIN_REMOVED_MESSAGE, joinIgnoresRules, joinRefusedMessage, partyExists, removePlayer, restoreGames, saveGames, setPresenceProvider, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
+import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, getPublicState, IDLE_SWEEP_INTERVAL_MS, JOIN_REMOVED_MESSAGE, joinIgnoresRules, joinRefusedMessage, partyExists, removePlayer, restoreGames, saveGames, setPresenceProvider, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
 import { createPresence } from '@/utils/presence';
@@ -338,6 +338,17 @@ io.on('connection', (socket) => {
 		return validation.isValid ? validation.sanitizedValue! : null;
 	};
 
+	// A tab that watched as a TV (see watchParty) and then went back to the lobby or game.
+	// If it was already in this party's room, the party refetches, since who is host may change.
+	const countAsPlayer = (partyCode: string) => {
+		if (presence.sessionFor(socket.id)) return;
+		presence.connect(socket.id, sessionID);
+		if (socket.rooms.has(partyCode)) {
+			socket.to(partyCode).emit('newLobbyState');
+			socket.to(partyCode).emit('newGameState');
+		}
+	};
+
 	socket.on('disconnecting', () => {
 		for (const room of socket.rooms) {
 			if (room !== socket.id) socket.to(room).emit('newGameState');
@@ -358,6 +369,7 @@ io.on('connection', (socket) => {
 	socket.on('getLobbyState', async (rawPartyCode) => {
 		const partyCode = normalizePartyCode(rawPartyCode);
 		if (!partyCode) return;
+		countAsPlayer(partyCode);
 		console.group(`${sessionID} | getLobbyState`);
 		console.log("partyCode:", partyCode);
 		// A socket arriving in the room (first visit or after a reconnect) can change who is host,
@@ -464,11 +476,39 @@ io.on('connection', (socket) => {
 		io.to(sanitizedPartyCode).emit('gameStarted', { partyCode: sanitizedPartyCode });
 	});
 
+	// TvScreen: a shared screen follows the party without a seat. It joins the room for the
+	// broadcasts (newLobbyState, gameStarted, newGameState) and refetches on each. Being in the room
+	// makes it neither host nor a player anyone waits on: those go by seated players only.
+	socket.on('watchParty', (rawPartyCode) => {
+		const partyCode = normalizePartyCode(rawPartyCode);
+		if (!partyCode) {
+			socket.emit('watchParty', { exists: false, players: [], hostName: null, started: false, round: null });
+			return;
+		}
+		// A TV opened in a player's browser shares their session: stop this socket counting as that
+		// player being here, so rounds, hosting and the idle sweep go by their game tab alone. If it
+		// was counted in this party already (the tab went from the lobby to the TV view), the party
+		// refetches, since who is host may have changed.
+		const leftAsPlayer = !!presence.sessionFor(socket.id) && socket.rooms.has(partyCode);
+		presence.disconnect(socket.id);
+		// Removed players don't follow the party's updates (see wasRemoved), on a TV either.
+		const state = wasRemoved(partyCode, sessionID)
+			? { exists: false, players: [], hostName: null, started: false, round: null }
+			: getPublicState(partyCode, partySessionIDs(partyCode));
+		if (state.exists) socket.join(partyCode);
+		if (leftAsPlayer) {
+			socket.to(partyCode).emit('newLobbyState');
+			socket.to(partyCode).emit('newGameState');
+		}
+		socket.emit('watchParty', state);
+	});
+
 	// PlayerSelectionScreen
 
 	socket.on('getPlayerRoundState', async (rawPartyCode) => {
 		const partyCode = normalizePartyCode(rawPartyCode);
 		if (!partyCode) return;
+		countAsPlayer(partyCode);
 		console.log(`${sessionID} | getPlayerRoundState`)
 		if (!wasRemoved(partyCode, sessionID)) socket.join(partyCode);
 		let gameState: PlayerRoundState | null = await game.getPlayerRoundState(partyCode, sessionID, partySessionIDs(partyCode));
@@ -603,9 +643,10 @@ io.on('connection', (socket) => {
 		// Everyone refetches, the removed player included: their reply is what tells them.
 		io.to(partyCode).emit('newGameState');
 		io.to(partyCode).emit('newLobbyState');
+		// By each socket's own session, not presence: a TV tab (see watchParty) isn't in presence.
 		for (const socketID of [...(io.sockets.adapter.rooms.get(partyCode) ?? [])]) {
-			const member = presence.sessionFor(socketID);
-			if (member && wasRemoved(partyCode, member)) io.sockets.sockets.get(socketID)?.leave(partyCode);
+			const member = io.sockets.sockets.get(socketID);
+			if (member && wasRemoved(partyCode, getSessionID(member))) member.leave(partyCode);
 		}
 	});
 

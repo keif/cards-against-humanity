@@ -4,7 +4,7 @@ import type Redis from 'ioredis';
 import Game, { type GameSnapshot } from '@/models/Game';
 import { getDeckService } from '@/services/deckService';
 import logger from '@/utils/logger';
-import { CallbackType, GameInterface, LobbyInterface, PlayerInterface, PlayerRoundState, GameConfig, DEFAULT_GAME_CONFIG } from "@/models/types";
+import { CallbackType, GameInterface, LobbyInterface, PlayerInterface, PlayerRoundState, PublicGameState, GameConfig, DEFAULT_GAME_CONFIG } from "@/models/types";
 
 let games: { [index: string]: any } = {};
 // Party code -> when the idle sweep first found none of its players present. Any player action or
@@ -185,6 +185,27 @@ export const getLobbyState = async (partyCode: string, sessionID: string, cb: Ca
             title: existingGame.deckTitle,
             only: existingGame.gameConfig.deckOnly === true
         }
+    };
+};
+
+// For a shared screen (the TV view): the lobby and, once started, the round, as anyone in the
+// room may see them. Read-only: it never seats anyone or counts as activity, so a forgotten TV
+// doesn't keep an abandoned party alive (see sweepIdleGames).
+export const getPublicState = (partyCode: string, connectedSessionIDs?: Set<string>): PublicGameState => {
+    const existingGame = games[partyCode];
+    if (!existingGame) {
+        return { exists: partyExists(partyCode), players: [], hostName: null, started: false, round: null };
+    }
+    const seated = Object.values(existingGame.players) as PlayerInterface[];
+    const hostSessionID: string | null = existingGame.getHostSessionID(connectedSessionIDs);
+    return {
+        exists: true,
+        players: seated.map(player => player.name),
+        hostName: hostSessionID ? existingGame.players[hostSessionID]?.name ?? null : null,
+        started: existingGame.started === true,
+        notice: existingGame.lobbyNotice,
+        deckTitle: existingGame.deckTitle,
+        round: existingGame.getPublicRoundState(connectedSessionIDs),
     };
 };
 
