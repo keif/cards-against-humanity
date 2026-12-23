@@ -339,8 +339,14 @@ io.on('connection', (socket) => {
 	};
 
 	// A tab that watched as a TV (see watchParty) and then went back to the lobby or game.
-	const countAsPlayer = () => {
-		if (!presence.sessionFor(socket.id)) presence.connect(socket.id, sessionID);
+	// If it was already in this party's room, the party refetches, since who is host may change.
+	const countAsPlayer = (partyCode: string) => {
+		if (presence.sessionFor(socket.id)) return;
+		presence.connect(socket.id, sessionID);
+		if (socket.rooms.has(partyCode)) {
+			socket.to(partyCode).emit('newLobbyState');
+			socket.to(partyCode).emit('newGameState');
+		}
 	};
 
 	socket.on('disconnecting', () => {
@@ -363,7 +369,7 @@ io.on('connection', (socket) => {
 	socket.on('getLobbyState', async (rawPartyCode) => {
 		const partyCode = normalizePartyCode(rawPartyCode);
 		if (!partyCode) return;
-		countAsPlayer();
+		countAsPlayer(partyCode);
 		console.group(`${sessionID} | getLobbyState`);
 		console.log("partyCode:", partyCode);
 		// A socket arriving in the room (first visit or after a reconnect) can change who is host,
@@ -502,7 +508,7 @@ io.on('connection', (socket) => {
 	socket.on('getPlayerRoundState', async (rawPartyCode) => {
 		const partyCode = normalizePartyCode(rawPartyCode);
 		if (!partyCode) return;
-		countAsPlayer();
+		countAsPlayer(partyCode);
 		console.log(`${sessionID} | getPlayerRoundState`)
 		if (!wasRemoved(partyCode, sessionID)) socket.join(partyCode);
 		let gameState: PlayerRoundState | null = await game.getPlayerRoundState(partyCode, sessionID, partySessionIDs(partyCode));
