@@ -2,8 +2,13 @@ import {Card} from "@/data/types";
 
 export type CallbackType = (success: boolean, message: string) => void;
 
+// The games a party can play. 'prompts' is the original: answer the prompt, the judge picks.
+export const GAME_TYPES = ['prompts'] as const;
+export type GameType = typeof GAME_TYPES[number];
+
 // Game Configuration Types
 export interface GameConfig {
+	game?: GameType; // set by normalizeGameConfig; absent in saves from before parties had a choice
 	winningScore: number; // Points needed to win (default: 10)
 	handSize: number; // Cards per player (default: 10)
 	roundTimer?: number | null; // seconds; null = no timer; undefined = server default (60s)
@@ -22,6 +27,7 @@ export interface GameConfig {
 }
 
 export const DEFAULT_GAME_CONFIG: GameConfig = {
+	game: 'prompts',
 	winningScore: 10,
 	handSize: 10,
 	roundTimer: undefined,
@@ -36,43 +42,13 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
 	},
 };
 
-export interface GameInterface {
-    ACardDeck: Card[];
-    active: boolean;
-    addNewPlayer: (name: string, sessionID: string) => boolean;
-    discardCard: (sessionID: string, cardID: number, cb: CallbackType) => void;
-    endGameWithHaiku: (sessionID: string, cb: CallbackType) => void;
-    endRound: (cb: CallbackType) => void;
-    gameConfig: GameConfig;
-    gameNum: number;
-    gameStartDate: Date;
-    getLatestRound: () => RoundInterface | null;
-    getPlayer: (sessionID: string) => PlayerInterface | null;
-    getPlayerRoundState: (sessionID: string, connectedSessionIDs?: Set<string>) => PlayerRoundState | null;
-    removePlayer: (hostSessionID: string, pID: unknown, hostCandidates?: Set<string>) => string | null;
-    restartGame: (sessionID: string, cb: CallbackType, getConnectedSessionIDs?: () => Set<string>) => Promise<void>;
-    judgeSelectCard: (sessionID: string, cardID: number, cb: CallbackType) => void;
-    judgeRankCards: (sessionID: string, cardIDs: unknown, cb: CallbackType) => void;
-    partyCode: string;
-    playCard: (cardIDs: number | number[], sessionID: string, cb: CallbackType) => void;
-    players: { [index: string]: any };
-    QCardDeck: Card[];
-    rebootHand: (sessionID: string, cb: CallbackType) => void;
-    roundLength: number | null;
-    roundFinishedNotifier: CallbackType;
-    rounds: RoundInterface[];
-    roundsIdle: number; // if at least |this.players.length.length| roundsIdle, then game state is inactive
-    roundTimer: null | ReturnType<typeof setTimeout>;
-    setRoundFinishedNotifier: (cb: CallbackType) => void;
-    shuffleCard: (sessionID: string, sourceIdx: number, destIdx: number, cb: CallbackType) => void;
-}
-
 export interface LobbyInterface {
     exists: boolean; // false for a code the server never handed out (or that lapsed unjoined)
     players: string[];
     playerIDs: number[]; // each player's pID, in the same order as players
     currentPlayer: PlayerInterface | null;
     started: boolean; // the host has pressed Start
+    game?: GameType; // which game the party plays; absent until someone has joined
     hostName: string | null; // who can start the game (see Game.getHostSessionID)
     isHost: boolean; // whether the requesting player is that host
     notice?: string; // e.g. who was removed
