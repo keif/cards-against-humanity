@@ -6,11 +6,11 @@ import shuffle from 'lodash/shuffle';
 import { ELIMINATION_VOTING, HAIKU_CARD_ID, JUDGE, JUDGE_SELECTING, JUDGE_WAITING, PLAYER, PLAYER_SELECTING, PLAYER_WAITING, VIEWING_WINNER } from '@/constants';
 import { Card } from '@/data/types';
 import { getShuffledACard, getShuffledQCard } from '@/models/Card';
-import { CallbackType, GameInterface, PlayerInterface, PlayerRoundState, PublicRoundState, RoundInterface, GameConfig, DEFAULT_GAME_CONFIG } from '@/models/types';
+import Party from '@/models/Party';
+import { CallbackType, PlayerInterface, PlayerRoundState, PublicRoundState, RoundInterface, GameConfig, DEFAULT_GAME_CONFIG } from '@/models/types';
 import { DealtDeck, getDeckService } from '@/services/deckService';
 import { MAX_PROMPT_BLANKS } from '@/utils/deckInput';
 import logger from '@/utils/logger';
-import { normalizeGameConfig } from '@/utils/gameConfig';
 
 // Serious Business: points for 1st, 2nd and 3rd place.
 export const RANKED_POINTS = [3, 2, 1];
@@ -22,34 +22,18 @@ const MIN_PLAYERS = 3;
 // The party's player-made deck can't be dealt. The message is written for players.
 export class DeckUnavailableError extends Error {}
 
-class Game implements GameInterface {
+class Game extends Party {
 	ACardDeck: Card[];
 	active: boolean;
-	started = false; // set when the host presses Start in the lobby (see startGameAsHost)
-	// Who is still here: connected, or dropped within the grace period. Set by schema from the
-	// server's presence tracker; without it (tests, scripts) nobody counts as gone.
-	private presentSessions?: () => Set<string>;
 	// Shown with the next round, e.g. why the last one was skipped.
 	private nextRoundNotice?: string;
-	// Seat numbers (pIDs) are never reused within a game: played cards point at their owner by pID.
-	private nextPID = 0;
-	// Sessions the host removed. They can't rejoin for as long as the party exists.
-	private removedSessions = new Set<string>();
-	// A removal left too few players to go on: no rounds until the host starts again from the lobby.
-	private waitingForPlayers = false;
-	lobbyNotice?: string; // shown in the lobby, e.g. who was removed
 	deckTitle?: string; // the player-made deck in play, as it was titled when dealt
-	partyCode: string;
-	gameConfig: GameConfig;
 	gameNum: number; // 1 for the first game, +1 for each rematch
 	gameStartDate: Date;
-	players: { [index: string]: any };
 	QCardDeck: Card[];
-	roundFinishedNotifier: CallbackType;
 	roundLength: number | null; // seconds per round; null = no timer
 	rounds: RoundInterface[];
 	roundsIdle: number; // if at least |this.players.length.length| roundsIdle, then game state is inactive
-	roundTimer: null | ReturnType<typeof setTimeout>;
 
 	constructor(
 		partyCode: string,
@@ -57,6 +41,7 @@ class Game implements GameInterface {
 		roundFinishedNotifier?: CallbackType,
 		gameConfig: GameConfig = DEFAULT_GAME_CONFIG
 	) {
+		super(partyCode, roundFinishedNotifier, gameConfig);
 		console.group('Game constructor');
 		console.log('partyCode:', partyCode);
 		console.log('roundLength:', roundLength);
@@ -65,38 +50,20 @@ class Game implements GameInterface {
 		console.groupEnd();
 		this.active = true;
 		this.roundsIdle = 0; // if at least |this.players.length.length| roundsIdle, then game state is inactive
-		this.partyCode = partyCode;
-		this.gameConfig = normalizeGameConfig(gameConfig, partyCode);
 		this.gameStartDate = new Date();
 		this.gameNum = 1;
 		// Initialize decks as empty - will be populated in initialize()
 		this.QCardDeck = [];
 		this.ACardDeck = [];
-		this.players = {};
 		this.rounds = [];
 		// The party's timer if it set one (null = no timer), otherwise the server default.
 		this.roundLength = this.gameConfig.roundTimer === undefined ? roundLength : this.gameConfig.roundTimer;
-		// Ensure roundFinishedNotifier is always a function
-		this.roundFinishedNotifier = roundFinishedNotifier || ((success, message) => {
-			console.warn(`Game ${partyCode}: roundFinishedNotifier not provided - ${success} | ${message}`);
-		});
-		this.roundTimer = null;
 
 		this.addNewPlayer = this.addNewPlayer.bind(this);
 		this.endRound = this.endRound.bind(this);
 		this.getLatestRound = this.getLatestRound.bind(this);
-		this.getPlayer = this.getPlayer.bind(this);
 		this.getPlayerRoundState = this.getPlayerRoundState.bind(this);
 		this.playCard = this.playCard.bind(this);
-		this.setRoundFinishedNotifier = this.setRoundFinishedNotifier.bind(this);
-	}
-
-	/**
-	 * Update the round finished notifier callback
-	 * This is needed when Socket.IO clients reconnect or when the callback context changes
-	 */
-	setRoundFinishedNotifier(cb: CallbackType): void {
-		this.roundFinishedNotifier = cb;
 	}
 
 	/**
@@ -209,14 +176,6 @@ class Game implements GameInterface {
 		}
 		console.groupEnd();
 		return !!this.players[sessionID];
-	}
-
-	// return the player in the game, if exists, else return null
-	getPlayer(sessionID: string): PlayerInterface | null {
-		console.group(`getPlayer: sessionID: ${sessionID}`);
-		console.log(this.players[sessionID] ? 'VALID player returned' : 'INVALID player - null return')
-		console.groupEnd();
-		return this.players[sessionID] ? this.players[sessionID] : null;
 	}
 
 	// get the latest active round or create a new empty round (if it's the first round)
@@ -405,17 +364,6 @@ class Game implements GameInterface {
 		return seats.find(pID => pID > lastJudge) ?? seats[0];
 	}
 
-	wasRemoved(sessionID: string): boolean {
-		return this.removedSessions.has(sessionID);
-	}
-
-	// The host pressed Start in the lobby, for the first time or after a removal sent everyone back.
-	start(): void {
-		this.started = true;
-		this.waitingForPlayers = false;
-		this.lobbyNotice = undefined;
-	}
-
 	/**
 	 * The host removes a player for the life of the party. Their hand and any undecided answer go
 	 * back in the deck, and the round carries on without them. With fewer than three players left
@@ -491,16 +439,6 @@ class Game implements GameInterface {
 			}
 		}
 		this.checkPresence(this.presentSessions?.() ?? new Set(Object.keys(this.players)));
-	}
-
-	/**
-	 * The host is the first player to join. If they've left, the earliest-joined player still
-	 * connected takes over, so a rematch never depends on someone who is gone.
-	 * Without a connected list, the first player is the host.
-	 */
-	getHostSessionID(connectedSessionIDs?: Set<string>): string | null {
-		const bySeat = Object.keys(this.players).sort((a, b) => this.players[a].pID - this.players[b].pID);
-		return bySeat.find(s => !connectedSessionIDs || connectedSessionIDs.has(s)) ?? bySeat[0] ?? null;
 	}
 
 	/**
@@ -1541,10 +1479,6 @@ class Game implements GameInterface {
 		if (this.roundFinishedNotifier) {
 			this.roundFinishedNotifier(true, 'Haiku round started');
 		}
-	}
-
-	setPresenceProvider(presentSessions: () => Set<string>): void {
-		this.presentSessions = presentSessions;
 	}
 
 	/**
