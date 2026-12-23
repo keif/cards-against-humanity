@@ -43,14 +43,15 @@ const useCountdown = (round: PublicRoundState | null) => {
 	return left;
 };
 
-// Each player's answer, in the order the server sent them (the same order phones show).
+// Each player's answer, ordered by its first card's ID as phones order them, so "Nº 3" on the
+// TV is the third answer on every phone (see PlayerSelectionScreen's groupCardsByPlayerStructured).
 const groupAnswers = (answers: PublicCard[]): PublicCard[][] => {
 	const groups = new Map<number, PublicCard[]>();
 	answers.forEach((card, i) => {
 		const key = card.owner?.pID ?? -(i + 1);
 		groups.set(key, [...(groups.get(key) ?? []), card]);
 	});
-	return [...groups.values()];
+	return [...groups.values()].sort((a, b) => (a[0].id ?? 0) - (b[0].id ?? 0));
 };
 
 const Label = ({ children, tone = 'yellow' }: { children: React.ReactNode; tone?: 'yellow' | 'error' }) => (

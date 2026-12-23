@@ -106,6 +106,23 @@ describe('TvScreen', () => {
 		expect(screen.getByLabelText('Answer 2')).toHaveTextContent('Tax fraud');
 	});
 
+	it('numbers answers in the same order phones show them', () => {
+		renderTv();
+		// Server order is by lowest card ID (11 before 20); phones order by first card (20 before 30).
+		show(round({
+			roundState: 'judge-selecting',
+			QCard: { id: 8, text: '_ + _ = love', numAnswers: 2 },
+			answers: [
+				{ id: 30, text: 'Glitter', owner: { pID: 11 } },
+				{ id: 11, text: 'A sad clown', owner: { pID: 11 } },
+				{ id: 20, text: 'Tax fraud', owner: { pID: 20 } },
+				{ id: 40, text: 'My mom', owner: { pID: 20 } },
+			],
+		}));
+		expect(screen.getByLabelText('Answer 1')).toHaveTextContent('Tax fraud');
+		expect(screen.getByLabelText('Answer 2')).toHaveTextContent('Glitter');
+	});
+
 	it('marks answers voted out in Survival of the Fittest', () => {
 		renderTv();
 		show(round({
