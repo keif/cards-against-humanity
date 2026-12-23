@@ -3,6 +3,8 @@
 ## Project Structure & Module Organization
 This pnpm workspace keeps the React + Vite client under `client/` and the Express + Socket.IO server under `server/`. Client code groups UI in `components/`, screens in `Screens/`, and shared helpers in `utils/` and `constants/`. Server logic is split into `routes/` (HTTP), `services/` (game + Redis orchestration), `middleware/` (auth, rate limiting), and `models/` (persisted state).
 
+The Apple TV app is in `tvos/`, outside the workspace (see `tvos/README.md`). It decodes `PublicGameState` from `server/src/models/types.ts`, so change both together.
+
 ## Build, Test, and Development Commands
 - `pnpm install` – install workspace dependencies; rerun after lockfile changes.
 - `pnpm dev` – boot client (`5173`) and server (`8080`) with hot reload; `pnpm dev:client` and `pnpm dev:server` run each side alone.

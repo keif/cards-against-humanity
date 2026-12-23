@@ -11,6 +11,8 @@ public final class PartyWatcher {
 	/// When `state` arrived, for counting down from its `timeLeft`.
 	public private(set) var receivedAt = Date.now
 	public private(set) var isConnected = false
+	/// Connections lost or refused in a row. 0 while the first one is still being made.
+	public private(set) var failures = 0
 
 	private let open: @Sendable () -> any Transport
 	private let retryDelay: @Sendable (_ failures: Int) -> Duration
@@ -34,14 +36,14 @@ public final class PartyWatcher {
 	/// Runs until the surrounding task is cancelled.
 	public func watch(_ partyCode: String) async {
 		state = nil
-		var failures = 0
+		failures = 0
 		while !Task.isCancelled {
 			do {
 				try await follow(partyCode)
 			} catch {
 				if !Task.isCancelled { log.notice("Connection lost: \(error.localizedDescription, privacy: .public)") }
 			}
-			failures = isConnected ? 1 : failures + 1
+			failures += 1
 			isConnected = false
 			try? await Task.sleep(for: retryDelay(failures))
 		}
@@ -67,6 +69,7 @@ public final class PartyWatcher {
 					try await transport.send(SocketIOPacket.pong)
 				case .connected:
 					isConnected = true
+					failures = 0
 					// Asked on every connection: the server forgets who was watching when it restarts.
 					try await transport.send(ask)
 				case .event("watchParty", let payload?):
