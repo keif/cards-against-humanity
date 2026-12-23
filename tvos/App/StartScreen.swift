@@ -76,7 +76,9 @@ struct StartScreen: View {
 		Task {
 			defer { isStarting = false }
 			do {
-				open(try await service.createParty())
+				let code = try await service.createParty()
+				// They may have picked another party while this one was on its way.
+				if partyCode == nil && !isTyping { open(code) }
 			} catch PartyService.Failure.refused(status: 429) {
 				problem = "Too many parties from here. Try again in a few minutes."
 			} catch {

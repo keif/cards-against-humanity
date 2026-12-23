@@ -6,6 +6,8 @@ struct PlayingView: View {
 	let round: PublicRoundState
 	let receivedAt: Date
 
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+
 	var body: some View {
 		HStack(spacing: 100) {
 			if let prompt = round.QCard { PromptCard(card: prompt, size: .large) }
@@ -41,7 +43,7 @@ struct PlayingView: View {
 				}
 			}
 		}
-		.animation(.easeOut(duration: 0.3), value: round.answers.count)
+		.animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: round.answers.count)
 		.accessibilityHidden(true)
 	}
 }
@@ -110,16 +112,18 @@ struct WinnerView: View {
 
 	var body: some View {
 		HStack(alignment: .top, spacing: 80) {
-			VStack(alignment: .leading, spacing: 44) {
-				if let prompt = round.QCard { PromptCard(card: prompt, size: .small).fixedSize(horizontal: false, vertical: true) }
-				// A round can end with nobody winning: the judge left, or no haikus came in.
-				if let cards = round.winningCards, !cards.isEmpty { winningCard(cards) }
-				Text(round.winner.map { "\($0) wins the round." } ?? "Nobody won this round.")
-					.font(.display(80))
-					.minimumScaleFactor(0.5)
-					.foregroundStyle(Color.paper)
+			FittingText(sizes: (round.winningCards?.count ?? 0) > 1 ? [44, 38, 32, 28, 24, 20] : [60, 52, 44, 36]) { size in
+				VStack(alignment: .leading, spacing: 44) {
+					if let prompt = round.QCard { PromptCard(card: prompt, size: .small).fixedSize(horizontal: false, vertical: true) }
+					// A round can end with nobody winning: the judge left, or no haikus came in.
+					if let cards = round.winningCards, !cards.isEmpty { winningCard(cards, fontSize: size) }
+					Text(round.winner.map { "\($0) wins the round." } ?? "Nobody won this round.")
+						.font(.display(80))
+						.minimumScaleFactor(0.5)
+						.foregroundStyle(Color.paper)
+				}
+				.frame(maxWidth: .infinity, alignment: .leading)
 			}
-			.frame(maxWidth: .infinity, alignment: .leading)
 			results.frame(width: 700)
 		}
 		.padding(.top, 20)
@@ -129,8 +133,8 @@ struct WinnerView: View {
 
 	/// DESIGN.md's one authored moment: the card prints out of register, snaps into place, and
 	/// gets its stamp.
-	private func winningCard(_ cards: [PublicCard]) -> some View {
-		AnswerCard(cards: cards, fontSize: cards.count > 1 ? 44 : 60, misprint: isPrinted ? 0 : 1)
+	private func winningCard(_ cards: [PublicCard], fontSize: CGFloat) -> some View {
+		AnswerCard(cards: cards, fontSize: fontSize, misprint: isPrinted ? 0 : 1)
 			.frame(width: 760)
 			.scaleEffect(isPrinted ? 1 : 0.97)
 			.offset(y: isPrinted ? 0 : 16)
@@ -140,7 +144,7 @@ struct WinnerView: View {
 					.scaleEffect(isStamped ? 1 : 1.6)
 					.rotationEffect(.degrees(-3))
 					.opacity(isStamped ? 1 : 0)
-					.offset(x: 40, y: -34)
+					.offset(x: 40, y: -52) // clear of the first line, even at the smallest size
 			}
 	}
 
