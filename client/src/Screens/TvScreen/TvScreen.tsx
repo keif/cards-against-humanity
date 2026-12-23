@@ -148,6 +148,12 @@ const Deciding = ({ round, left }: { round: PublicRoundState; left: number }) =>
 	const list = useRef<HTMLOListElement>(null);
 	const [shrink, setShrink] = useState(0);
 	useLayoutEffect(() => setShrink(0), [round.roundNum, round.answers.length]);
+	// A new window size (moved to another screen, browser resized) fits from scratch.
+	useEffect(() => {
+		const refit = () => setShrink(0);
+		window.addEventListener('resize', refit);
+		return () => window.removeEventListener('resize', refit);
+	}, []);
 	useLayoutEffect(() => {
 		const bottom = list.current?.getBoundingClientRect().bottom ?? 0;
 		if (bottom > window.innerHeight && shrink < MAX_SHRINK) setShrink(shrink + 1);
@@ -184,12 +190,15 @@ const Winner = ({ round }: { round: PublicRoundState }) => {
 		<div className="flex-1 grid grid-cols-[3fr_2fr] gap-[4vw] px-[5vw] py-[4vh] items-start">
 			<div className="flex flex-col gap-[3vh]">
 				<TvPrompt card={round.QCard} size="small" />
-				<div className="relative self-start">
-					<div className="animate-register">
-						<TvCard cards={round.winningCards ?? []} count={1} />
+				{/* A round can end with nobody winning (the judge left, or no haikus came in). */}
+				{round.winningCards?.length ? (
+					<div className="relative self-start">
+						<div className="animate-register">
+							<TvCard cards={round.winningCards} count={1} />
+						</div>
+						<span className="absolute -top-[5.5vh] right-0 font-mono font-bold text-[clamp(20px,2vw,40px)] bg-riso-yellow text-ink px-3 py-1 rounded-sm animate-stamp [animation-delay:420ms] [animation-fill-mode:both]">WINNER</span>
 					</div>
-					<span className="absolute -top-[5.5vh] right-0 font-mono font-bold text-[clamp(20px,2vw,40px)] bg-riso-yellow text-ink px-3 py-1 rounded-sm animate-stamp [animation-delay:420ms] [animation-fill-mode:both]">WINNER</span>
-				</div>
+				) : null}
 				<p className="m-0 font-display-tight text-[clamp(36px,4vw,80px)] text-paper leading-[1.05]">
 					{round.winner ? `${round.winner} wins the round.` : 'Nobody won this round.'}
 				</p>

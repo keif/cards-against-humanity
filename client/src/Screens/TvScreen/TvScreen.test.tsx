@@ -138,6 +138,13 @@ describe('TvScreen', () => {
 		expect(scores).toEqual(['Bob3', 'Alice1', 'Cat0']);
 	});
 
+	it('shows no winning card or stamp when nobody won the round', () => {
+		renderTv();
+		show(round({ roundState: 'viewing-winner', winningCards: null }));
+		expect(screen.getByText('Nobody won this round.')).toBeInTheDocument();
+		expect(screen.queryByText('WINNER')).toBeNull();
+	});
+
 	it('shows who won the game and who can start another', () => {
 		renderTv();
 		show(round({ roundState: 'viewing-winner', winner: 'Bob', winningCards: [], gameWinners: ['Bob', 'Cat'], hostName: 'Alice' }));
