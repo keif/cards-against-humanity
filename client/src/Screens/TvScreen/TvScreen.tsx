@@ -148,13 +148,15 @@ const Deciding = ({ round, left }: { round: PublicRoundState; left: number }) =>
 	// Nothing scrolls on a TV: if the answers run off the bottom, step the text down until they fit.
 	const list = useRef<HTMLOListElement>(null);
 	const [shrink, setShrink] = useState(0);
-	useLayoutEffect(() => setShrink(0), [round.roundNum, round.answers.length]);
-	// A new window size (moved to another screen, browser resized) fits from scratch.
+	// A new window size (moved to another screen, browser resized) fits from scratch. A counter,
+	// not setShrink(0): that changes nothing when nothing had shrunk, so nothing would re-measure.
+	const [resized, setResized] = useState(0);
 	useEffect(() => {
-		const refit = () => setShrink(0);
+		const refit = () => setResized(n => n + 1);
 		window.addEventListener('resize', refit);
 		return () => window.removeEventListener('resize', refit);
 	}, []);
+	useLayoutEffect(() => setShrink(0), [round.roundNum, round.answers.length, resized]);
 	useLayoutEffect(() => {
 		const bottom = list.current?.getBoundingClientRect().bottom ?? 0;
 		if (bottom > window.innerHeight && shrink < MAX_SHRINK) setShrink(shrink + 1);

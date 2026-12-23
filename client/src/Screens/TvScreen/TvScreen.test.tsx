@@ -123,6 +123,18 @@ describe('TvScreen', () => {
 		expect(screen.getByLabelText('Answer 2')).toHaveTextContent('Glitter');
 	});
 
+	it('steps answer text down to fit after the window is resized', () => {
+		renderTv();
+		show(round({ roundState: 'judge-selecting', answers: [{ id: 1, text: 'A sad clown', owner: { pID: 1 } }] }));
+		const card = () => screen.getByLabelText('Answer 1').firstElementChild!;
+		expect(card().className).toContain('text-[clamp(20px,1.9vw,40px)]');
+		// The window gets shorter: the answers now run off the bottom.
+		const tall = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ bottom: window.innerHeight + 500 } as DOMRect);
+		act(() => { window.dispatchEvent(new Event('resize')); });
+		expect(card().className).toContain('text-[clamp(15px,1.25vw,26px)]'); // stepped down MAX_SHRINK times
+		tall.mockRestore();
+	});
+
 	it('marks answers voted out in Survival of the Fittest', () => {
 		renderTv();
 		show(round({
