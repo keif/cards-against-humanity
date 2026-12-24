@@ -10,7 +10,8 @@ import { CallbackType, LobbyInterface, PlayerInterface, PlayerRoundState, Public
 
 // Typed as Party, not Game: anything only one game has needs an instanceof check first. These run
 // in async socket handlers, where a call to a missing method would take the whole server down.
-let games: { [index: string]: Party } = {};
+// No prototype, so a code like "constructor" finds nothing rather than a built-in property.
+let games: { [index: string]: Party } = Object.create(null);
 // Party code -> when the idle sweep first found none of its players present. Any player action or
 // state fetch for the party clears it, so play between two sweeps also counts as activity.
 const emptySince = new Map<string, number>();
