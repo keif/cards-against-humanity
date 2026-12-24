@@ -15,7 +15,7 @@ export const STALE_MOVE = 'The game has moved on';
 export interface EightsState {
 	gameNum: number;
 	roundNum: number;
-	moveNum: number; // sent back with a move, to show which state it was made on
+	moveNum: number; // sent back with a move or a next round, to show which state it was made on
 	me: number; // pID
 	hand: PlayingCard[]; // empty for someone waiting to be dealt in
 	players: { pID: number; name: string; score: number; cardCount: number; inRound: boolean }[]; // in turn order
@@ -77,9 +77,9 @@ class CrazyEights extends Party {
 	}
 
 	// Any player can deal the next round. Returns why not, or null once it's dealt.
-	nextRound(sessionID: string, roundNum: unknown): string | null {
+	nextRound(sessionID: string, moveNum: unknown): string | null {
 		if (!this.players[sessionID]) return 'You are not a player in this game';
-		if (!this.round?.result || roundNum !== this.roundNum) return STALE_MOVE;
+		if (!this.round?.result || moveNum !== this.moveNum) return STALE_MOVE;
 		if (this.gameWinner()) return 'The game is over';
 		this.dealRound();
 		return null;

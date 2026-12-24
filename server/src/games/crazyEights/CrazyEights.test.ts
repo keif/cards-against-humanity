@@ -116,7 +116,7 @@ describe('CrazyEights', () => {
 			const party = playing(goOut);
 			const { moveNum } = view(party);
 			move(party, 's0', { type: 'play', card: 'H5' });
-			party.nextRound('s0', 1);
+			party.nextRound('s0', view(party).moveNum);
 			expect(view(party).moveNum).toBeGreaterThan(moveNum);
 		});
 	});
@@ -145,13 +145,14 @@ describe('CrazyEights', () => {
 			vi.advanceTimersByTime(10 * 60 * 1000);
 			expect(view(party).roundNum).toBe(1);
 
-			expect(party.nextRound('stranger', 1)).toBe('You are not a player in this game');
-			expect(party.nextRound('s2', 1)).toBeNull();
+			const over = view(party).moveNum;
+			expect(party.nextRound('stranger', over)).toBe('You are not a player in this game');
+			expect(party.nextRound('s2', over)).toBeNull();
 			expect(view(party, 's3')).toMatchObject({ roundNum: 2, turn: 1, me: 3 });
 			expect(view(party, 's3').hand).toHaveLength(5);
 			// A second player pressing it too
-			expect(party.nextRound('s1', 1)).toBe(STALE_MOVE);
-			expect(party.nextRound('s1', 2)).toBe(STALE_MOVE);
+			expect(party.nextRound('s1', over)).toBe(STALE_MOVE);
+			expect(party.nextRound('s1', over + 1)).toBe(STALE_MOVE);
 			expect(party.nextRound('s1', undefined)).toBe(STALE_MOVE);
 			expect(view(party).roundNum).toBe(2);
 		});
@@ -174,10 +175,20 @@ describe('CrazyEights', () => {
 		it('ends the game at the winning score', () => {
 			const party = finished();
 			expect(view(party)).toMatchObject({ gameWinner: 0, winningScore: WINNING_SCORE });
-			expect(party.nextRound('s0', 1)).toBe('The game is over');
+			expect(party.nextRound('s0', view(party).moveNum)).toBe('The game is over');
 			party.start();
 			expect(view(party).gameWinner).toBe(0);
 			expect(party.removePlayer('s0', 1)).toBe('The game is over. Start a new one before removing anyone.');
+		});
+
+		it('ignores a next-round press from before a rematch', async () => {
+			const party = finished();
+			const old = view(party).moveNum;
+			await party.restartGame('s0', vi.fn(), here('s0', 's1'));
+			party.round = { ...party.round!, result: { winner: 0, points: 0 } };
+			expect(party.nextRound('s1', old)).toBe(STALE_MOVE);
+			expect(party.nextRound('s1', view(party).moveNum)).toBeNull();
+			expect(view(party)).toMatchObject({ gameNum: 2, roundNum: 2 });
 		});
 
 		it('starts again for whoever is still here when the host asks', async () => {

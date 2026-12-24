@@ -761,9 +761,9 @@ io.on('connection', (socket) => {
 		if (partyCode) answerEights(partyCode, playEightsMove(partyCode, sessionID, moveNum, move));
 	});
 
-	on('eightsNextRound', (rawPartyCode, roundNum) => {
+	on('eightsNextRound', (rawPartyCode, moveNum) => {
 		const partyCode = normalizePartyCode(rawPartyCode);
-		if (partyCode) answerEights(partyCode, nextEightsRound(partyCode, sessionID, roundNum));
+		if (partyCode) answerEights(partyCode, nextEightsRound(partyCode, sessionID, moveNum));
 	});
 });
 

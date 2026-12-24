@@ -312,9 +312,9 @@ export const playEightsMove = (partyCode: string, sessionID: string, moveNum: un
     return typeof found === 'string' ? found : found.move(sessionID, moveNum, move);
 };
 
-export const nextEightsRound = (partyCode: string, sessionID: string, roundNum: unknown): string | null => {
+export const nextEightsRound = (partyCode: string, sessionID: string, moveNum: unknown): string | null => {
     const found = findEights(partyCode);
-    return typeof found === 'string' ? found : found.nextRound(sessionID, roundNum);
+    return typeof found === 'string' ? found : found.nextRound(sessionID, moveNum);
 };
 
 export const restartGame = async (partyCode: string, sessionID: string, getConnectedSessionIDs: () => Set<string>, cb: CallbackType): Promise<void> => {
