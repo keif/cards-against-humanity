@@ -197,6 +197,7 @@ components:
 
 - **Prompt card:** `primary` fill, `ink` text, a `PHUCKING CARDS` wordmark and a mono `Nº` card number in the footer at 70% opacity. Multi-answer prompts show an `ink` badge with "PICK 2" in `accent`.
 - **Answer card:** `paper` fill, the same footer. Selected state: `primary` outline, a 3px offset, a 14px lift and a numbered pink counter, so selection reads without color. Hover lifts 4px (pointer devices only). Disabled cards drop to 45% opacity with `cursor: not-allowed`.
+- **Playing card (Crazy Eights):** `paper` fill, `ink` rank and one large suit symbol, for all four suits. Suits are told apart by shape and named in words, never by color. Symbols are drawn as SVG, because phones show the characters as colored emoji. Selected and disabled states match the answer card.
 - **Long text:** card copy never truncates. Answer size steps down by length (`answerTextSize` in `Card.tsx`), with thresholds measured against the whole deck: on phones 17px up to 57 characters, 14px up to 105, 12px beyond. Every current card fits, so no expanded reading view is needed; remeasure when the deck changes.
 - **Buttons:** primary / secondary (paper) / ghost (bordered). Every button has a `focus-visible` 3px `focus` ring at a 2px offset, a 2px press translate, and a 45% disabled state. Labels name the outcome: "Start a party", "Play this card", "Copy invite link". Never "Submit" or "Get started".
 - **Party-code field:** mono, 0.14em tracking, with an attached "Join" button. Never change the case: codes are case-sensitive and up to 20 characters (`parsePartyCode`). Accept a pasted invite link too. The error state shows a "NOPE" tag with a plain sentence.
@@ -254,3 +255,4 @@ components:
 | 2026-11-26 | Atkinson Hyperlegible for body/UI/mono | All three independent proposals converged on it. Low-light, distracted reading. General Sans dropped because of inconsistent license reporting. |
 | 2026-11-26 | Adopted from outside voices | Codex: party-code join in the first viewport, real jokes as hero art, thumb-anchored play action. Subagent: card print numbers, content warning as a voiced "side effects" insert. |
 | 2026-12-22 | TV view goes past the 92px display cap | Read from about 3 meters away, the party code and headlines need TV sizes. The cap still holds on phones and desktops. |
+| 2026-12-24 | Playing cards use ink for all four suits | Pink is reserved for prompts and the main action, and a traditional red would be a new color. |

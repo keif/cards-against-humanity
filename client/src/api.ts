@@ -3,6 +3,8 @@ import type { Socket } from "socket.io-client";
 import {
 	LobbyStateResponse,
 	PublicGameState,
+	EightsState,
+	EightsMove,
 	CommunityCardsResponse,
 	VoteType,
 	VoteStats,
@@ -234,6 +236,30 @@ export function watchParty(partyCode: string, cb: (state: PublicGameState) => vo
 		events.forEach(event => socket.off(event, ask));
 		stopResync();
 	};
+}
+
+// EightsScreen: refetches whenever the game changes, and after a reconnect. Null means no round for
+// this player. Returns a function that stops listening.
+export function watchEights(partyCode: string, cb: (state: EightsState | null) => void): () => void {
+	const ask = () => socket.emit('getEightsState', partyCode);
+	socket.on('getEightsState', cb);
+	socket.on('newGameState', ask);
+	const stopResync = onResync(ask);
+	ask();
+	return () => {
+		socket.off('getEightsState', cb);
+		socket.off('newGameState', ask);
+		stopResync();
+	};
+}
+
+// moveNum is from the state the player was looking at, so a double tap counts once.
+export function eightsMove(partyCode: string, moveNum: number, move: EightsMove) {
+	socket.emit('eightsMove', partyCode, moveNum, move);
+}
+
+export function eightsNextRound(partyCode: string, moveNum: number) {
+	socket.emit('eightsNextRound', partyCode, moveNum);
 }
 
 // PlayerSelectionScreen

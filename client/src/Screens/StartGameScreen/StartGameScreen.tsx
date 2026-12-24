@@ -11,7 +11,7 @@ import GameConfigModal from '@/components/GameConfigModal/GameConfigModal';
 import { getLobbyState, joinParty, leaveParty, newLobbyState, startGame, onGameStarted, offGameStarted, onHouseRulesIgnored, onResync, onServerError, removePlayer, requestLobbyState } from '@/api';
 import { trackEvent } from '@/utils/analytics';
 import { Link, useLocation, useParams, useNavigate } from 'react-router-dom';
-import { LobbyStateResponse, GameConfig, DEFAULT_GAME_CONFIG, PartyDeck } from '@/types';
+import { LobbyStateResponse, GameConfig, GameType, GAMES, DEFAULT_GAME_CONFIG, PartyDeck } from '@/types';
 
 interface GameState {
 	currentPlayerName: string;
@@ -21,6 +21,7 @@ interface GameState {
 	currentPlayerID?: number;
 	notice?: string;
 	deck?: PartyDeck; // the player-made deck the party is playing
+	game?: GameType;
 }
 
 const StartGameScreen = () => {
@@ -41,6 +42,7 @@ const StartGameScreen = () => {
 	// Saved rules go with the join even if someone else got in first, so the server can say they weren't used.
 	const [rulesSaved, setRulesSaved] = useState(false);
 	const [rulesIgnored, setRulesIgnored] = useState(false);
+	const [chosenGame, setChosenGame] = useState<GameType>('prompts'); // the first player's pick
 	const [isHost, setIsHost] = useState(false);
 	const [hostName, setHostName] = useState<string | null>(null);
 	// Unknown until the first lobby reply; false for a code no party has (a typo, or an expired link).
@@ -54,6 +56,7 @@ const StartGameScreen = () => {
 	useEffect(() => {
 		// Removed on unmount: a lobby left open in the socket would otherwise react to another
 		// party's replies, and could navigate back to this party.
+		const toGame = (code: string, game?: GameType) => navigate(game === 'crazyEights' ? `/eights/${code}` : `/${code}`);
 		let stopLobby: (() => void) | undefined;
 		let stopLobbyUpdates: (() => void) | undefined;
 		if (partyCode) {
@@ -69,7 +72,8 @@ const StartGameScreen = () => {
 					playerIDs: response?.playerIDs || [],
 					currentPlayerID: response?.currentPlayer?.pID,
 					notice: response?.notice,
-					deck: response?.deck
+					deck: response?.deck,
+					game: response?.game
 				}));
 				setRemoved(response?.removed === true);
 				// The server picks the host (earliest seat still here) and only accepts Start from them.
@@ -78,7 +82,7 @@ const StartGameScreen = () => {
 				setHostName(response?.hostName ?? null);
 				// The game started while this player was offline, so they missed gameStarted.
 				if (response?.started && response?.currentPlayer) {
-					navigate(`/${partyCode}`);
+					toGame(partyCode, response.game);
 				}
 			});
 			stopLobbyUpdates = newLobbyState(partyCode);
@@ -88,9 +92,9 @@ const StartGameScreen = () => {
 				// Only the host's client counts the start, once the server confirms it.
 				if (startPending.current) {
 					startPending.current = false;
-					trackEvent('game_started', { players: playerCountRef.current, deck: deckModeRef.current });
+					trackEvent('game_started', { game: gameRef.current, players: playerCountRef.current, deck: deckModeRef.current });
 				}
-				navigate(`/${data.partyCode}`);
+				toGame(data.partyCode, gameRef.current);
 			});
 		}
 
@@ -111,6 +115,10 @@ const StartGameScreen = () => {
 		};
 	}, []);
 
+	// Once someone has joined, the party's game is the server's to say. A deck is for the original.
+	const game: GameType = state.players.length > 0 ? state.game ?? 'prompts' : chosenDeck ? 'prompts' : chosenGame;
+	const { minPlayers } = GAMES[game];
+
 	// Looked up on every render, so the dialog closes if they leave or hosting passes on.
 	const removingName = isHost && removingID !== null ? state.players[state.playerIDs.indexOf(removingID)] : undefined;
 	// Then forget it, so the dialog can't come back if hosting does.
@@ -125,6 +133,8 @@ const StartGameScreen = () => {
 	const startPending = useRef(false);
 	const playerCountRef = useRef(0);
 	playerCountRef.current = state.players.length;
+	const gameRef = useRef(game);
+	gameRef.current = game;
 	const deckModeRef = useRef('none');
 	deckModeRef.current = !state.deck ? 'none' : state.deck.only ? 'only' : 'mixed';
 	useEffect(() => {
@@ -148,7 +158,8 @@ const StartGameScreen = () => {
 				partyCode,
 				gameConfig: chosenDeck
 					? { ...gameConfig, deckID: chosenDeck.id, deckOnly: chosenDeck.only }
-					: rulesSaved ? gameConfig : undefined
+					: chosenGame !== 'prompts' ? { ...DEFAULT_GAME_CONFIG, game: chosenGame }
+						: rulesSaved ? gameConfig : undefined
 			});
 			joinPending.current = true;
 		}
@@ -190,7 +201,21 @@ const StartGameScreen = () => {
 
 		return (
 			<div className="flex flex-col gap-3 w-full">
-				{isFirstPlayer && (
+				{isFirstPlayer && !chosenDeck && (
+					<fieldset className="m-0 p-0 border-0 flex flex-col gap-2 text-left">
+						<legend className="p-0 mb-2 font-bold text-paper">Pick a game</legend>
+						{(Object.keys(GAMES) as GameType[]).map(type => (
+							<label key={type} className="flex items-start gap-3 min-h-[48px] p-3 border-2 border-table-line rounded-lg text-paper cursor-pointer hover:border-muted has-[:checked]:border-paper">
+								<input type="radio" name="game" value={type} checked={chosenGame === type} onChange={() => setChosenGame(type)} className="shrink-0 w-5 h-5 m-0 accent-paper" />
+								<span>
+									<strong className="block">{GAMES[type].name}</strong>
+									<span className="text-sm text-muted">{GAMES[type].description}</span>
+								</span>
+							</label>
+						))}
+					</fieldset>
+				)}
+				{isFirstPlayer && game === 'prompts' && (
 					<>
 						<button
 							type="button"
@@ -233,7 +258,7 @@ const StartGameScreen = () => {
 			{isHost ? (
 				<Button
 					className="center"
-					disabled={state.players?.length < 3}
+					disabled={state.players?.length < minPlayers}
 					onClick={handleStartGame}
 					text={'Start the game'}
 				/>
@@ -301,17 +326,17 @@ const StartGameScreen = () => {
 				<Table>
 					<PlayArea>
 						<p className="m-0 px-4 pt-4 text-center text-sm font-bold text-muted">
-							Send the code or this page's link to your friends. You need at least 3 people to play.
+							Send the code or this page's link to your friends. You need at least {minPlayers} people to play.
 						</p>
 						<Card cardType={LINK} link={partyCode} />
 						{/* A new tab, since leaving the lobby gives up the player's place in it. */}
-						<p className="m-0 px-4 pb-4 text-center text-sm text-muted">
+						{game === 'prompts' && <p className="m-0 px-4 pb-4 text-center text-sm text-muted">
 							Got a TV? Open{' '}
 							<a href={`/tv/${partyCode}`} target="_blank" rel="noopener noreferrer" className="text-paper font-bold underline underline-offset-4">
 								{window.location.host}/tv/{partyCode}
 							</a>{' '}
 							on the laptop or tablet connected to it.
-						</p>
+						</p>}
 					</PlayArea>
 					<Tray>
 						<TrayHeading>Players Joined</TrayHeading>
@@ -320,6 +345,9 @@ const StartGameScreen = () => {
 								playerIDs={state.playerIDs} currentPlayerID={state.currentPlayerID}
 								onRemove={state.joined && isHost ? setRemovingID : undefined}
 								onChange={updatePlayerName} />
+							{game !== 'prompts' && state.players.length > 0 && (
+								<p className="my-3 text-left text-paper">Playing <strong>{GAMES[game].name}</strong></p>
+							)}
 							{deck && (
 								<div className="my-3 text-left text-paper">
 									<p className="m-0 break-words">
@@ -347,7 +375,7 @@ const StartGameScreen = () => {
 							{rulesIgnored && (
 								<p role="status" className="m-0 mb-3 flex items-start gap-2 text-left text-paper">
 									<span className="shrink-0 font-mono font-bold text-xs bg-riso-yellow text-ink px-1.5 py-0.5 rounded-sm">HEADS UP</span>
-									<span className="min-w-0 break-words">Someone else joined first, so their {chosenDeck ? 'deck and house rules apply' : 'house rules apply'}. Yours weren't used.</span>
+									<span className="min-w-0 break-words">Someone else joined first, so their {chosenDeck ? 'deck and house rules apply' : chosenGame !== 'prompts' ? 'game applies' : 'house rules apply'}. {chosenGame !== 'prompts' && !chosenDeck ? 'Yours wasn\'t used.' : 'Yours weren\'t used.'}</span>
 								</p>
 							)}
 							{serverError && (
@@ -359,7 +387,7 @@ const StartGameScreen = () => {
 							{state.joined ? renderStartButton() : renderButton()}
 						</form>
 						<TrayNote>
-							{state.players.length < 3 ? 'Need at least 3 players to start game' : 'Ready to start Game!'}
+							{state.players.length < minPlayers ? `Need at least ${minPlayers} players to start game` : 'Ready to start Game!'}
 						</TrayNote>
 					</Tray>
 				</Table>

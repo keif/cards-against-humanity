@@ -216,6 +216,7 @@ export const getPublicState = (partyCode: string, connectedSessionIDs?: Set<stri
         players: seated.map(player => player.name),
         hostName: hostSessionID ? existingGame.players[hostSessionID]?.name ?? null : null,
         started: existingGame.started === true,
+        game: existingGame.gameConfig.game ?? DEFAULT_GAME_CONFIG.game,
         notice: existingGame.lobbyNotice,
         deckTitle: existingGame instanceof Game ? existingGame.deckTitle : undefined,
         round: existingGame instanceof Game ? existingGame.getPublicRoundState(connectedSessionIDs) : null,

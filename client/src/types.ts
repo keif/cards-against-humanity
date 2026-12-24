@@ -20,6 +20,7 @@ export interface LobbyStateResponse {
 	playerIDs?: number[]; // each player's pID, in the same order as players
 	exists?: boolean; // false when no party has this code
 	started?: boolean; // the host has pressed Start
+	game?: GameType; // absent until someone has joined
 	hostName?: string | null; // who can start the game
 	isHost?: boolean; // whether this player is that host
 	notice?: string; // e.g. who was removed
@@ -64,6 +65,7 @@ export interface PublicGameState {
 	players: string[];
 	hostName: string | null;
 	started: boolean;
+	game?: GameType; // only 'prompts' sends a round
 	notice?: string;
 	deckTitle?: string;
 	round: PublicRoundState | null; // null in the lobby
@@ -172,8 +174,43 @@ export interface BatchRejectResult {
 // The server rejects any value missing from RejectionReason in server/src/types/moderation.ts
 export type RejectionReason = 'offensive' | 'duplicate' | 'poor_grammar' | 'custom';
 
+// The games a party can play; the server has the same list (GAME_TYPES).
+export type GameType = 'prompts' | 'crazyEights';
+
+export const GAMES: Record<GameType, { name: string; description: string; minPlayers: number }> = {
+	prompts: { name: 'Phucking Cards', description: 'The original. Answer the prompt, and the judge picks a winner. 3 or more players.', minPlayers: 3 },
+	crazyEights: { name: 'Crazy Eights', description: 'Match the suit or rank, and 8s are wild. First to 100 points. 2 to 8 players.', minPlayers: 2 },
+};
+
+// Crazy Eights. The server checks every move; see server/src/games/crazyEights.
+export type Suit = 'C' | 'D' | 'H' | 'S';
+export type PlayingCardID = string; // suit then rank: 'H8', 'ST'
+export type EightsMove = { type: 'play'; card: PlayingCardID; suit?: Suit } | { type: 'draw' } | { type: 'pass' };
+
+export interface EightsState {
+	gameNum: number;
+	roundNum: number;
+	moveNum: number; // sent back with a move, to show which state it was made on
+	me: number; // pID
+	hand: PlayingCardID[]; // empty for someone waiting to be dealt in
+	players: { pID: number; name: string; score: number; cardCount: number; inRound: boolean }[]; // in turn order
+	topCard: PlayingCardID;
+	suit: Suit; // the suit to match: differs from the top card's after an 8
+	turn: number; // pID
+	legal: { cards: PlayingCardID[]; draw: boolean; pass: boolean }; // what this player may do now
+	drawPileCount: number;
+	timeLeft: number; // seconds
+	notice?: string;
+	result: { winner: number | null; points: number } | null; // set once the round is over
+	gameWinner: number | null; // pID, set once the game is over
+	winningScore: number;
+	hostName: string | null;
+	isHost: boolean;
+}
+
 // Game Configuration Types
 export interface GameConfig {
+	game?: GameType; // the original when absent
 	winningScore: number; // Points needed to win (default: 10)
 	handSize: number; // Cards per player (default: 10)
 	roundTimer?: number | null; // seconds; null = no timer

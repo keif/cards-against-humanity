@@ -4,7 +4,8 @@ import { watchParty } from '@/api';
 import { ROUTE_PARAM } from '@/App';
 import { ELIMINATION_VOTING, HAIKU_CARD_ID, JUDGE_SELECTING, VIEWING_WINNER } from '@/constants/constants';
 import { gameOverHeadline } from '@/Screens/PlayerSelectionScreen/PlayerSelectionScreen';
-import { PublicCard, PublicGameState, PublicRoundState } from '@/types';
+import { GAMES, PublicCard, PublicGameState, PublicRoundState } from '@/types';
+import { useCountdown } from '@/utils/useCountdown';
 import TvCard, { MAX_SHRINK, TvPrompt } from './TvCard';
 
 // The address phones join at, without the scheme: read off a TV across the room.
@@ -29,18 +30,6 @@ const useWakeLock = () => {
 			lock?.release().catch(() => {});
 		};
 	}, []);
-};
-
-// A local countdown from the server's seconds left, restarted with every update.
-const useCountdown = (round: PublicRoundState | null) => {
-	const [left, setLeft] = useState(0);
-	useEffect(() => {
-		setLeft(round?.timeLeft ?? 0);
-		if (!round?.timeLeft) return;
-		const timer = setInterval(() => setLeft(s => Math.max(0, s - 1)), 1000);
-		return () => clearInterval(timer);
-	}, [round]);
-	return left;
 };
 
 // Each player's answer, ordered by its first card's ID as phones order them, so "Nº 3" on the
@@ -249,6 +238,12 @@ const TvScreen = () => {
 			<p role="alert" className="m-auto flex items-center gap-4 text-[clamp(24px,2.4vw,48px)] text-paper">
 				<Label tone="error">NOPE</Label>
 				<span>No party with the code <span className="font-mono font-bold">{partyCode}</span>.</span>
+			</p>
+		);
+	} else if (state.game === 'crazyEights') {
+		body = (
+			<p role="status" className="m-auto px-[5vw] text-[clamp(24px,2.4vw,48px)] text-paper">
+				This party is playing {GAMES.crazyEights.name}, which has no TV view yet.
 			</p>
 		);
 	} else if (!round) {

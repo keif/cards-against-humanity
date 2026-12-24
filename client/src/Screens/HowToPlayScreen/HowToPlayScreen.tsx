@@ -93,6 +93,22 @@ const HowToPlayScreen: React.FC = () => {
 			</section>
 
 			<section className="mb-8">
+				<h2 className="text-3xl font-bold mb-4">Playing Crazy Eights Instead</h2>
+				<p className="text-lg leading-relaxed mb-4">
+					Your party can play Crazy Eights with an ordinary 52-card deck. The first person to join picks the game in the lobby. It takes 2 to 8 players.
+				</p>
+				<ul className="list-disc pl-6 mb-4 space-y-2 text-lg">
+					<li>On your turn, play a card that matches the suit or rank of the card on the table</li>
+					<li>An 8 can go on anything, and you choose the next suit</li>
+					<li>You can draw up to 5 cards a turn. If you still can't play after that, pass</li>
+					<li>You have 60 seconds a turn. If time runs out, you draw a card and your turn ends</li>
+					<li>The first player out of cards scores what everyone else is holding: 50 for an 8, 10 for a face card, 1 for an ace, and face value for the rest</li>
+					<li>If a round gets stuck, the lowest hand wins it</li>
+					<li>First to 100 points wins</li>
+				</ul>
+			</section>
+
+			<section className="mb-8">
 				<h2 className="text-3xl font-bold mb-4">Need More Info?</h2>
 				<p className="text-lg leading-relaxed mb-4">
 					Check out the <Link to="/game-rules" className="text-brand-blue hover:underline">full game rules</Link> for game settings, house rules and what happens when someone leaves, or <Link to="/submit-cards" className="text-brand-blue hover:underline">submit your own cards</Link> to customize your experience.
