@@ -1,4 +1,4 @@
-import { DEFAULT_GAME_CONFIG, GameConfig } from '@/models/types';
+import { DEFAULT_GAME_CONFIG, GAME_TYPES, GameConfig, GameType } from '@/models/types';
 import { isDeckID } from '@/services/deckService';
 import logger from '@/utils/logger';
 
@@ -13,6 +13,8 @@ export const normalizePacks = (packs: unknown): string[] => {
 	const chosen = new Set(Array.isArray(packs) ? packs : []);
 	return [BASE_PACK, ...ADD_ON_PACKS.filter(pack => chosen.has(pack))];
 };
+
+export const isGameType = (game: unknown): game is GameType => GAME_TYPES.includes(game as GameType);
 
 /**
  * God is Dead, Survival of the Fittest and the default Card Czar each decide the
@@ -55,6 +57,7 @@ export const normalizeGameConfig = (config: GameConfig | undefined, partyCode?: 
 
 	return {
 		...config,
+		game: isGameType(config.game) ? config.game : DEFAULT_GAME_CONFIG.game,
 		winningScore: wholeNumberIn(config.winningScore, 1, 50, DEFAULT_GAME_CONFIG.winningScore),
 		handSize: wholeNumberIn(config.handSize, 5, 20, DEFAULT_GAME_CONFIG.handSize),
 		// null is an explicit "No Timer"; anything else that isn't a sane length gets the server default.
