@@ -15,7 +15,7 @@ import * as path from 'path';
 import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
-import { PlayerRoundState } from '@/models/types';
+import { GameConfig, PlayerRoundState } from '@/models/types';
 import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, getPublicState, IDLE_SWEEP_INTERVAL_MS, JOIN_REMOVED_MESSAGE, joinIgnoresRules, joinRefusedMessage, partyExists, removePlayer, restoreGames, saveGames, setPresenceProvider, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
@@ -331,6 +331,25 @@ io.on('connection', (socket) => {
   		ip: socket.handshake.address
   	});
 
+	// Register every handler with this, not socket.on: it is the one place a failure in any handler,
+	// sync or async, is caught and logged.
+	const on = (event: string, handler: (...args: any[]) => unknown) => {
+		socket.on(event, async (...args: any[]) => {
+			try {
+				await handler(...args);
+			} catch (error) {
+				// Error messages can contain player input, so log only the error's type and where it happened.
+				logger.error('Socket handler failed', {
+					event,
+					socketId: socket.id,
+					error: error instanceof Error ? error.name : typeof error,
+					stack: error instanceof Error ? error.stack?.split('\n').filter(line => /^\s+at /.test(line)).join('\n') : undefined
+				});
+				socket.emit('error', { message: 'Something went wrong. Please try again.' });
+			}
+		});
+	};
+
 	// Let the rest of the party refetch, so the game-over screen and the lobby can hand hosting to someone still here.
 	// Every handler must look games and rooms up by the same (lowercase) code: see validatePartyCode.
 	const normalizePartyCode = (raw: unknown): string | null => {
@@ -349,7 +368,7 @@ io.on('connection', (socket) => {
 		}
 	};
 
-	socket.on('disconnecting', () => {
+	on('disconnecting', () => {
 		for (const room of socket.rooms) {
 			if (room !== socket.id) socket.to(room).emit('newGameState');
 			// The lobby may need to hand the Start button to the next player.
@@ -358,7 +377,7 @@ io.on('connection', (socket) => {
 	});
 
 	// Clean up on disconnect
-	socket.on('disconnect', async () => {
+	on('disconnect', async () => {
 		// Rounds don't move on without this player yet: if it was their last connection they get
 		// the grace period, and presence checks again when it ends (see onGraceExpired).
 		presence.disconnect(socket.id);
@@ -366,12 +385,13 @@ io.on('connection', (socket) => {
 	});
 
 	// StartGameScreen
-	socket.on('getLobbyState', async (rawPartyCode) => {
+	on('getLobbyState', async (rawPartyCode) => {
 		const partyCode = normalizePartyCode(rawPartyCode);
 		if (!partyCode) return;
 		countAsPlayer(partyCode);
 		console.group(`${sessionID} | getLobbyState`);
 		console.log("partyCode:", partyCode);
+		console.groupEnd();
 		// A socket arriving in the room (first visit or after a reconnect) can change who is host,
 		// so the rest of the lobby refetches once. Fetches from sockets already here don't broadcast.
 		const arriving = !socket.rooms.has(partyCode) && !wasRemoved(partyCode, sessionID);
@@ -382,14 +402,13 @@ io.on('connection', (socket) => {
 
 		let response = await game.getLobbyState(partyCode, sessionID, roundNotifier(partyCode), undefined, partySessionIDs(partyCode));
 		console.log('response:', response);
-		console.groupEnd();
 		socket.emit('getLobbyState', response);
 	});
 
 	// The lobby screen closed (the player went elsewhere in the app, or on to the game, whose
 	// screen rejoins the room when it asks for round state). Leave the room so this tab no longer
 	// counts as present: otherwise an absent host would keep everyone else from starting.
-	socket.on('leaveParty', (partyCode) => {
+	on('leaveParty', (partyCode) => {
 		const partyCodeValidation = InputValidator.validatePartyCode(partyCode);
 		if (!partyCodeValidation.isValid) return;
 		const code = partyCodeValidation.sanitizedValue!;
@@ -400,7 +419,12 @@ io.on('connection', (socket) => {
 		socket.to(code).emit('newGameState');
 	});
 
-	socket.on('joinParty', async ({ partyCode, name, gameConfig }) => {
+	on('joinParty', async (payload: unknown) => {
+		if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+			socket.emit('error', { message: 'Invalid join request' });
+			return;
+		}
+		const { partyCode, name, gameConfig } = payload as { partyCode?: unknown; name?: unknown; gameConfig?: GameConfig };
 		console.group(`${sessionID} | joinParty`);
 		console.log('sessionID:', sessionID);
 		console.log('partyCode:', partyCode);
@@ -452,7 +476,7 @@ io.on('connection', (socket) => {
 		}
 	});
 
-	socket.on('startGame', (partyCode) => {
+	on('startGame', (partyCode) => {
 		console.log(`${sessionID} | startGame`);
 		console.log('partyCode:', partyCode);
 
@@ -479,7 +503,7 @@ io.on('connection', (socket) => {
 	// TvScreen: a shared screen follows the party without a seat. It joins the room for the
 	// broadcasts (newLobbyState, gameStarted, newGameState) and refetches on each. Being in the room
 	// makes it neither host nor a player anyone waits on: those go by seated players only.
-	socket.on('watchParty', (rawPartyCode) => {
+	on('watchParty', (rawPartyCode) => {
 		const partyCode = normalizePartyCode(rawPartyCode);
 		if (!partyCode) {
 			socket.emit('watchParty', { exists: false, players: [], hostName: null, started: false, round: null });
@@ -505,7 +529,7 @@ io.on('connection', (socket) => {
 
 	// PlayerSelectionScreen
 
-	socket.on('getPlayerRoundState', async (rawPartyCode) => {
+	on('getPlayerRoundState', async (rawPartyCode) => {
 		const partyCode = normalizePartyCode(rawPartyCode);
 		if (!partyCode) return;
 		countAsPlayer(partyCode);
@@ -515,7 +539,7 @@ io.on('connection', (socket) => {
 		socket.emit('getPlayerRoundState', gameState);
 	});
 
-	socket.on('playCard', async (partyCode, cardIDs) => {
+	on('playCard', async (partyCode, cardIDs) => {
 		console.log(`${sessionID} | playCard | cards:`, cardIDs);
 		const partyCodeValidation = InputValidator.validatePartyCode(partyCode);
 
@@ -547,7 +571,7 @@ io.on('connection', (socket) => {
 		);
 	});
 
-	socket.on('discardCard', async (partyCode, cardID) => {
+	on('discardCard', async (partyCode, cardID) => {
 		console.log(`${sessionID} | discardCard | card: ${cardID}`);
 		const partyCodeValidation = InputValidator.validatePartyCode(partyCode);
 		const cardIDValidation = InputValidator.validateCardId(cardID);
@@ -582,7 +606,7 @@ io.on('connection', (socket) => {
 		);
 	});
 
-	socket.on('rebootHand', async (partyCode) => {
+	on('rebootHand', async (partyCode) => {
 		console.log(`${sessionID} | rebootHand`);
 		const partyCodeValidation = InputValidator.validatePartyCode(partyCode);
 
@@ -604,7 +628,7 @@ io.on('connection', (socket) => {
 		);
 	});
 
-	socket.on('endGameWithHaiku', async (partyCode) => {
+	on('endGameWithHaiku', async (partyCode) => {
 		console.log(`${sessionID} | endGameWithHaiku`);
 		const partyCodeValidation = InputValidator.validatePartyCode(partyCode);
 
@@ -628,7 +652,7 @@ io.on('connection', (socket) => {
 	});
 
 	// `refused` is the client's acknowledgement callback, as for restartGame below.
-	socket.on('removePlayer', (rawPartyCode, pID, refused?: (message: string) => void) => {
+	on('removePlayer', (rawPartyCode, pID, refused?: (message: string) => void) => {
 		const partyCode = normalizePartyCode(rawPartyCode);
 		if (!partyCode) return;
 		// A host whose connection just blipped is still the host here: hosting passes on at once for
@@ -651,7 +675,7 @@ io.on('connection', (socket) => {
 	});
 
 	// `refused` is the client's acknowledgement callback: it gets the reason when no rematch starts.
-	socket.on('restartGame', async (partyCode, refused?: (message: string) => void) => {
+	on('restartGame', async (partyCode, refused?: (message: string) => void) => {
 		const reply = (message: string) => typeof refused === 'function' ? refused(message) : socket.emit('error', { message });
 		const partyCodeValidation = InputValidator.validatePartyCode(partyCode);
 		if (!partyCodeValidation.isValid) {
@@ -670,7 +694,7 @@ io.on('connection', (socket) => {
 		});
 	});
 
-	socket.on('judgeSelectCard', async (rawPartyCode, cardID) => {
+	on('judgeSelectCard', async (rawPartyCode, cardID) => {
 		const partyCode = normalizePartyCode(rawPartyCode);
 		if (!partyCode) return;
 		console.log(`${sessionID} | judgeSelectCard`);
@@ -682,7 +706,7 @@ io.on('connection', (socket) => {
 		});
 	});
 
-	socket.on('judgeRankCards', async (rawPartyCode, cardIDs) => {
+	on('judgeRankCards', async (rawPartyCode, cardIDs) => {
 		const partyCode = normalizePartyCode(rawPartyCode);
 		if (!partyCode) return;
 		await game.judgeRankCards(partyCode, cardIDs, sessionID, (success, message) => {
@@ -691,7 +715,7 @@ io.on('connection', (socket) => {
 		});
 	});
 
-	socket.on('shuffleCards', async (rawPartyCode, sourceIdx, destIdx) => {
+	on('shuffleCards', async (rawPartyCode, sourceIdx, destIdx) => {
 		const partyCode = normalizePartyCode(rawPartyCode);
 		if (!partyCode) return;
 		await game.shuffleCards(partyCode, sourceIdx, destIdx, sessionID, (success, message) => {
@@ -702,7 +726,7 @@ io.on('connection', (socket) => {
 		});
 	});
 
-	socket.on('endRound', async rawPartyCode => {
+	on('endRound', async rawPartyCode => {
 		const partyCode = normalizePartyCode(rawPartyCode);
 		if (!partyCode) return;
 		await game.endRound(partyCode, sessionID, (success, message) => {
