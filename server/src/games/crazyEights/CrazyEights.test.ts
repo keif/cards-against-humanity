@@ -267,6 +267,27 @@ describe('CrazyEights', () => {
 			expect(notify).toHaveBeenCalledTimes(1);
 		});
 
+		it('deals again when only people waiting to join in are left', () => {
+			const party = playing();
+			party.players.s0.score = 30;
+			party.addNewPlayer('Late', 's3');
+			party.setPresenceProvider(here('s3'));
+			party.checkPresence();
+			expect(notify).toHaveBeenCalledTimes(1);
+			expect(view(party, 's3')).toMatchObject({ roundNum: 2, turn: 3, timeLeft: TURN_SECONDS });
+			expect(view(party, 's3').hand).toHaveLength(5);
+			expect(party.players.s0.score).toBe(30);
+		});
+
+		it('deals in someone who joins after everyone else has gone', () => {
+			const party = playing();
+			party.setPresenceProvider(here('s3'));
+			party.checkPresence();
+			expect(vi.getTimerCount()).toBe(0);
+			party.addNewPlayer('Late', 's3');
+			expect(view(party, 's3')).toMatchObject({ roundNum: 2, turn: 3 });
+		});
+
 		it('stops at the end of a turn if everyone left during it', () => {
 			const party = playing();
 			move(party, 's0', { type: 'play', card: 'H5' });

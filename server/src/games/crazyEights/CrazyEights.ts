@@ -219,13 +219,13 @@ class CrazyEights extends Party {
 		return !present || present.has(this.sessionWithPID(pID)!);
 	}
 
-	private dealRound(): void {
+	private dealRound(present?: Set<string>): void {
 		const seats = this.bySeat().map(player => player.pID);
 		this.firstPID = seats.find(pID => pID > this.firstPID) ?? seats[0];
 		this.roundNum++;
 		this.notice = undefined;
 		this.setRound(deal(seats, this.firstPID, shuffle));
-		this.beginTurn();
+		this.beginTurn(present);
 	}
 
 	private setRound(round: EightsRound): void {
@@ -249,12 +249,16 @@ class CrazyEights extends Party {
 	}
 
 	/**
-	 * Start the clock on the current turn, first skipping players who have gone. If everyone in the
-	 * round has gone, leave it as it is with the clock stopped: getState carries on from there.
+	 * Start the clock on the current turn, first skipping players who have gone. If everyone has
+	 * gone, leave the round as it is with the clock stopped: getState carries on from there.
 	 */
 	private beginTurn(present: Set<string> | undefined = this.presentSessions?.()): void {
 		this.stopTimer();
-		if (!this.round!.seats.some(pID => this.isHere(pID, present))) return;
+		if (!this.round!.seats.some(pID => this.isHere(pID, present))) {
+			// Only people waiting to be dealt in are left: don't keep them waiting for this round.
+			if (!this.round!.result && this.bySeat().some(({ pID }) => this.isHere(pID, present))) this.dealRound(present);
+			return;
+		}
 		while (!this.round!.result && !this.isHere(this.round!.turn, present)) this.skipTurn('is away, so their turn was skipped.');
 		if (this.round!.result) return;
 		this.turnEndsAt = Date.now() + TURN_SECONDS * 1000;
