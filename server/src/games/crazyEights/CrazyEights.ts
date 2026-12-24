@@ -56,14 +56,12 @@ class CrazyEights extends Party {
 		return true;
 	}
 
-	start(): void {
-		if (this.round) return;
-		if (Object.keys(this.players).length < MIN_PLAYERS) {
-			this.lobbyNotice = `Crazy Eights needs at least ${MIN_PLAYERS} players.`;
-			return;
-		}
+	start(): boolean {
+		if (this.round) return true;
+		if (Object.keys(this.players).length < MIN_PLAYERS) return false;
 		super.start();
 		this.dealRound();
+		return true;
 	}
 
 	// Returns why the move was refused, or null once it's made.

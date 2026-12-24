@@ -16,7 +16,7 @@ import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { GameConfig, PlayerRoundState } from '@/models/types';
-import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, getEightsState, getPublicState, IDLE_SWEEP_INTERVAL_MS, JOIN_REMOVED_MESSAGE, joinIgnoresRules, joinRefusedMessage, nextEightsRound, partyExists, playEightsMove, removePlayer, restoreGames, saveGames, setPresenceProvider, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
+import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, getEightsState, getPublicState, IDLE_SWEEP_INTERVAL_MS, JOIN_REMOVED_MESSAGE, joinIgnoresRules, joinRefusedMessage, nextEightsRound, partyExists, playEightsMove, removePlayer, restoreGames, saveGames, setPresenceProvider, startGameAsHost, startRefusedMessage, sweepIdleGames, wasRemoved } from '@/schema';
 import { STALE_MOVE } from '@/games/crazyEights/CrazyEights';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
@@ -492,8 +492,9 @@ io.on('connection', (socket) => {
 
 		// Only the host can start; the start is remembered for players who were offline for it.
 		if (!startGameAsHost(sanitizedPartyCode, sessionID, partySessionIDs(sanitizedPartyCode))) {
-			logger.warn('Start refused: not the host', { partyCode: sanitizedPartyCode, sessionID });
-			socket.emit('error', { message: 'Only the host can start the game' });
+			const message = startRefusedMessage(sanitizedPartyCode, sessionID, partySessionIDs(sanitizedPartyCode));
+			logger.warn('Start refused', { partyCode: sanitizedPartyCode, sessionID, message });
+			socket.emit('error', { message });
 			return;
 		}
 		// Notify all clients in the party to navigate to game view

@@ -122,8 +122,13 @@ describe('Socket handler failures', () => {
 		const [host, guest] = [await connect(), await connect()];
 		host.emit('joinParty', { partyCode: code, name: 'Hana', gameConfig: { ...DEFAULT_GAME_CONFIG, game: 'crazyEights' } });
 		await host.next('newLobbyState');
+		// Alone, the host stays in the lobby and hears why.
+		host.emit('startGame', code);
+		expect(await host.next('error')).toEqual({ message: 'Crazy Eights needs at least 2 players' });
 		guest.emit('joinParty', { partyCode: code, name: 'Gus' });
 		await guest.next('newLobbyState');
+		guest.emit('startGame', code);
+		expect(await guest.next('error')).toEqual({ message: 'Only the host can start the game' });
 		host.emit('startGame', code);
 		await guest.next('gameStarted');
 

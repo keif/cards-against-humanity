@@ -52,13 +52,11 @@ describe('CrazyEights', () => {
 
 		it('needs two players', () => {
 			const party = seat(1);
-			party.start();
+			expect(party.start()).toBe(false);
 			expect(party.started).toBe(false);
 			expect(party.getState('s0')).toBeNull();
-			expect(party.lobbyNotice).toBe('Crazy Eights needs at least 2 players.');
 			party.addNewPlayer('Bob', 's1');
-			expect(party.lobbyNotice).toBeUndefined();
-			party.start();
+			expect(party.start()).toBe(true);
 			expect(view(party).hand).toHaveLength(7);
 		});
 

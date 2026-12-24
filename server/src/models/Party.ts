@@ -91,10 +91,12 @@ abstract class Party {
 	}
 
 	// The host pressed Start in the lobby, for the first time or after a removal sent everyone back.
-	start(): void {
+	// Returns whether the game is on: a game can refuse when too few players are seated.
+	start(): boolean {
 		this.started = true;
 		this.waitingForPlayers = false;
 		this.lobbyNotice = undefined;
+		return true;
 	}
 
 	/**

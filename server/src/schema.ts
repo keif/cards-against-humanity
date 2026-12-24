@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import partition from 'lodash/partition';
 import type Redis from 'ioredis';
 import CrazyEights, { type EightsState } from '@/games/crazyEights/CrazyEights';
+import { MIN_PLAYERS } from '@/games/crazyEights/rules';
 import Game from '@/models/Game';
 import type Party from '@/models/Party';
 import { getDeckService } from '@/services/deckService';
@@ -322,7 +323,8 @@ export const restartGame = async (partyCode: string, sessionID: string, getConne
 
 // Start from the lobby. Only the host (the earliest-seated player still in the party) may start.
 // The start is recorded so getLobbyState can send a player who missed the broadcast (offline at
-// the time) on to the game. Returns false, changing nothing, for anyone else or an unknown party.
+// the time) on to the game. Returns false, changing nothing, for anyone else, an unknown party or a
+// game that needs more players.
 export const startGameAsHost = (partyCode: string, sessionID: string, connectedSessionIDs: Set<string>): boolean => {
     const existingGame = games[partyCode];
     if (!existingGame || existingGame.getHostSessionID(connectedSessionIDs) !== sessionID) return false;
@@ -332,9 +334,14 @@ export const startGameAsHost = (partyCode: string, sessionID: string, connectedS
         getDeckService()?.countPlay(deckID).catch(error =>
             logger.error('Could not count a deck play', { deckID, error: error instanceof Error ? error.message : String(error) }));
     }
-    existingGame.start();
-    return true;
+    return existingGame.start();
 };
+
+// Why startGameAsHost said no.
+export const startRefusedMessage = (partyCode: string, sessionID: string, connectedSessionIDs: Set<string>): string =>
+    games[partyCode]?.getHostSessionID(connectedSessionIDs) === sessionID
+        ? `Crazy Eights needs at least ${MIN_PLAYERS} players` // the only game that refuses its host
+        : 'Only the host can start the game';
 
 // After a play or vote: stop waiting on players, voters or a judge who have gone (see
 // Game.checkPresence). Without this, an untimed round with a departed player never ends.
