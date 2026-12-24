@@ -1237,6 +1237,12 @@ class Game extends Party {
 			cb(false, `cannot shuffle card! ${sessionID} not a player in game!`);
 			return;
 		}
+		const handSize = player.cards.length;
+		const inHand = (index: unknown) => Number.isInteger(index) && Number(index) >= 0 && Number(index) < handSize;
+		if (!inHand(srcCardIDIndex) || !inHand(destCardIDIndex)) {
+			cb(false, 'That card position isn\'t in your hand');
+			return;
+		}
 		let newCardOrder = [...player.cards];
 		newCardOrder.splice(srcCardIDIndex, 1);
 		newCardOrder.splice(destCardIDIndex, 0, player.cards[srcCardIDIndex]);

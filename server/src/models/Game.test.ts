@@ -2481,3 +2481,34 @@ describe('Game - saving and restoring across a restart', () => {
 		expect(restored.addNewPlayer('P4', 's4')).toBe(false);
 	});
 });
+
+
+describe('Game - moving a card within a hand', () => {
+	const makeGame = async () => {
+		const game = new Game('SHUFFLE', 60, vi.fn(), DEFAULT_GAME_CONFIG);
+		await game.initialize();
+		game.addNewPlayer('Alice', 's1');
+		return game;
+	};
+
+	it('moves the card to its new position', async () => {
+		const game = await makeGame();
+		const before = [...game.players.s1.cards];
+		const cb = vi.fn<CallbackType>();
+		game.shuffleCard('s1', 0, before.length - 1, cb);
+		expect(cb).toHaveBeenCalledWith(true, expect.any(String));
+		expect(game.players.s1.cards).toEqual([...before.slice(1), before[0]]);
+	});
+
+	it.each<[string, unknown]>([
+		['past the end', 1000], ['negative', -1], ['fractional', 0.5], ['a string', 'length'], ['null', null], ['missing', undefined],
+	])('leaves the hand alone when a position is %s', async (_label, index) => {
+		const game = await makeGame();
+		const before = [...game.players.s1.cards];
+		const cb = vi.fn<CallbackType>();
+		game.shuffleCard('s1', index as number, 0, cb);
+		game.shuffleCard('s1', 0, index as number, cb);
+		expect(cb.mock.calls.map(([success]) => success)).toEqual([false, false]);
+		expect(game.players.s1.cards).toEqual(before);
+	});
+});
