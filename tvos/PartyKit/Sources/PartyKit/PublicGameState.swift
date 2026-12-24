@@ -13,6 +13,12 @@ public struct PublicCard: Decodable, Equatable, Sendable {
 	public var numAnswers: Int?
 	public var owner: Owner?
 
+	public init(id: Int? = nil, text: String? = nil, owner: Owner? = nil) {
+		self.id = id
+		self.text = text
+		self.owner = owner
+	}
+
 	/// Card text as people read it. It arrives as HTML.
 	public var plainText: String { text.map(CardText.plain) ?? "" }
 }
@@ -93,6 +99,19 @@ public struct PublicRoundState: Decodable, Equatable, Sendable {
 
 	public var standings: [PlayerScore] {
 		playerScores.sorted { ($1.score, $0.pID) < ($0.score, $1.pID) }
+	}
+
+	/// "Ana wins the game!", or who tied. Nil until the game is over.
+	public var gameOverHeadline: String? {
+		guard let gameWinners, let last = gameWinners.last else { return nil }
+		if gameWinners.count == 1 { return "\(last) wins the game!" }
+		return "\(gameWinners.dropLast().joined(separator: ", ")) and \(last) tie!"
+	}
+
+	/// The countdown, given how long ago this state arrived. Nil when there's no time to show.
+	public func secondsLeft(after elapsed: TimeInterval) -> Int? {
+		let left = Int((timeLeft - max(0, elapsed)).rounded(.up))
+		return left > 0 ? left : nil
 	}
 
 	public func isEliminated(_ cards: [PublicCard]) -> Bool {

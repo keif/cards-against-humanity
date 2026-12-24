@@ -82,6 +82,15 @@ struct PartyWatcherTests {
 		task.cancel()
 	}
 
+	@Test func `counts failures until it gets through`() async throws {
+		let watcher = watcher(ScriptedTransport("1"), ScriptedTransport("1"))
+		let task = Task { await watcher.watch("abc234") }
+		#expect(watcher.failures == 0)
+		try await eventually { watcher.failures == 2 }
+		#expect(watcher.state == nil)
+		task.cancel()
+	}
+
 	@Test func `drops a connection that goes silent`() async throws {
 		let silent = ScriptedTransport(#"0{"sid":"a","pingInterval":10,"pingTimeout":10}"#, "40{}")
 		let good = ScriptedTransport(hello, "40{}", lobby("Ana"))

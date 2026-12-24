@@ -216,6 +216,15 @@ components:
 - **Words:** the reconnect banner says "Reconnecting to the game." (there is no hand to keep safe). The party code keeps its case, as everywhere else.
 - **Motion:** the winner reveal is the same authored moment as on phones, and reduced motion still removes it.
 
+### Apple TV app
+
+`tvos/` draws the same table natively, with the same words, inks and card layouts. What differs:
+
+- **Size:** tvOS always lays out at 1920x1080, so sizes are fixed points inside its safe area. `FittingText` picks the largest size that fits. While judging that's up to 56pt for 6 answers or fewer, 36pt up to 12 and 24pt beyond, down to 16pt at the smallest.
+- **Focus:** the start and not-found screens have buttons, driven by the remote. The focused button grows 5% and gets an `accent` ring, because `focus` blue doesn't show on the blue table. This is the one use of `accent` that isn't a person.
+- **QR code:** black on white, not ink on paper. Scanners need the contrast from across a room.
+- **Hero:** the start screen has the marketing hero's tilted cards. Cards in a game never tilt.
+
 ## Do's and Don'ts
 
 - Do: use pink only on prompt cards, the single primary action and the selection outline.

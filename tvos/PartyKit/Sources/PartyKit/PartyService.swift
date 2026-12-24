@@ -23,9 +23,11 @@ public struct PartyService: Sendable {
 	/// What a phone opens to join: the web app's invite link.
 	public func joinURL(for partyCode: String) -> URL { server.appending(path: "join/\(partyCode)") }
 
-	/// A typed code as the server stores it, or nil if it can't be one (server InputValidator).
+	/// A typed code, or a pasted invite link's, as the server stores it. Nil if it can't be one
+	/// (server InputValidator).
 	public static func partyCode(from typed: String) -> String? {
-		let code = typed.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+		let link = typed.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().prefix { $0 != "?" && $0 != "#" }
+		let code = String(link.split(separator: "/").last ?? "")
 		return code.wholeMatch(of: /[a-z0-9_-]{1,20}/) == nil ? nil : code
 	}
 }

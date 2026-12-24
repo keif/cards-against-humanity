@@ -56,6 +56,23 @@ struct GameStateTests {
 	}
 
 	@Test(arguments: [
+		(nil, nil), ([], nil), (["Ana"], "Ana wins the game!"),
+		(["Ana", "Bo"], "Ana and Bo tie!"), (["Ana", "Bo", "Cy"], "Ana, Bo and Cy tie!"),
+	] as [([String]?, String?)])
+	func `names who won the game`(winners: [String]?, headline: String?) throws {
+		var round = try round()
+		round.gameWinners = winners
+		#expect(round.gameOverHeadline == headline)
+	}
+
+	@Test(arguments: [(30.0, 0.0, 30), (30, 0.4, 30), (30, 1, 29), (30, -5, 30), (30, 30, nil), (30, 99, nil), (0, 0, nil)] as [(Double, Double, Int?)])
+	func `counts down from when the update arrived`(timeLeft: Double, elapsed: Double, shown: Int?) throws {
+		var round = try round()
+		round.timeLeft = timeLeft
+		#expect(round.secondsLeft(after: elapsed) == shown)
+	}
+
+	@Test(arguments: [
 		("Bees?", "Bees?"), ("", ""), ("Post-it&reg; &#34;notes&#34;", "Post-it® \"notes\""),
 		("one<br>two<BR/>three", "one\ntwo\nthree"), ("<i>Really</i> &Uuml;ber", "Really Über"),
 		("I <3 you & a < b", "I <3 you & a < b"), ("&amp;lt;", "&lt;"), ("&lt;script&gt;", "<script>"),
@@ -66,8 +83,12 @@ struct GameStateTests {
 		#expect(PublicCard(text: html).plainText == text)
 	}
 
-	@Test(arguments: [(" ABC234 ", "abc234"), ("game_1-b", "game_1-b"), ("", nil), ("two words", nil), ("a/b", nil), ("012345678901234567890", nil)])
-	func `tidies a typed party code`(typed: String, code: String?) {
+	@Test(arguments: [
+		(" ABC234 ", "abc234"), ("game_1-b", "game_1-b"), ("https://phuckingcards.com/join/abc234", "abc234"),
+		("phuckingcards.com/join/ABC234/?x=1#top", "abc234"), ("", nil), ("/", nil), ("?", nil), ("two words", nil),
+		("https://phuckingcards.com", nil), ("a&b", nil), ("012345678901234567890", nil),
+	])
+	func `tidies a typed code or a pasted invite link`(typed: String, code: String?) {
 		#expect(PartyService.partyCode(from: typed) == code)
 	}
 }
