@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
 import { createServer } from 'net';
+import { DEFAULT_GAME_CONFIG } from '@/models/types';
 import game, { createPartyCode } from '@/schema';
 import logger from '@/utils/logger';
 import { InputValidator } from '@/utils/validation';
@@ -99,6 +100,7 @@ describe('Socket handler failures', () => {
 	it.each([
 		'getLobbyState', 'leaveParty', 'joinParty', 'startGame', 'watchParty', 'getPlayerRoundState', 'playCard', 'discardCard',
 		'rebootHand', 'endGameWithHaiku', 'removePlayer', 'restartGame', 'judgeSelectCard', 'judgeRankCards', 'shuffleCards', 'endRound',
+		'getEightsState', 'eightsMove', 'eightsNextRound',
 	])('%s copes with unexpected arguments and no acknowledgement callback', async (event) => {
 		const client = await connect();
 		client.emit(event);
@@ -113,6 +115,41 @@ describe('Socket handler failures', () => {
 
 		expect(logger.error).not.toHaveBeenCalled();
 		await expectPartyStillWorks();
+	});
+
+	it('plays Crazy Eights over real sockets, telling the party about each move', async () => {
+		const code = createPartyCode();
+		const [host, guest] = [await connect(), await connect()];
+		host.emit('joinParty', { partyCode: code, name: 'Hana', gameConfig: { ...DEFAULT_GAME_CONFIG, game: 'crazyEights' } });
+		await host.next('newLobbyState');
+		guest.emit('joinParty', { partyCode: code, name: 'Gus' });
+		await guest.next('newLobbyState');
+		host.emit('startGame', code);
+		await guest.next('gameStarted');
+
+		const look = async (client: Client) => {
+			client.emit('getEightsState', code.toUpperCase());
+			return client.next('getEightsState');
+		};
+		const { moveNum } = await look(host);
+		host.emit('eightsMove', code, moveNum, { type: 'draw' });
+		await guest.next('newGameState');
+		await host.next('newGameState');
+		expect((await look(guest)).players[0]).toMatchObject({ name: 'Hana', cardCount: 8 });
+
+		// A double tap: no error, only a nudge to refetch, and nothing drawn.
+		host.emit('eightsMove', code, moveNum, { type: 'draw' });
+		await host.next('newGameState');
+		expect((await look(host)).hand).toHaveLength(8);
+
+		guest.emit('eightsMove', code, moveNum + 1, { type: 'draw' });
+		expect(await guest.next('error')).toEqual({ message: 'It isn\'t your turn' });
+		guest.emit('eightsNextRound', code, 1);
+		await guest.next('newGameState');
+		other.emit('getEightsState', code);
+		expect(await other.next('getEightsState')).toBeNull();
+		host.close();
+		guest.close();
 	});
 
 	it.each<[string, string, () => void]>([

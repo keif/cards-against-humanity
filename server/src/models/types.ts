@@ -3,7 +3,8 @@ import {Card} from "@/data/types";
 export type CallbackType = (success: boolean, message: string) => void;
 
 // The games a party can play. 'prompts' is the original: answer the prompt, the judge picks.
-export const GAME_TYPES = ['prompts'] as const;
+// 'crazyEights' isn't offered on the site yet.
+export const GAME_TYPES = ['prompts', 'crazyEights'] as const;
 export type GameType = typeof GAME_TYPES[number];
 
 // Game Configuration Types

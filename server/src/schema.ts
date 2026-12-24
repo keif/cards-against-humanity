@@ -1,7 +1,8 @@
 import crypto from 'crypto';
 import partition from 'lodash/partition';
 import type Redis from 'ioredis';
-import Game, { type GameSnapshot } from '@/models/Game';
+import CrazyEights, { type EightsState } from '@/games/crazyEights/CrazyEights';
+import Game from '@/models/Game';
 import type Party from '@/models/Party';
 import { getDeckService } from '@/services/deckService';
 import { isGameType } from '@/utils/gameConfig';
@@ -60,7 +61,9 @@ const createGame = async (partyCode: string, roundLength: number, cb: CallbackTy
         fullConfig: gameConfig
     });
 
-    games[partyCode] = new Game(partyCode, roundLength, cb, gameConfig);
+    games[partyCode] = gameConfig.game === 'crazyEights'
+        ? new CrazyEights(partyCode, cb, gameConfig)
+        : new Game(partyCode, roundLength, cb, gameConfig);
     reservedCodes.delete(partyCode);
     if (presentSessions) games[partyCode].setPresenceProvider(presentSessions);
 
@@ -111,8 +114,10 @@ export const JOIN_DECK_EMPTY_MESSAGE = 'There aren\'t enough answer cards left t
 
 const JOIN_CUSTOM_DECK_EMPTY_MESSAGE = 'This party\'s deck doesn\'t have enough answers to seat another player.';
 
-export const joinRefusedMessage = (partyCode: string): string =>
-    games[partyCode]?.gameConfig.deckOnly ? JOIN_CUSTOM_DECK_EMPTY_MESSAGE : JOIN_DECK_EMPTY_MESSAGE;
+export const joinRefusedMessage = (partyCode: string): string => {
+    if (games[partyCode] instanceof CrazyEights) return 'This party is full.';
+    return games[partyCode]?.gameConfig.deckOnly ? JOIN_CUSTOM_DECK_EMPTY_MESSAGE : JOIN_DECK_EMPTY_MESSAGE;
+};
 
 export const JOIN_REMOVED_MESSAGE = 'The host removed you from this party.';
 
@@ -286,6 +291,31 @@ export const endGameWithHaiku = async (partyCode: string, sessionID: string, cb:
     findGame(partyCode, cb)?.endGameWithHaiku(sessionID, cb);
 };
 
+// The Crazy Eights party with this code, or why there isn't one.
+const findEights = (partyCode: string): CrazyEights | string => {
+    const found = games[partyCode];
+    if (!found) return 'Game not found';
+    if (!(found instanceof CrazyEights)) return 'That isn\'t part of this game';
+    emptySince.delete(partyCode);
+    return found;
+};
+
+export const getEightsState = (partyCode: string, sessionID: string, connectedSessionIDs?: Set<string>): EightsState | null => {
+    const found = findEights(partyCode);
+    return typeof found === 'string' ? null : found.getState(sessionID, connectedSessionIDs);
+};
+
+// These return why the action was refused, or null once it's done.
+export const playEightsMove = (partyCode: string, sessionID: string, moveNum: unknown, move: unknown): string | null => {
+    const found = findEights(partyCode);
+    return typeof found === 'string' ? found : found.move(sessionID, moveNum, move);
+};
+
+export const nextEightsRound = (partyCode: string, sessionID: string, roundNum: unknown): string | null => {
+    const found = findEights(partyCode);
+    return typeof found === 'string' ? found : found.nextRound(sessionID, roundNum);
+};
+
 export const restartGame = async (partyCode: string, sessionID: string, getConnectedSessionIDs: () => Set<string>, cb: CallbackType): Promise<void> => {
     await findParty(partyCode, cb)?.restartGame(sessionID, cb, getConnectedSessionIDs);
 };
@@ -405,12 +435,12 @@ export const restoreGames = async (redis: Redis, notifierFor: (partyCode: string
     const sessionIDs: string[] = [];
     for (const [code, { value }] of await takeSaved(redis, SAVED_GAME_PREFIX)) {
         try {
-            const snapshot = JSON.parse(value) as GameSnapshot;
+            const snapshot = JSON.parse(value);
             // A save without a game type is from before there was a choice. One this version doesn't
             // know (after a rollback, say) can't be played here, so don't mistake it for ours.
             const { game: gameType } = snapshot.gameConfig;
             if (gameType !== undefined && !isGameType(gameType)) throw new Error('Unknown game type');
-            const restored = Game.fromSnapshot(snapshot, notifierFor(code));
+            const restored: Party = (gameType === 'crazyEights' ? CrazyEights : Game).fromSnapshot(snapshot, notifierFor(code));
             if (presentSessions) restored.setPresenceProvider(presentSessions);
             games[code] = restored;
             partyCodes.push(code);

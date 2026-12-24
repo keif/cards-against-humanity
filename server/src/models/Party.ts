@@ -69,6 +69,23 @@ abstract class Party {
 		return this.players[sessionID] ? this.players[sessionID] : null;
 	}
 
+	protected sessionWithPID(pID: unknown): string | undefined {
+		return Object.keys(this.players).find(s => this.players[s].pID === pID);
+	}
+
+	// Why this player can't be removed, or null if they can.
+	protected removalRefusal(hostSessionID: string, pID: unknown, gameOver: boolean, hostCandidates?: Set<string>): string | null {
+		if (!this.getPlayer(hostSessionID) || this.getHostSessionID(hostCandidates) !== hostSessionID) {
+			return 'Only the host can remove players. If the host just dropped out, try again in a few seconds.';
+		}
+		const sessionID = this.sessionWithPID(pID);
+		if (!sessionID) return 'That player isn\'t in this party';
+		if (sessionID === hostSessionID) return 'You can\'t remove yourself';
+		// Scores decide who won, so taking a winner out would un-finish the game.
+		if (gameOver) return 'The game is over. Start a new one before removing anyone.';
+		return null;
+	}
+
 	wasRemoved(sessionID: string): boolean {
 		return this.removedSessions.has(sessionID);
 	}

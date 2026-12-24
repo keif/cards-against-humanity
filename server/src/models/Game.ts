@@ -371,15 +371,10 @@ class Game extends Party {
 	 * Returns why it was refused, or null once they're out.
 	 */
 	removePlayer(hostSessionID: string, pID: unknown, hostCandidates?: Set<string>): string | null {
-		if (!this.getPlayer(hostSessionID) || this.getHostSessionID(hostCandidates) !== hostSessionID) {
-			return 'Only the host can remove players. If the host just dropped out, try again in a few seconds.';
-		}
-		const sessionID = Object.keys(this.players).find(s => this.players[s].pID === pID);
-		if (!sessionID) return 'That player isn\'t in this party';
-		if (sessionID === hostSessionID) return 'You can\'t remove yourself';
-		// Scores decide who won, so taking a winner out would un-finish the game.
-		if (this.getGameWinners()) return 'The game is over. Start a new one before removing anyone.';
+		const refusal = this.removalRefusal(hostSessionID, pID, !!this.getGameWinners(), hostCandidates);
+		if (refusal) return refusal;
 
+		const sessionID = this.sessionWithPID(pID)!;
 		const player: PlayerInterface = this.players[sessionID];
 		const round = this.rounds[this.rounds.length - 1];
 		delete this.players[sessionID];

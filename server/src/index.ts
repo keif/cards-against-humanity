@@ -16,7 +16,8 @@ import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { GameConfig, PlayerRoundState } from '@/models/types';
-import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, getPublicState, IDLE_SWEEP_INTERVAL_MS, JOIN_REMOVED_MESSAGE, joinIgnoresRules, joinRefusedMessage, partyExists, removePlayer, restoreGames, saveGames, setPresenceProvider, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
+import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, getEightsState, getPublicState, IDLE_SWEEP_INTERVAL_MS, JOIN_REMOVED_MESSAGE, joinIgnoresRules, joinRefusedMessage, nextEightsRound, partyExists, playEightsMove, removePlayer, restoreGames, saveGames, setPresenceProvider, startGameAsHost, sweepIdleGames, wasRemoved } from '@/schema';
+import { STALE_MOVE } from '@/games/crazyEights/CrazyEights';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
 import { createPresence } from '@/utils/presence';
@@ -735,6 +736,33 @@ io.on('connection', (socket) => {
 				io.to(partyCode).emit('newGameState');
 			}
 		});
+	});
+
+	// Crazy Eights
+
+	on('getEightsState', (rawPartyCode) => {
+		const partyCode = normalizePartyCode(rawPartyCode);
+		if (!partyCode) return;
+		countAsPlayer(partyCode);
+		if (!wasRemoved(partyCode, sessionID)) socket.join(partyCode);
+		socket.emit('getEightsState', getEightsState(partyCode, sessionID, partySessionIDs(partyCode)));
+	});
+
+	const answerEights = (partyCode: string, refusal: string | null) => {
+		if (!refusal) io.to(partyCode).emit('newGameState');
+		else if (refusal === STALE_MOVE) socket.emit('newGameState'); // only this screen is behind
+		else socket.emit('error', { message: refusal });
+	};
+
+	// moveNum is the one in the state the player was looking at, so a double tap counts once.
+	on('eightsMove', (rawPartyCode, moveNum, move) => {
+		const partyCode = normalizePartyCode(rawPartyCode);
+		if (partyCode) answerEights(partyCode, playEightsMove(partyCode, sessionID, moveNum, move));
+	});
+
+	on('eightsNextRound', (rawPartyCode, roundNum) => {
+		const partyCode = normalizePartyCode(rawPartyCode);
+		if (partyCode) answerEights(partyCode, nextEightsRound(partyCode, sessionID, roundNum));
 	});
 });
 

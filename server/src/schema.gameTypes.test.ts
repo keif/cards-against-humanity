@@ -3,7 +3,7 @@ import Redis from 'ioredis';
 import Game from '@/models/Game';
 import Party from '@/models/Party';
 import { CallbackType, DEFAULT_GAME_CONFIG, GameConfig } from '@/models/types';
-import game, { checkGameForAdvancement, getPublicState, partyExists, removePlayer, restoreGames, saveGames, startGameAsHost, sweepIdleGames, IDLE_GAME_TTL_MS } from '@/schema';
+import game, { checkGameForAdvancement, getEightsState, getPublicState, joinRefusedMessage, nextEightsRound, partyExists, playEightsMove, removePlayer, restoreGames, saveGames, startGameAsHost, sweepIdleGames, IDLE_GAME_TTL_MS } from '@/schema';
 import { normalizeGameConfig } from '@/utils/gameConfig';
 
 const noop = () => {};
@@ -37,7 +37,7 @@ describe('game types', () => {
 
 	const send = (gameType: unknown) => normalizeGameConfig({ ...DEFAULT_GAME_CONFIG, game: gameType } as GameConfig);
 
-	it.each([undefined, null, '', 'crazyEights', 'PROMPTS', 1, ['prompts'], { game: 'prompts' }, '__proto__'])('plays the original game when sent %j', sent => {
+	it.each([undefined, null, '', 'crazyeights', 'PROMPTS', 1, ['prompts'], { game: 'prompts' }, '__proto__'])('plays the original game when sent %j', sent => {
 		expect(send(sent).game).toBe('prompts');
 	});
 
@@ -67,6 +67,67 @@ describe('game types', () => {
 		it('skips one for a game this version does not know', async () => {
 			expect((await saveAs('typeC', 'from-the-future')).partyCodes).toEqual([]);
 			expect(partyExists('typeC-2')).toBe(false);
+		});
+	});
+
+	describe('a Crazy Eights party', () => {
+		const eights = { ...DEFAULT_GAME_CONFIG, game: 'crazyEights' } as GameConfig;
+		const everyone = new Set(['type-1', 'type-2']);
+		const open = async (code: string) => {
+			await game.joinGame(code, 'type-1', 'Alice', eights);
+			// The party's game is fixed by its first player.
+			await game.joinGame(code, 'type-2', 'Bob', DEFAULT_GAME_CONFIG);
+			expect((await game.getLobbyState(code, 'type-2', noop)).game).toBe('crazyEights');
+		};
+
+		it('starts, plays and refuses, with nothing for the other game\'s screens', async () => {
+			await open('eightsA');
+			expect(getEightsState('eightsA', 'type-1', everyone)).toBeNull();
+			startGameAsHost('eightsA', 'type-1', everyone);
+			const state = getEightsState('eightsA', 'type-1', everyone)!;
+			expect(state).toMatchObject({ turn: 0, isHost: true, hostName: 'Alice' });
+			expect(await game.getPlayerRoundState('eightsA', 'type-1', everyone)).toBeNull();
+			expect(getPublicState('eightsA', everyone).round).toBeNull();
+
+			expect(playEightsMove('eightsA', 'type-2', state.moveNum, { type: 'draw' })).toBe('It isn\'t your turn');
+			expect(playEightsMove('eightsA', 'type-1', state.moveNum, { type: 'draw' })).toBeNull();
+			expect(getEightsState('eightsA', 'type-1', everyone)!.hand).toHaveLength(8);
+			expect(nextEightsRound('eightsA', 'type-1', 1)).toBe('The game has moved on');
+		});
+
+		it('says the party is full to a ninth player', async () => {
+			for (let i = 1; i <= 8; i++) expect(await game.joinGame('eightsB', `type-${i}`, `P${i}`, eights)).toBe(true);
+			expect(await game.joinGame('eightsB', 'type-9', 'P9')).toBe(false);
+			expect(joinRefusedMessage('eightsB')).toBe('This party is full.');
+		});
+
+		it('comes back from a save mid-round', async () => {
+			await open('eightsC');
+			startGameAsHost('eightsC', 'type-1', everyone);
+			playEightsMove('eightsC', 'type-1', 1, { type: 'draw' });
+			const before = getEightsState('eightsC', 'type-1', everyone);
+			await saveGames(redis);
+			expect((await restoreGames(redis, () => noop)).partyCodes).toContain('eightsC');
+			expect(getEightsState('eightsC', 'type-1', everyone)).toEqual(before);
+		});
+
+		it.each([['a prompt party', 'eightsD'], ['no party', 'eightsE'], ['a built-in name', 'constructor']])('has no Crazy Eights for %s', async (_label, code) => {
+			if (code === 'eightsD') await game.joinGame(code, 'type-1', 'Alice');
+			expect(getEightsState(code, 'type-1', everyone)).toBeNull();
+			const refusal = code === 'eightsD' ? 'That isn\'t part of this game' : 'Game not found';
+			expect(playEightsMove(code, 'type-1', 0, { type: 'draw' })).toBe(refusal);
+			expect(nextEightsRound(code, 'type-1', 0)).toBe(refusal);
+		});
+
+		it('is dropped once idle, taking its turn timer with it', async () => {
+			await open('eightsF');
+			startGameAsHost('eightsF', 'type-1', everyone);
+			const now = Date.now();
+			const stopped = vi.spyOn(global, 'clearTimeout');
+			sweepIdleGames(() => new Set(), now);
+			expect(sweepIdleGames(() => new Set(), now + IDLE_GAME_TTL_MS)).toContain('eightsF');
+			expect(stopped).toHaveBeenCalled();
+			expect(getEightsState('eightsF', 'type-1', everyone)).toBeNull();
 		});
 	});
 
