@@ -123,6 +123,16 @@ describe('party codes', () => {
 		expect(partyExists(code)).toBe(true);
 	});
 
+	// Codes come from players, and every plain object has properties with these names.
+	it.each(['constructor', '__proto__'])('finds no party for the code %s', async (code) => {
+		expect(partyExists(code)).toBe(false);
+		expect(wasRemoved(code, 'sess-1')).toBe(false);
+		expect(startGameAsHost(code, 'sess-1', new Set())).toBe(false);
+		expect(getPublicState(code)).toMatchObject({ exists: false });
+		expect(await game.getLobbyState(code, 'sess-1', noop)).toMatchObject({ exists: false });
+		expect(await game.getPlayerRoundState(code, 'sess-1')).toBeNull();
+	});
+
 	it('picks another code when one is already taken', async () => {
 		const always = (value: number) => () => value;
 		const first = createPartyCode(Date.now(), always(0)); // 'aaaaaa'
