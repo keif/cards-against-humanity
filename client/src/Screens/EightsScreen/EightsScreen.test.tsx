@@ -128,10 +128,30 @@ describe('EightsScreen', () => {
 		it('asks for a suit with an 8', async () => {
 			open();
 			await userEvent.click(button('8 of hearts'));
-			await userEvent.click(button('8 of hearts')); // a second tap can't play it without a suit
-			expect(api.eightsMove).not.toHaveBeenCalled();
 			await userEvent.click(button('spades'));
 			expect(api.eightsMove).toHaveBeenCalledWith('abc234', 14, { type: 'play', card: 'H8', suit: 'S' });
+		});
+
+		it('puts an 8 back on a second tap, so passing is still possible', async () => {
+			open(state({ legal: { cards: ['H8'], draw: false, pass: true } }));
+			await userEvent.click(button('8 of hearts'));
+			expect(screen.queryByRole('button', { name: 'Pass' })).toBeNull();
+			await userEvent.click(button('8 of hearts'));
+			expect(api.eightsMove).not.toHaveBeenCalled();
+			await userEvent.click(button('Pass'));
+			expect(api.eightsMove).toHaveBeenCalledWith('abc234', 14, { type: 'pass' });
+		});
+
+		it.each([
+			['the turn passes', notMyTurn],
+			['the round ends', { result: { winner: 1, points: 5 }, legal: { cards: [], draw: false, pass: false } }],
+			['the card is gone', { hand: ['C3'], legal: { cards: [], draw: true, pass: false } }],
+		])('forgets the selected card once %s', async (_label, overrides) => {
+			open();
+			await userEvent.click(button('10 of hearts'));
+			show(state({ moveNum: 15, ...overrides }));
+			show(state({ moveNum: 16 }));
+			expect(button('10 of hearts')).toHaveAttribute('aria-pressed', 'false');
 		});
 
 		it('needs no suit when the 8 is the last card', async () => {

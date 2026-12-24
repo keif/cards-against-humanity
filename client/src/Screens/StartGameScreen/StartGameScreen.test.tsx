@@ -473,6 +473,15 @@ describe('StartGameScreen game choice', () => {
 		expect(screen.getByText('Crazy Eights')).toBeInTheDocument();
 	});
 
+	it.each([['prompts', true], ['crazyEights', false]] as const)('when someone else joined first with %s, says the pick was not used: %s', async (game, told) => {
+		renderLobby();
+		broadcast({ currentPlayer: null, players: [] });
+		await userEvent.click(screen.getByRole('radio', { name: /Crazy Eights/ }));
+		broadcast(eightsLobby({ game, currentPlayer: { name: 'Bob', pID: 1 } }));
+		act(() => rulesIgnoredHandler?.());
+		expect(!!screen.queryByText("Someone else joined first, so their game applies. Yours wasn't used.")).toBe(told);
+	});
+
 	it('starts with 2 players, without a TV link', () => {
 		renderLobby();
 		broadcast(eightsLobby({ players: ['Alice'], playerIDs: [0] }));

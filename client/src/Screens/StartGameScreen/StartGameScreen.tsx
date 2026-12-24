@@ -372,7 +372,7 @@ const StartGameScreen = () => {
 									<span className="min-w-0 break-words">{state.notice}</span>
 								</p>
 							)}
-							{rulesIgnored && (
+							{rulesIgnored && (chosenGame === 'prompts' || chosenGame !== game) && (
 								<p role="status" className="m-0 mb-3 flex items-start gap-2 text-left text-paper">
 									<span className="shrink-0 font-mono font-bold text-xs bg-riso-yellow text-ink px-1.5 py-0.5 rounded-sm">HEADS UP</span>
 									<span className="min-w-0 break-words">Someone else joined first, so their {chosenDeck ? 'deck and house rules apply' : chosenGame !== 'prompts' ? 'game applies' : 'house rules apply'}. {chosenGame !== 'prompts' && !chosenDeck ? 'Yours wasn\'t used.' : 'Yours weren\'t used.'}</span>

@@ -21,6 +21,12 @@ struct GameStateTests {
 		#expect(round.answerGroups.isEmpty)
 	}
 
+	@Test(arguments: [(#","game":"crazyEights""#, false), (#","game":"prompts""#, true), (#","game":"something-new""#, false), ("", true)])
+	func `only shows the original game, which a party with no game yet will play`(extra: String, shown: Bool) throws {
+		let state = try JSONDecoder().decode(PublicGameState.self, from: Data(#"{"exists":true,"players":[],"started":false\#(extra)}"#.utf8))
+		#expect(state.hasTVView == shown)
+	}
+
 	@Test(arguments: [
 		("player-selecting", PublicRoundState.Phase.playing), ("judge-selecting", .judging),
 		("elimination-voting", .eliminating), ("viewing-winner", .winner), ("something-new", .playing),

@@ -71,6 +71,8 @@ const EightsScreen = () => {
 			if (!next) return navigate(`/join/${partyCode}`, { replace: true });
 			setRefusal(null);
 			setState(next);
+			// Or a card dealt again later would arrive selected, and one tap would play it.
+			setSelected(card => card && !next.result && next.turn === next.me && next.hand.includes(card) ? card : null);
 		});
 		const stopErrors = onServerError(setRefusal);
 		return () => {
@@ -108,7 +110,8 @@ const EightsScreen = () => {
 	const tapCard = (card: PlayingCardID) => {
 		if (!legal.cards.includes(card)) return;
 		if (card !== chosen) setSelected(card);
-		else if (!needsSuit) move({ type: 'play', card });
+		else if (needsSuit) setSelected(null); // back to Draw or Pass
+		else move({ type: 'play', card });
 	};
 
 	// Not once the game is over: taking out the winner would undo the result.
@@ -216,7 +219,7 @@ const EightsScreen = () => {
 
 				{result && notices}
 				{!result && (
-					<section className="sticky bottom-0 border-t-2 border-table-line bg-table-raised pb-4" aria-label="Your hand">
+					<section className="[@media(min-height:600px)]:sticky bottom-0 border-t-2 border-table-line bg-table-raised pb-4" aria-label="Your hand">
 						{notices}
 						<p role="status" className="m-0 px-4 pt-4 text-center font-bold break-words">{statusLine(state)}</p>
 						<div className="overflow-x-auto snap-x">
