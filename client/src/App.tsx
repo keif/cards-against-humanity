@@ -22,6 +22,7 @@ const ContentPolicyScreen = lazy(() => import('./Screens/ContentPolicyScreen/Con
 const ModerationGuidelinesScreen = lazy(() => import('./Screens/ModerationGuidelinesScreen/ModerationGuidelinesScreen'));
 const LicenseScreen = lazy(() => import('./Screens/LicenseScreen/LicenseScreen'));
 const ProductsScreen = lazy(() => import('./Screens/ProductsScreen/ProductsScreen'));
+const EightsScreen = lazy(() => import('./Screens/EightsScreen/EightsScreen'));
 const TvScreen = lazy(() => import('./Screens/TvScreen/TvScreen'));
 
 // Routing
@@ -49,6 +50,7 @@ export const enum ROUTE_PATH {
 	LICENSE = '/license',
 	PRODUCTS = '/products',
 	TV = `/tv/:${ROUTE_PARAM.PARTY_CODE}`,
+	CRAZY_EIGHTS = `/eights/:${ROUTE_PARAM.PARTY_CODE}`,
 }
 
 const App = () => {
@@ -131,6 +133,10 @@ const App = () => {
 					<Route
 						path={`${ROUTE_PATH.TV}`}
 						element={<TvScreen/>}
+					/>
+					<Route
+						path={`${ROUTE_PATH.CRAZY_EIGHTS}`}
+						element={<EightsScreen/>}
 					/>
 					<Route
 						path={`${ROUTE_PATH.PLAYER_SELECTION}`}

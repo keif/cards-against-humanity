@@ -124,8 +124,13 @@ public struct PublicGameState: Decodable, Equatable, Sendable {
 	public var players: [String]
 	public var hostName: String?
 	public var started: Bool
+	/// Nil until someone has joined, and from servers that only have the original.
+	public var game: String?
 	public var notice: String?
 	public var deckTitle: String?
 	/// Nil in the lobby, or while too few players are left to play.
 	public var round: PublicRoundState?
+
+	/// Only the original game sends a round to show.
+	public var hasTVView: Bool { game == nil || game == "prompts" }
 }

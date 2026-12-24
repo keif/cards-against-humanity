@@ -62,6 +62,10 @@ struct PartyScreen: View {
 		if let state = watcher.state {
 			if !state.exists {
 				missing
+			} else if !state.hasTVView {
+				Text(state.game == "crazyEights" ? "This party is playing Crazy Eights, which has no TV view yet." : "This party is playing a game with no TV view yet.")
+					.font(.text(46))
+					.foregroundStyle(Color.paper)
 			} else if let round = state.round {
 				switch round.phase {
 				case .playing: PlayingView(round: round, receivedAt: watcher.receivedAt)

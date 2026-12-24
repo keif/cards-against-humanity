@@ -141,3 +141,19 @@ describe('deck requests', () => {
 		expect(vi.mocked(fetch).mock.lastCall![0]).toMatch(/\/api\/decks\/\.\.%2Fcards%2Fx%3Fy$/);
 	});
 });
+
+describe('watchEights', () => {
+	it('asks at once, again whenever the game changes, and not after it stops', async () => {
+		const asks = () => fakeSocket.emit.mock.calls.filter(([event]) => event === 'getEightsState');
+		const cb = vi.fn();
+		const stop = api.watchEights('party8', cb);
+		expect(asks()).toEqual([['getEightsState', 'party8']]);
+		fire('newGameState');
+		expect(asks()).toHaveLength(2);
+		fire('getEightsState', null);
+		expect(cb).toHaveBeenCalledWith(null);
+		stop();
+		const removed = fakeSocket.off.mock.calls.map(([event]) => event);
+		expect(removed).toEqual(expect.arrayContaining(['getEightsState', 'newGameState']));
+	});
+});

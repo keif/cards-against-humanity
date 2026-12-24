@@ -87,7 +87,7 @@ describe('game types', () => {
 			const state = getEightsState('eightsA', 'type-1', everyone)!;
 			expect(state).toMatchObject({ turn: 0, isHost: true, hostName: 'Alice' });
 			expect(await game.getPlayerRoundState('eightsA', 'type-1', everyone)).toBeNull();
-			expect(getPublicState('eightsA', everyone).round).toBeNull();
+			expect(getPublicState('eightsA', everyone)).toMatchObject({ game: 'crazyEights', round: null });
 
 			expect(playEightsMove('eightsA', 'type-2', state.moveNum, { type: 'draw' })).toBe('It isn\'t your turn');
 			expect(playEightsMove('eightsA', 'type-1', state.moveNum, { type: 'draw' })).toBeNull();

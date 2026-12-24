@@ -3,7 +3,6 @@ import {Card} from "@/data/types";
 export type CallbackType = (success: boolean, message: string) => void;
 
 // The games a party can play. 'prompts' is the original: answer the prompt, the judge picks.
-// 'crazyEights' isn't offered on the site yet.
 export const GAME_TYPES = ['prompts', 'crazyEights'] as const;
 export type GameType = typeof GAME_TYPES[number];
 
@@ -133,6 +132,7 @@ export interface PublicGameState {
     players: string[];
     hostName: string | null;
     started: boolean;
+    game?: GameType; // absent until someone has joined
     notice?: string;
     deckTitle?: string;
     round: PublicRoundState | null; // null in the lobby, or while too few players are left to play

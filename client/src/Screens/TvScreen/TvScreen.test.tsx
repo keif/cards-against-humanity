@@ -53,6 +53,13 @@ describe('TvScreen', () => {
 		expect(stop).toHaveBeenCalled();
 	});
 
+	it.each([false, true])('says Crazy Eights has no TV view (started: %s)', started => {
+		renderTv();
+		show(lobby({ game: 'crazyEights', players: ['Alice', 'Bob'], started }));
+		expect(screen.getByText('This party is playing Crazy Eights, which has no TV view yet.')).toBeInTheDocument();
+		expect(screen.queryByText(/at least 3/)).toBeNull();
+	});
+
 	it('says when there is no party with that code', () => {
 		renderTv('nope22');
 		show(lobby({ exists: false }));

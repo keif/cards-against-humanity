@@ -29,6 +29,7 @@ describe('party code scrubbing', () => {
 		['/join', '/join'],
 		['/join/abc-123', '/join/:code'],
 		['/tv/abc-123', '/tv/:code'],
+		['/eights/abc-123', '/eights/:code'],
 		['/decks/new', '/decks/new'],
 		['/decks/0123456789abcdef', '/decks/:id'],
 		['/decks/0123456789abcdef/edit', '/decks/:id/edit'],
