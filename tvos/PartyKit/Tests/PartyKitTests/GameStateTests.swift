@@ -83,8 +83,12 @@ struct GameStateTests {
 		#expect(PublicCard(text: html).plainText == text)
 	}
 
-	@Test(arguments: [(" ABC234 ", "abc234"), ("game_1-b", "game_1-b"), ("", nil), ("two words", nil), ("a/b", nil), ("012345678901234567890", nil)])
-	func `tidies a typed party code`(typed: String, code: String?) {
+	@Test(arguments: [
+		(" ABC234 ", "abc234"), ("game_1-b", "game_1-b"), ("https://phuckingcards.com/join/abc234", "abc234"),
+		("phuckingcards.com/join/ABC234/?x=1#top", "abc234"), ("", nil), ("/", nil), ("?", nil), ("two words", nil),
+		("https://phuckingcards.com", nil), ("a&b", nil), ("012345678901234567890", nil),
+	])
+	func `tidies a typed code or a pasted invite link`(typed: String, code: String?) {
 		#expect(PartyService.partyCode(from: typed) == code)
 	}
 }
