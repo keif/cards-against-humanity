@@ -1,5 +1,69 @@
 # Changelog
 
+## [1.13.0](https://github.com/keif/cards-against-humanity/compare/v1.12.1...v1.13.0) (2026-12-25)
+
+
+### Features
+
+* **client:** make, share and play custom decks ([b87750e](https://github.com/keif/cards-against-humanity/commit/b87750e4f616b16fceaa910e45c5093e903293a5))
+* **client:** make, share and play custom decks ([dcd82fa](https://github.com/keif/cards-against-humanity/commit/dcd82fa488ebbb8c4b3373c180b2fe62f769fda1))
+* **client:** show the game on a TV at /tv/&lt;code&gt; ([79fec06](https://github.com/keif/cards-against-humanity/commit/79fec06f468133f3a51416aa18a54005bc6abf5e))
+* **client:** show the game on a TV at /tv/&lt;code&gt; ([f7a7141](https://github.com/keif/cards-against-humanity/commit/f7a714127700b114816d58d22d2e4298c6e44bfd))
+* let a party play Crazy Eights ([1c3fb5d](https://github.com/keif/cards-against-humanity/commit/1c3fb5dade354f50cca3a7754437c9bcffaee7a6))
+* let a party play Crazy Eights ([e616972](https://github.com/keif/cards-against-humanity/commit/e61697295ccc1675511d9f54c3a08797521bc135))
+* **server:** add Crazy Eights as a second game ([a1d5399](https://github.com/keif/cards-against-humanity/commit/a1d5399cdd4358d7bc36ddb496d623eab042dbeb))
+* **server:** add Crazy Eights as a second game ([97b8a61](https://github.com/keif/cards-against-humanity/commit/97b8a615defe9b0c550bf7b3f5f285af563d529a))
+* **server:** let a shared screen watch a party ([690b3bd](https://github.com/keif/cards-against-humanity/commit/690b3bd1f17398a1841a9ec5a7d1715bf3c2fb5f))
+* **server:** let a shared screen watch a party ([42f0d56](https://github.com/keif/cards-against-humanity/commit/42f0d56ab7dde8adc7d4a9b3c3ff1ecc584b634d))
+* **server:** play a player-made deck in a party ([09f53c0](https://github.com/keif/cards-against-humanity/commit/09f53c013248e6a58b3a5588e6994fc23c175a05))
+* **server:** play a player-made deck in a party ([f47ca71](https://github.com/keif/cards-against-humanity/commit/f47ca71be93712bab12d18d6443a9d2b2a59f472))
+* **server:** store, edit, report and take down custom decks ([dd3adee](https://github.com/keif/cards-against-humanity/commit/dd3adee337acf4cd0fc6ed27e2328bcf311e2340))
+* **server:** store, edit, report and take down custom decks ([2786b53](https://github.com/keif/cards-against-humanity/commit/2786b53968327e55267a8fd1c0586bca520328e6))
+* **tvos:** Apple TV app ([1f51eaa](https://github.com/keif/cards-against-humanity/commit/1f51eaafaf838fc00545a884ed0d56db670e518a))
+* **tvos:** Apple TV app ([cf930dd](https://github.com/keif/cards-against-humanity/commit/cf930dd195857a5123e2851f615ceaa3a54591c1))
+* **tvos:** follow a party from Swift ([dcadd0b](https://github.com/keif/cards-against-humanity/commit/dcadd0be279d20dd6a431a19f41acb555c8f73e2))
+* **tvos:** follow a party from Swift ([67849b2](https://github.com/keif/cards-against-humanity/commit/67849b25178c612a53568c1d4877f6b6e88accd1))
+
+
+### Bug Fixes
+
+* clear old Crazy Eights selections and tell Apple TV viewers ([69dc793](https://github.com/keif/cards-against-humanity/commit/69dc793f0973cfe578668ca357077d5c6cae1f61))
+* **client:** connect by websocket first so a failed upgrade can't freeze the game ([5ad5478](https://github.com/keif/cards-against-humanity/commit/5ad5478c7c9040bf2d978ae7c2a1037ede97ae5e))
+* **client:** connect by websocket first so a failed upgrade can't freeze the game ([6552ae2](https://github.com/keif/cards-against-humanity/commit/6552ae2e2051adb22baa619cfdf3324b7790adcd))
+* **client:** don't save a deck mid-import or show outdated reports ([4bece87](https://github.com/keif/cards-against-humanity/commit/4bece87eeb56992e25765111d76a6083af8f37a9))
+* **client:** keep a full Pick 2 or Pick 3 on screen on phones ([3acc8ae](https://github.com/keif/cards-against-humanity/commit/3acc8ae34bbf072f056bb363e8099421fe73e262))
+* **client:** keep an unsaved deck when its maker leaves the editor ([dda49bc](https://github.com/keif/cards-against-humanity/commit/dda49bcad0ab948307cb6b2928b25c294c25eafe))
+* **client:** keep the round screen readable on phones ([ec4f917](https://github.com/keif/cards-against-humanity/commit/ec4f91714f7f65bd1780304c9f8517966001ffdd))
+* **client:** keep the round screen readable on phones ([90955aa](https://github.com/keif/cards-against-humanity/commit/90955aa4dccdd1252c7891329968d7641457c295))
+* **client:** leave underscores in answers alone on the deck page ([ed908b6](https://github.com/keif/cards-against-humanity/commit/ed908b6b942a5940b95aea2ff0509305d2ed677e))
+* **client:** number TV answers in the same order phones show them ([8e271a0](https://github.com/keif/cards-against-humanity/commit/8e271a07065d0179507fe58685bb2fa68801d79b))
+* **client:** re-measure TV answers on every resize ([4e82e25](https://github.com/keif/cards-against-humanity/commit/4e82e25dab774dab3e606dd2136dbca242486a94))
+* **client:** refit TV answers on resize; no WINNER stamp when nobody won ([902f441](https://github.com/keif/cards-against-humanity/commit/902f44193b16116ac8335c3bc12f5f9b29f00624))
+* **client:** release a wake lock granted after leaving the TV view ([567aebb](https://github.com/keif/cards-against-humanity/commit/567aebbb423b38b9999a9e9264deee9d14e731fb))
+* **client:** retry on polling alone after a connect timeout ([9f445cd](https://github.com/keif/cards-against-humanity/commit/9f445cd4c36e23399346fe8b6da32458989d44fa))
+* **client:** retry on polling when the websocket hangs ([990c305](https://github.com/keif/cards-against-humanity/commit/990c305e0f7c2438587c3bb1912819a1b240d17b))
+* **client:** stop the lobby's invite card covering the TV link ([dc51580](https://github.com/keif/cards-against-humanity/commit/dc515800d9f67d41adecb23512d5d8f143805040))
+* **client:** stop the lobby's invite card covering the TV link ([e4ca19b](https://github.com/keif/cards-against-humanity/commit/e4ca19b697642efcd63ef362c94d602154e8cd7f))
+* **deploy:** clear old images and build cache after each deploy ([#83](https://github.com/keif/cards-against-humanity/issues/83)) ([cc37783](https://github.com/keif/cards-against-humanity/commit/cc377838783467ec97beec3502ab872add644c13))
+* **server:** deal in waiting players when everyone in the round has gone ([430fdc3](https://github.com/keif/cards-against-humanity/commit/430fdc3557f1e341fc5f304873eb7e2d4e2d5203))
+* **server:** don't let a TV start rounds once everyone has left ([1f22a22](https://github.com/keif/cards-against-humanity/commit/1f22a220ae3e8bee6aeaad396f3016c77f788022))
+* **server:** evict a removed player's TV tab from the party ([1b32f64](https://github.com/keif/cards-against-humanity/commit/1b32f6463ffb2cd88402a75672ee38b6b69a769e))
+* **server:** ignore a next-round press from before a rematch ([4856560](https://github.com/keif/cards-against-humanity/commit/4856560c6770a3659264062a5b4775ac1ec3a91b))
+* **server:** keep a TV from counting as a present player ([208de40](https://github.com/keif/cards-against-humanity/commit/208de404ae1d101936a8a4d5c2e355edb974e014))
+* **server:** keep the host in the lobby when a game needs more players ([2c5d75a](https://github.com/keif/cards-against-humanity/commit/2c5d75a0cc9c1807599391281ac9e59553a3914e))
+* **server:** look up party codes without inherited properties ([838cd0a](https://github.com/keif/cards-against-humanity/commit/838cd0a38050e4039cccd86d0803852026976ec3))
+* **server:** look up party codes without inherited properties ([f693a8a](https://github.com/keif/cards-against-humanity/commit/f693a8a3766d6d6bbec1b20d6d8a6b6921ae0e45))
+* **server:** seat late joiners during Packing Heat, keep deck card ids apart ([f7cb347](https://github.com/keif/cards-against-humanity/commit/f7cb3475545ce2c7cb3ef0439bb28ad90cd1b301))
+* **server:** show live reports past expired ones, and CORS on body errors ([7616094](https://github.com/keif/cards-against-humanity/commit/7616094295ab6898ae9aa5779c20825b584185d0))
+* **server:** stop sending players cards they should not see ([#85](https://github.com/keif/cards-against-humanity/issues/85)) ([783702d](https://github.com/keif/cards-against-humanity/commit/783702d1cb6071caa697ad735e92826dd8e91e7c))
+* **server:** tell the party when a player's tab becomes a TV ([3f04d0a](https://github.com/keif/cards-against-humanity/commit/3f04d0ac97da3b15f668d994d200a496d19debb9))
+* **server:** tell the party when a TV tab goes back to playing ([a83b034](https://github.com/keif/cards-against-humanity/commit/a83b0343a8ff37b0387dda67b4bf981e3b582445))
+* **server:** tidy deck text, body errors and report expiry ([3f712f8](https://github.com/keif/cards-against-humanity/commit/3f712f88efd0eac49101530d9769e3169e02d51f))
+* **server:** validate socket payloads and handle handler failures ([4165b0b](https://github.com/keif/cards-against-humanity/commit/4165b0b4c4be4ae50f47bbfe555dcfcd65779200))
+* **server:** validate socket payloads and handle handler failures ([4709cd2](https://github.com/keif/cards-against-humanity/commit/4709cd29adda74b32cfdcad5a6f8ceedbc70d85d))
+* **tvos:** accept a pasted invite link as a party code ([3a4451d](https://github.com/keif/cards-against-humanity/commit/3a4451dd881834cbd42eb64b6f26b705aee221fb))
+* **tvos:** fit long winners and keep the party you picked ([501a2b0](https://github.com/keif/cards-against-humanity/commit/501a2b0e4ba0fb9e4580d00aaf2b41d9d0bd943d))
+
 ## [1.12.1](https://github.com/keif/cards-against-humanity/compare/v1.12.0...v1.12.1) (2026-12-19)
 
 
