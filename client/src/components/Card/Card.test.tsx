@@ -100,6 +100,12 @@ describe('Card Component', () => {
 			expect(button.className).toContain('text-[18px]');
 			expect(screen.getByText('late-night_crew_2026')).toHaveClass('break-all');
 		});
+
+		it('sits straight, with room below for the TV link', () => {
+			const card = renderInviteFor('k7qx2').parentElement!;
+			expect(card).toHaveClass('my-6');
+			expect(card.className).not.toContain('rotate');
+		});
 	});
 
 	describe('answer card discard button', () => {
