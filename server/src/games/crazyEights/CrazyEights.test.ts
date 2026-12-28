@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GAME_CONFIG, GameConfig } from '@/models/types';
 import CrazyEights, { STALE_MOVE, TURN_SECONDS, WINNING_SCORE } from './CrazyEights';
 import { EightsRound } from './rules';
+import savedMidTurn from './testdata/save-v1.json';
 
 const config: GameConfig = { ...DEFAULT_GAME_CONFIG, game: 'crazyEights' };
 
@@ -390,6 +391,17 @@ describe('CrazyEights', () => {
 			move(party, 's0', { type: 'play', card: 'H5' });
 			expect(view(restart(party))).toEqual(view(party));
 			expect(restart(seat(2)).getState('s0')).toBeNull();
+		});
+
+		// Saved before turn handling moved to TurnGame. A deploy has to restore saves like it.
+		it('restores a game saved by an earlier version', () => {
+			const save = JSON.parse(JSON.stringify(savedMidTurn));
+			const restored = CrazyEights.fromSnapshot(save, notify);
+			expect(JSON.parse(JSON.stringify(restored.toSnapshot()))).toEqual(savedMidTurn);
+			expect(view(restored)).toMatchObject({ roundNum: 1, moveNum: 3, turn: 0, hand: ['H5', 'C8', 'C9', 'CJ'], timeLeft: TURN_SECONDS });
+			expect(restored.wasRemoved('s3')).toBe(true);
+			expect(move(restored, 's0', { type: 'play', card: 'H5' })).toBeNull();
+			expect(view(restored).turn).toBe(1);
 		});
 
 		it('saves every field that is part of the game', () => {

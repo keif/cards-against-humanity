@@ -17,7 +17,7 @@ import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { GameConfig, PlayerRoundState } from '@/models/types';
 import game, { checkAllGamesForAdvancement, checkGameForAdvancement, createPartyCode, getEightsState, getPublicState, IDLE_SWEEP_INTERVAL_MS, JOIN_REMOVED_MESSAGE, joinIgnoresRules, joinRefusedMessage, nextEightsRound, partyExists, playEightsMove, removePlayer, restoreGames, saveGames, setPresenceProvider, startGameAsHost, startRefusedMessage, sweepIdleGames, wasRemoved } from '@/schema';
-import { STALE_MOVE } from '@/games/crazyEights/CrazyEights';
+import { STALE_MOVE } from '@/models/TurnGame';
 import { InputValidator } from '@/utils/validation';
 import logger, { loggerStream } from '@/utils/logger';
 import { createPresence } from '@/utils/presence';
