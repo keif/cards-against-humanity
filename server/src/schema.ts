@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import partition from 'lodash/partition';
 import type Redis from 'ioredis';
 import CrazyEights, { type EightsState } from '@/games/crazyEights/CrazyEights';
-import { MIN_PLAYERS } from '@/games/crazyEights/rules';
+import { MIN_PLAYERS } from '@/models/TurnGame';
 import Game from '@/models/Game';
 import type Party from '@/models/Party';
 import { getDeckService } from '@/services/deckService';

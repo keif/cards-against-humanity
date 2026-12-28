@@ -25,7 +25,6 @@ export interface EightsRound {
 
 type Shuffle = (cards: PlayingCard[]) => PlayingCard[]; // passed in so tests control it
 
-export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 8;
 export const MAX_DRAWS = 5;
 // Rounds are usually over within 100 turns, but a few in simulated play never ended.
