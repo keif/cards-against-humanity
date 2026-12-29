@@ -14,6 +14,7 @@ const roundOf = (changes: Partial<FishRound> = {}): FishRound => ({
 	turn: 0,
 	turnsPlayed: 10,
 	log: [],
+	lastTurn: {},
 	drawn: {},
 	...changes,
 });
@@ -195,7 +196,7 @@ describe('Go Fish rules', () => {
 			const target = round.seats.find(pID => pID !== round.turn)!;
 			round = applyAsk(round, { target, rank: round.hands[round.turn][0][1] });
 		}
-		expect(round.log.length).toBeLessThanOrEqual(4);
+		expect(round.log.map(({ turn }) => turn)).toEqual([37, 38, 39]);
 	});
 
 	// See testdata/openspiel.json for where this game comes from.

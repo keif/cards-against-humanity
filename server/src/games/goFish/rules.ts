@@ -23,7 +23,8 @@ export interface FishRound {
 	pond: PlayingCard[]; // the next card is the last one
 	turn: number; // pID, always of someone who can ask unless the round is over
 	turnsPlayed: number;
-	log: FishEvent[]; // the last lap only
+	log: FishEvent[]; // back to the longest-ago turn in lastTurn
+	lastTurn: { [pID: number]: number }; // turnsPlayed during each player's latest finished turn
 	drawn: { [pID: number]: PlayingCard }; // each player's latest draw, until they next ask. Private to them
 	result?: { winners: number[] }; // set once the round is over; more than one for a tie
 }
@@ -59,7 +60,7 @@ const draw = (round: FishRound): FishRound => {
 };
 
 const nextSeat = (round: FishRound): FishRound => {
-	const next = { ...round, turn: round.seats[(round.seats.indexOf(round.turn) + 1) % round.seats.length], turnsPlayed: round.turnsPlayed + 1 };
+	const next = { ...round, turn: round.seats[(round.seats.indexOf(round.turn) + 1) % round.seats.length], turnsPlayed: round.turnsPlayed + 1, lastTurn: { ...round.lastTurn, [round.turn]: round.turnsPlayed } };
 	return next.turnsPlayed >= MAX_TURNS ? finish(next) : next;
 };
 
@@ -81,7 +82,7 @@ export const deal = (seats: number[], first: number, shuffle: Shuffle): FishRoun
 	const handSize = seats.length === 2 ? 7 : 5;
 	const everyone = <T>(value: () => T) => Object.fromEntries(seats.map(pID => [pID, value()]));
 	const hands = everyone(() => pond.splice(0, handSize));
-	const empty: FishRound = { seats, hands: everyone(() => []), books: everyone(() => []), pond, turn: first, turnsPlayed: 0, log: [], drawn: {} };
+	const empty: FishRound = { seats, hands: everyone(() => []), books: everyone(() => []), pond, turn: first, turnsPlayed: 0, log: [], lastTurn: {}, drawn: {} };
 	return settle(seats.reduce((round, pID) => give(round, pID, hands[pID]), empty));
 };
 
@@ -117,7 +118,8 @@ export const applyAsk = (round: FishRound, { target, rank }: Ask): FishRound => 
 
 	next = { ...next, log: [...round.log, event] };
 	next = got.length || lucky ? settle(next) : endTurn(next);
-	return { ...next, log: next.log.filter(({ turn }) => turn >= next.turnsPlayed - next.seats.length) };
+	const oldest = Math.min(...next.seats.map(pID => next.lastTurn[pID] ?? 0));
+	return { ...next, log: next.log.filter(({ turn }) => turn >= oldest) };
 };
 
 // Deal in someone who joined late, last in turn order. With too few cards left, they wait for the
@@ -129,6 +131,7 @@ export const addSeat = (round: FishRound, pID: number): FishRound => {
 		seats: [...round.seats, pID],
 		hands: { ...round.hands, [pID]: [] },
 		books: { ...round.books, [pID]: [] },
+		lastTurn: { ...round.lastTurn, [pID]: round.turnsPlayed }, // asks from now on
 		pond: round.pond.slice(0, -LATE_HAND),
 	}, pID, round.pond.slice(-LATE_HAND));
 };
@@ -140,12 +143,14 @@ export const removeSeat = (round: FishRound, pID: number, shuffle: Shuffle): Fis
 	const { [pID]: hand, ...hands } = round.hands;
 	const { [pID]: _books, ...books } = round.books;
 	const { [pID]: _card, ...drawn } = round.drawn;
+	const { [pID]: _turn, ...lastTurn } = round.lastTurn;
 	return settle({
 		...round,
 		seats: round.seats.filter(seat => seat !== pID),
 		hands,
 		books,
 		drawn,
+		lastTurn,
 		turn,
 		pond: shuffle([...round.pond, ...hand]),
 		log: round.log.filter(({ asker, target }) => asker !== pID && target !== pID),

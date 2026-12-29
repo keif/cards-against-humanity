@@ -188,6 +188,14 @@ describe('Socket handler failures', () => {
 		host.emit('fishAsk', code, moveNum, ask);
 		await host.next('newGameState');
 		expect((await look(host)).log).toHaveLength(1);
+
+		// A late player is dealt in, so everyone's screen has to refetch.
+		const late = await connect();
+		late.emit('joinParty', { partyCode: code, name: 'Lou' });
+		await guest.next('newGameState');
+		expect((await look(guest)).players).toHaveLength(3);
+		late.close();
+
 		other.emit('getFishState', code);
 		expect(await other.next('getFishState')).toBeNull();
 		host.close();

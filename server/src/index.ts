@@ -472,6 +472,7 @@ io.on('connection', (socket) => {
 			}
 			if (rulesIgnored) socket.emit('houseRulesIgnored');
 			io.to(sanitizedPartyCode).emit('newLobbyState');
+			io.to(sanitizedPartyCode).emit('newGameState'); // some games deal a late player in at once
 		} catch (error) {
 			socket.emit('error', { message: error instanceof DeckUnavailableError ? error.message : 'Failed to join party' });
 		}

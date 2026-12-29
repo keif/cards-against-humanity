@@ -14,6 +14,7 @@ const table: FishRound = {
 	turn: 0,
 	turnsPlayed: 3,
 	log: [],
+	lastTurn: {},
 	drawn: {},
 };
 
@@ -138,11 +139,16 @@ describe('GoFish', () => {
 		it('shows asks from your last turn on, and none from before it', () => {
 			const event = (asker: number, turn: number) => ({ asker, target: (asker + 1) % 3, rank: '7', got: 0, lucky: false, turn });
 			// Turns 3, 4 and 5 were Alice's, Bob's and Cy's. It's turn 6, Alice's again.
-			const party = playing({ turnsPlayed: 6, log: [event(0, 3), event(1, 4), event(2, 5)] });
+			const party = playing({ turnsPlayed: 6, log: [event(0, 3), event(1, 4), event(2, 5)], lastTurn: { 0: 3, 1: 4, 2: 5 } });
 			const turns = (sessionID: string) => view(party, sessionID).log.map(({ turn }) => turn);
 			expect(turns('s0')).toEqual([3, 4, 5]);
 			expect(turns('s1')).toEqual([4, 5]);
 			expect(turns('s2')).toEqual([5]);
+			// Someone coming or going changes nobody else's view.
+			party.addNewPlayer('Dee', 's3');
+			expect(['s0', 's1', 's2', 's3'].map(turns)).toEqual([[3, 4, 5], [4, 5], [5], []]);
+			party.removePlayer('s0', 3);
+			expect(['s0', 's1', 's2'].map(turns)).toEqual([[3, 4, 5], [4, 5], [5]]);
 		});
 	});
 

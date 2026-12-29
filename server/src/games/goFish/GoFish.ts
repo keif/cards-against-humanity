@@ -59,7 +59,8 @@ class GoFish extends TurnGame<FishRound> {
 				pID, name, cardCount: round.hands[pID]?.length ?? 0, books: round.books[pID] ?? [], inRound: round.seats.includes(pID)
 			})),
 			pondCount: round.pond.length,
-			log: this.logFor(round, me),
+			// Remembering who asked for what is the game, so older asks aren't sent.
+			log: round.log.filter(({ turn }) => turn >= (round.lastTurn[me] ?? 0)),
 			winners: round.result?.winners ?? null,
 		};
 	}
@@ -90,13 +91,6 @@ class GoFish extends TurnGame<FishRound> {
 
 	protected removeSeat(round: FishRound, pID: number): FishRound {
 		return removeSeat(round, pID, shuffle);
-	}
-
-	// Remembering who asked for what is the game, so older asks aren't shown. Someone waiting to
-	// be dealt in sees the last lap.
-	private logFor({ seats, turn, turnsPlayed, log }: FishRound, me: number): FishEvent[] {
-		const turnsAgo = seats.includes(me) ? (seats.indexOf(turn) - seats.indexOf(me) + seats.length) % seats.length || seats.length : seats.length;
-		return log.filter(event => event.turn >= turnsPlayed - turnsAgo);
 	}
 }
 
