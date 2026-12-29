@@ -100,7 +100,7 @@ describe('Socket handler failures', () => {
 	it.each([
 		'getLobbyState', 'leaveParty', 'joinParty', 'startGame', 'watchParty', 'getPlayerRoundState', 'playCard', 'discardCard',
 		'rebootHand', 'endGameWithHaiku', 'removePlayer', 'restartGame', 'judgeSelectCard', 'judgeRankCards', 'shuffleCards', 'endRound',
-		'getEightsState', 'eightsMove', 'eightsNextRound',
+		'getEightsState', 'eightsMove', 'eightsNextRound', 'getFishState', 'fishAsk',
 	])('%s copes with unexpected arguments and no acknowledgement callback', async (event) => {
 		const client = await connect();
 		client.emit(event);
@@ -153,6 +153,43 @@ describe('Socket handler failures', () => {
 		await guest.next('newGameState');
 		other.emit('getEightsState', code);
 		expect(await other.next('getEightsState')).toBeNull();
+		host.close();
+		guest.close();
+	});
+
+	it('plays Go Fish over real sockets, telling the party about each ask', async () => {
+		const code = createPartyCode();
+		const [host, guest] = [await connect(), await connect()];
+		host.emit('joinParty', { partyCode: code, name: 'Hana', gameConfig: { ...DEFAULT_GAME_CONFIG, game: 'goFish' } });
+		await host.next('newLobbyState');
+		host.emit('startGame', code);
+		expect(await host.next('error')).toEqual({ message: 'Go Fish needs at least 2 players' });
+		guest.emit('joinParty', { partyCode: code, name: 'Gus' });
+		await guest.next('newLobbyState');
+		host.emit('startGame', code);
+		await guest.next('gameStarted');
+
+		const look = async (client: Client) => {
+			client.emit('getFishState', code.toUpperCase());
+			return client.next('getFishState');
+		};
+		const { moveNum, hand } = await look(host);
+		const ask = { target: 1, rank: hand[0][1] };
+		guest.emit('fishAsk', code, moveNum, ask);
+		expect(await guest.next('error')).toEqual({ message: 'It isn\'t your turn' });
+		host.emit('fishAsk', code, moveNum, { ...ask, target: 0 });
+		expect(await host.next('error')).toEqual({ message: 'Choose another player to ask' });
+		host.emit('fishAsk', code, moveNum, ask);
+		await guest.next('newGameState');
+		await host.next('newGameState');
+		expect((await look(guest)).log).toMatchObject([{ asker: 0, ...ask }]);
+
+		// A double tap: no error, only a nudge to refetch, and no second ask.
+		host.emit('fishAsk', code, moveNum, ask);
+		await host.next('newGameState');
+		expect((await look(host)).log).toHaveLength(1);
+		other.emit('getFishState', code);
+		expect(await other.next('getFishState')).toBeNull();
 		host.close();
 		guest.close();
 	});

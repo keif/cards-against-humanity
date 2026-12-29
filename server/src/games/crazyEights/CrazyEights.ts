@@ -1,7 +1,8 @@
 import shuffle from 'lodash/shuffle';
 import TurnGame, { STALE_MOVE } from '@/models/TurnGame';
 import { CallbackType } from '@/models/types';
-import { applyMove, checkMove, deal, EightsRound, endTurn, legalMoves, MAX_PLAYERS, PlayingCard, removeSeat, Suit } from './rules';
+import { PlayingCard, Suit } from '../cards';
+import { applyMove, checkMove, deal, EightsRound, endTurn, legalMoves, lowestHandWins, MAX_PLAYERS, removeSeat } from './rules';
 
 export { STALE_MOVE, TURN_SECONDS } from '@/models/TurnGame';
 export const WINNING_SCORE = 100;
@@ -89,6 +90,10 @@ class CrazyEights extends TurnGame<EightsRound> {
 		return MAX_PLAYERS;
 	}
 
+	protected get backToLobbyNote(): string {
+		return ' Scores are saved.';
+	}
+
 	protected isGameOver(): boolean {
 		return !!this.gameWinner();
 	}
@@ -99,6 +104,10 @@ class CrazyEights extends TurnGame<EightsRound> {
 
 	protected endTurn(round: EightsRound): EightsRound {
 		return endTurn(round);
+	}
+
+	protected finish(round: EightsRound): EightsRound {
+		return lowestHandWins(round);
 	}
 
 	protected removeSeat(round: EightsRound, pID: number): EightsRound {
