@@ -1,9 +1,8 @@
 // The rules of Crazy Eights as plain functions: no sockets, timers or storage. Each returns a new
 // round and leaves the one it was given alone. CrazyEights.ts runs a party with them.
 
-export const SUITS = ['C', 'D', 'H', 'S'] as const;
-export type Suit = typeof SUITS[number];
-export type PlayingCard = string; // suit then rank: 'H8', 'ST'
+import { DECK, PlayingCard, Shuffle, Suit, SUITS } from '../cards';
+
 export type Move =
 	| { type: 'play'; card: PlayingCard; suit?: Suit } // suit names the next suit, with an 8 only
 	| { type: 'draw' }
@@ -23,13 +22,10 @@ export interface EightsRound {
 	result?: { winner: number | null; points: number }; // set once the round is over; null for a tie
 }
 
-type Shuffle = (cards: PlayingCard[]) => PlayingCard[]; // passed in so tests control it
-
 export const MAX_PLAYERS = 8;
 export const MAX_DRAWS = 5;
 // Rounds are usually over within 100 turns, but a few in simulated play never ended.
 export const MAX_TURNS = 200;
-export const DECK: readonly PlayingCard[] = SUITS.flatMap(suit => [...'23456789TJQKA'].map(rank => suit + rank));
 
 const isEight = (card: PlayingCard) => card[1] === '8';
 
@@ -79,7 +75,7 @@ export const checkMove = (round: EightsRound, sent: unknown): Move | string => {
 };
 
 // Nobody went out: the lowest hand wins, or nobody does if that's a tie.
-const lowestHandWins = (round: EightsRound): EightsRound => {
+export const lowestHandWins = (round: EightsRound): EightsRound => {
 	const points = round.seats.map(pID => handPoints(round.hands[pID]));
 	const lowest = Math.min(...points);
 	if (points.filter(p => p === lowest).length > 1) return { ...round, result: { winner: null, points: 0 } };

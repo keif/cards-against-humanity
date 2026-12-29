@@ -1,0 +1,104 @@
+{
+	"source": "One recorded 2-player game from OpenSpiel (open_spiel/integration_tests/playthroughs/go_fish.txt), Copyright DeepMind Technologies Limited, Apache License 2.0 (see server/src/games/crazyEights/testdata/LICENSE-openspiel.txt). Changed: reduced to the cards dealt and drawn, the asks (target then rank), and the positions and legal asks it lists, with its ranks a to m written as 2 to A.",
+	"deal": "94588797448J9J",
+	"draws": "3487QQ52922A2JK35Q375KK63TQ66J6TTTAKAA",
+	"asks": ["18", "18", "0J", "17", "15", "0J", "17", "19", "13", "04", "0J", "15", "13", "0Q", "0J", "17", "0Q", "12", "13", "0J", "13", "0Q", "13", "1J", "1A", "02", "0Q", "0Q", "1J", "0Q", "15", "19", "13", "1J", "0Q", "1J", "0K", "0K", "16", "0K", "1T", "0K", "1A", "03", "06", "06", "0K", "1T", "1T", "1T", "1A", "1A", "0K", "0A", "1A"],
+	"positions": [
+		{
+			"after": 0,
+			"turn": 0,
+			"hands": ["4578899", "44789JJ"],
+			"books": [0, 0],
+			"pond": "22223333455566667789TTTTJJQQQQKKKKAAAA",
+			"asks": ["14", "15", "17", "18", "19"]
+		},
+		{
+			"after": 1,
+			"turn": 0,
+			"hands": ["45788899", "4479JJ"],
+			"books": [0, 0],
+			"pond": "22223333455566667789TTTTJJQQQQKKKKAAAA",
+			"asks": ["14", "15", "17", "18", "19"]
+		},
+		{
+			"after": 2,
+			"turn": 1,
+			"hands": ["345788899", "4479JJ"],
+			"books": [0, 0],
+			"pond": "2222333455566667789TTTTJJQQQQKKKKAAAA",
+			"asks": ["04", "07", "09", "0J"]
+		},
+		{
+			"after": 3,
+			"turn": 0,
+			"hands": ["345788899", "44479JJ"],
+			"books": [0, 0],
+			"pond": "222233355566667789TTTTJJQQQQKKKKAAAA",
+			"asks": ["13", "14", "15", "17", "18", "19"]
+		},
+		{
+			"after": 5,
+			"turn": 1,
+			"hands": ["3457799", "4449JJ"],
+			"books": [1, 0],
+			"pond": "22223335556666779TTTTJJQQQQKKKKAAAA",
+			"asks": ["04", "09", "0J"]
+		},
+		{
+			"after": 9,
+			"turn": 1,
+			"hands": ["345777999Q", "444JJ"],
+			"books": [1, 0],
+			"pond": "2222333555666679TTTTJJQQQKKKKAAAA",
+			"asks": ["04", "0J"]
+		},
+		{
+			"after": 17,
+			"turn": 0,
+			"hands": ["22355777999", "29JJQQ"],
+			"books": [1, 1],
+			"pond": "23335566667TTTTJJQQKKKKAAAA",
+			"asks": ["12", "13", "15", "17", "19"]
+		},
+		{
+			"after": 26,
+			"turn": 1,
+			"hands": ["33555777999JJJA", "9QQK"],
+			"books": [1, 2],
+			"pond": "33566667TTTTJQQKKKAAA",
+			"asks": ["09", "0Q", "0K"]
+		},
+		{
+			"after": 33,
+			"turn": 0,
+			"hands": ["333JJJA", "QQQK"],
+			"books": [4, 2],
+			"pond": "36666TTTTJQKKKAAA",
+			"asks": ["13", "1J", "1A"]
+		},
+		{
+			"after": 45,
+			"turn": 1,
+			"hands": ["TA", "666KKK"],
+			"books": [5, 4],
+			"pond": "6TTTKAAA",
+			"asks": ["06", "0K"]
+		},
+		{
+			"after": 54,
+			"turn": 0,
+			"hands": ["A", "AAA"],
+			"books": [6, 6],
+			"pond": "",
+			"asks": ["1A"]
+		},
+		{
+			"after": 55,
+			"turn": 0,
+			"hands": ["", ""],
+			"books": [7, 6],
+			"pond": "",
+			"over": true
+		}
+	]
+}

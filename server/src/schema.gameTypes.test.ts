@@ -3,7 +3,7 @@ import Redis from 'ioredis';
 import Game from '@/models/Game';
 import Party from '@/models/Party';
 import { CallbackType, DEFAULT_GAME_CONFIG, GameConfig } from '@/models/types';
-import game, { checkGameForAdvancement, getEightsState, getPublicState, joinRefusedMessage, nextEightsRound, partyExists, playEightsMove, removePlayer, restoreGames, saveGames, startGameAsHost, sweepIdleGames, IDLE_GAME_TTL_MS } from '@/schema';
+import game, { askForFish, checkGameForAdvancement, getEightsState, getFishState, getPublicState, joinRefusedMessage, nextEightsRound, partyExists, playEightsMove, removePlayer, restoreGames, saveGames, startGameAsHost, startRefusedMessage, sweepIdleGames, IDLE_GAME_TTL_MS } from '@/schema';
 import { normalizeGameConfig } from '@/utils/gameConfig';
 
 const noop = () => {};
@@ -128,6 +128,59 @@ describe('game types', () => {
 			expect(sweepIdleGames(() => new Set(), now + IDLE_GAME_TTL_MS)).toContain('eightsF');
 			expect(stopped).toHaveBeenCalled();
 			expect(getEightsState('eightsF', 'type-1', everyone)).toBeNull();
+		});
+	});
+
+	describe('a Go Fish party', () => {
+		const fish = { ...DEFAULT_GAME_CONFIG, game: 'goFish' } as GameConfig;
+		const everyone = new Set(['type-1', 'type-2']);
+		const open = async (code: string) => {
+			await game.joinGame(code, 'type-1', 'Alice', fish);
+			await game.joinGame(code, 'type-2', 'Bob', DEFAULT_GAME_CONFIG);
+			expect((await game.getLobbyState(code, 'type-2', noop)).game).toBe('goFish');
+		};
+
+		it('starts, plays and refuses, with nothing for the other games\' screens', async () => {
+			await open('fishA');
+			expect(getFishState('fishA', 'type-1', everyone)).toBeNull();
+			startGameAsHost('fishA', 'type-1', everyone);
+			const state = getFishState('fishA', 'type-1', everyone)!;
+			expect(state).toMatchObject({ turn: 0, isHost: true, hostName: 'Alice' });
+			expect(getEightsState('fishA', 'type-1', everyone)).toBeNull();
+			expect(playEightsMove('fishA', 'type-1', state.moveNum, { type: 'draw' })).toBe('That isn\'t part of this game');
+			expect(await game.getPlayerRoundState('fishA', 'type-1', everyone)).toBeNull();
+			expect(getPublicState('fishA', everyone)).toMatchObject({ game: 'goFish', round: null });
+
+			const ask = { target: 1, rank: state.hand[0][1] };
+			expect(askForFish('fishA', 'type-2', state.moveNum, ask)).toBe('It isn\'t your turn');
+			expect(askForFish('fishA', 'type-1', state.moveNum, ask)).toBeNull();
+			expect(getFishState('fishA', 'type-2', everyone)!.log).toMatchObject([{ asker: 0, ...ask }]);
+		});
+
+		it('says why a lone host can\'t start, and why a seventh player can\'t join', async () => {
+			await game.joinGame('fishB', 'type-1', 'P1', fish);
+			expect(startGameAsHost('fishB', 'type-1', everyone)).toBe(false);
+			expect(startRefusedMessage('fishB', 'type-1', everyone)).toBe('Go Fish needs at least 2 players');
+			for (let i = 2; i <= 6; i++) expect(await game.joinGame('fishB', `type-${i}`, `P${i}`)).toBe(true);
+			expect(await game.joinGame('fishB', 'type-7', 'P7')).toBe(false);
+			expect(joinRefusedMessage('fishB')).toBe('This party is full.');
+		});
+
+		it('comes back from a save mid-game', async () => {
+			await open('fishC');
+			startGameAsHost('fishC', 'type-1', everyone);
+			const { moveNum, hand } = getFishState('fishC', 'type-1', everyone)!;
+			askForFish('fishC', 'type-1', moveNum, { target: 1, rank: hand[0][1] });
+			const before = getFishState('fishC', 'type-1', everyone);
+			await saveGames(redis);
+			expect((await restoreGames(redis, () => noop)).partyCodes).toContain('fishC');
+			expect(getFishState('fishC', 'type-1', everyone)).toEqual(before);
+		});
+
+		it.each([['a prompt party', 'fishD'], ['no party', 'fishE'], ['a built-in name', 'constructor']])('has no Go Fish for %s', async (_label, code) => {
+			if (code === 'fishD') await game.joinGame(code, 'type-1', 'Alice');
+			expect(getFishState(code, 'type-1', everyone)).toBeNull();
+			expect(askForFish(code, 'type-1', 0, { target: 1, rank: '7' })).toBe(code === 'fishD' ? 'That isn\'t part of this game' : 'Game not found');
 		});
 	});
 

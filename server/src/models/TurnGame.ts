@@ -17,7 +17,7 @@ export interface TurnRound {
 
 /**
  * A party playing a game where people take turns: seats, the turn clock, skipping players who have
- * gone, rematches and saving. The subclass deals and scores (see CrazyEights).
+ * gone, rematches and saving. The subclass deals and scores (see CrazyEights and GoFish).
  */
 abstract class TurnGame<Round extends TurnRound> extends Party {
 	round: Round | null = null; // null until the host starts
@@ -32,8 +32,15 @@ abstract class TurnGame<Round extends TurnRound> extends Party {
 	protected abstract deal(seats: number[], first: number): Round;
 	// End the current turn with nothing played.
 	protected abstract endTurn(round: Round): Round;
+	// End the round as it stands, because nobody who is here can play on.
+	protected abstract finish(round: Round): Round;
 	// Take a player out of a round that's still going.
 	protected abstract removeSeat(round: Round, pID: number): Round;
+
+	// Added to the lobby's message when a removal leaves too few players to carry on.
+	protected get backToLobbyNote(): string {
+		return '';
+	}
 
 	async initialize(): Promise<void> {}
 
@@ -72,7 +79,7 @@ abstract class TurnGame<Round extends TurnRound> extends Party {
 			this.round = null;
 			this.started = false;
 			this.waitingForPlayers = true;
-			this.lobbyNotice = `${notice} You need at least ${MIN_PLAYERS} players to carry on. Scores are saved.`;
+			this.lobbyNotice = `${notice} You need at least ${MIN_PLAYERS} players to carry on.${this.backToLobbyNote}`;
 		} else {
 			this.notice = undefined;
 			if (!this.round.result) this.leaveRound(player.pID);
@@ -111,7 +118,7 @@ abstract class TurnGame<Round extends TurnRound> extends Party {
 
 	/**
 	 * The game's state as plain JSON, so a restart (a deploy) can bring it back.
-	 * A new field needs adding here, or in the subclass's version: CrazyEights.test.ts checks for that.
+	 * A new field needs adding here, or in the subclass's version: each game's tests check for that.
 	 */
 	toSnapshot() {
 		return {
@@ -201,7 +208,16 @@ abstract class TurnGame<Round extends TurnRound> extends Party {
 			if (!this.round!.result && this.bySeat().some(({ pID }) => this.isHere(pID, present))) this.dealRound(present);
 			return;
 		}
-		while (!this.round!.result && !this.isHere(this.round!.turn, present)) this.skipTurn('is away, so their turn was skipped.');
+		const skipped = new Set<number>();
+		while (!this.round!.result && !this.isHere(this.round!.turn, present)) {
+			// Back to someone already skipped: everyone here was passed over (no cards, say), so
+			// this would go round forever.
+			if (skipped.has(this.round!.turn)) this.setRound(this.finish(this.round!));
+			else {
+				skipped.add(this.round!.turn);
+				this.skipTurn('is away, so their turn was skipped.');
+			}
+		}
 		if (this.round!.result) return;
 		this.turnEndsAt = Date.now() + TURN_SECONDS * 1000;
 		this.roundTimer = setTimeout(() => this.runOutOfTime(), TURN_SECONDS * 1000);
@@ -220,7 +236,7 @@ abstract class TurnGame<Round extends TurnRound> extends Party {
 			return;
 		}
 		this.setRound(after);
-		if (after.turn !== before.turn) this.beginTurn();
+		if (after.result || after.turn !== before.turn) this.beginTurn();
 	}
 
 	private runOutOfTime(): void {

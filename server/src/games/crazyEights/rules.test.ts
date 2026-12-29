@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import shuffle from 'lodash/shuffle';
-import { applyMove, checkMove, deal, DECK, EightsRound, endTurn, handPoints, legalMoves, MAX_TURNS, Move, PlayingCard, removeSeat, Suit } from './rules';
+import { DECK, PlayingCard, Suit } from '../cards';
+import { applyMove, checkMove, deal, EightsRound, endTurn, handPoints, legalMoves, MAX_TURNS, Move, removeSeat } from './rules';
 import recorded from './testdata/openspiel.json';
 
 const asIs = (cards: PlayingCard[]) => cards;

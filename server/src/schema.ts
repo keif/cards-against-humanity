@@ -2,7 +2,8 @@ import crypto from 'crypto';
 import partition from 'lodash/partition';
 import type Redis from 'ioredis';
 import CrazyEights, { type EightsState } from '@/games/crazyEights/CrazyEights';
-import { MIN_PLAYERS } from '@/models/TurnGame';
+import GoFish, { type FishState } from '@/games/goFish/GoFish';
+import TurnGame, { MIN_PLAYERS } from '@/models/TurnGame';
 import Game from '@/models/Game';
 import type Party from '@/models/Party';
 import { getDeckService } from '@/services/deckService';
@@ -62,9 +63,9 @@ const createGame = async (partyCode: string, roundLength: number, cb: CallbackTy
         fullConfig: gameConfig
     });
 
-    games[partyCode] = gameConfig.game === 'crazyEights'
-        ? new CrazyEights(partyCode, cb, gameConfig)
-        : new Game(partyCode, roundLength, cb, gameConfig);
+    if (gameConfig.game === 'crazyEights') games[partyCode] = new CrazyEights(partyCode, cb, gameConfig);
+    else if (gameConfig.game === 'goFish') games[partyCode] = new GoFish(partyCode, cb, gameConfig);
+    else games[partyCode] = new Game(partyCode, roundLength, cb, gameConfig);
     reservedCodes.delete(partyCode);
     if (presentSessions) games[partyCode].setPresenceProvider(presentSessions);
 
@@ -116,7 +117,7 @@ export const JOIN_DECK_EMPTY_MESSAGE = 'There aren\'t enough answer cards left t
 const JOIN_CUSTOM_DECK_EMPTY_MESSAGE = 'This party\'s deck doesn\'t have enough answers to seat another player.';
 
 export const joinRefusedMessage = (partyCode: string): string => {
-    if (games[partyCode] instanceof CrazyEights) return 'This party is full.';
+    if (games[partyCode] instanceof TurnGame) return 'This party is full.';
     return games[partyCode]?.gameConfig.deckOnly ? JOIN_CUSTOM_DECK_EMPTY_MESSAGE : JOIN_DECK_EMPTY_MESSAGE;
 };
 
@@ -293,29 +294,39 @@ export const endGameWithHaiku = async (partyCode: string, sessionID: string, cb:
     findGame(partyCode, cb)?.endGameWithHaiku(sessionID, cb);
 };
 
-// The Crazy Eights party with this code, or why there isn't one.
-const findEights = (partyCode: string): CrazyEights | string => {
+// The party with this code if it's playing that game, or why there isn't one.
+const findPlaying = <T extends Party>(partyCode: string, type: new (...args: any[]) => T): T | string => {
     const found = games[partyCode];
     if (!found) return 'Game not found';
-    if (!(found instanceof CrazyEights)) return 'That isn\'t part of this game';
+    if (!(found instanceof type)) return 'That isn\'t part of this game';
     emptySince.delete(partyCode);
     return found;
 };
 
 export const getEightsState = (partyCode: string, sessionID: string, connectedSessionIDs?: Set<string>): EightsState | null => {
-    const found = findEights(partyCode);
+    const found = findPlaying(partyCode, CrazyEights);
+    return typeof found === 'string' ? null : found.getState(sessionID, connectedSessionIDs);
+};
+
+export const getFishState = (partyCode: string, sessionID: string, connectedSessionIDs?: Set<string>): FishState | null => {
+    const found = findPlaying(partyCode, GoFish);
     return typeof found === 'string' ? null : found.getState(sessionID, connectedSessionIDs);
 };
 
 // These return why the action was refused, or null once it's done.
 export const playEightsMove = (partyCode: string, sessionID: string, moveNum: unknown, move: unknown): string | null => {
-    const found = findEights(partyCode);
+    const found = findPlaying(partyCode, CrazyEights);
     return typeof found === 'string' ? found : found.move(sessionID, moveNum, move);
 };
 
 export const nextEightsRound = (partyCode: string, sessionID: string, moveNum: unknown): string | null => {
-    const found = findEights(partyCode);
+    const found = findPlaying(partyCode, CrazyEights);
     return typeof found === 'string' ? found : found.nextRound(sessionID, moveNum);
+};
+
+export const askForFish = (partyCode: string, sessionID: string, moveNum: unknown, ask: unknown): string | null => {
+    const found = findPlaying(partyCode, GoFish);
+    return typeof found === 'string' ? found : found.ask(sessionID, moveNum, ask);
 };
 
 export const restartGame = async (partyCode: string, sessionID: string, getConnectedSessionIDs: () => Set<string>, cb: CallbackType): Promise<void> => {
@@ -338,10 +349,10 @@ export const startGameAsHost = (partyCode: string, sessionID: string, connectedS
     return existingGame.start();
 };
 
-// Why startGameAsHost said no.
+// Why startGameAsHost said no. Only the turn-based games refuse their host.
 export const startRefusedMessage = (partyCode: string, sessionID: string, connectedSessionIDs: Set<string>): string =>
     games[partyCode]?.getHostSessionID(connectedSessionIDs) === sessionID
-        ? `Crazy Eights needs at least ${MIN_PLAYERS} players` // the only game that refuses its host
+        ? `${games[partyCode] instanceof GoFish ? 'Go Fish' : 'Crazy Eights'} needs at least ${MIN_PLAYERS} players`
         : 'Only the host can start the game';
 
 // After a play or vote: stop waiting on players, voters or a judge who have gone (see
@@ -448,7 +459,8 @@ export const restoreGames = async (redis: Redis, notifierFor: (partyCode: string
             // know (after a rollback, say) can't be played here, so don't mistake it for ours.
             const { game: gameType } = snapshot.gameConfig;
             if (gameType !== undefined && !isGameType(gameType)) throw new Error('Unknown game type');
-            const restored: Party = (gameType === 'crazyEights' ? CrazyEights : Game).fromSnapshot(snapshot, notifierFor(code));
+            const type = gameType === 'crazyEights' ? CrazyEights : gameType === 'goFish' ? GoFish : Game;
+            const restored: Party = type.fromSnapshot(snapshot, notifierFor(code));
             if (presentSessions) restored.setPresenceProvider(presentSessions);
             games[code] = restored;
             partyCodes.push(code);
