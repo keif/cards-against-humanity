@@ -109,6 +109,23 @@ const HowToPlayScreen: React.FC = () => {
 			</section>
 
 			<section className="mb-8">
+				<h2 className="text-3xl font-bold mb-4">Playing Go Fish Instead</h2>
+				<p className="text-lg leading-relaxed mb-4">
+					Go Fish uses an ordinary 52-card deck too, and it's also picked in the lobby. It takes 2 to 6 players. Two players start with 7 cards each, and bigger groups start with 5.
+				</p>
+				<ul className="list-disc pl-6 mb-4 space-y-2 text-lg">
+					<li>On your turn, ask one player for a rank you're holding. If they have any, you get them all and ask again</li>
+					<li>If they have none, you go fish: you draw a card. If it's the rank you asked for, you ask again. If not, your turn ends</li>
+					<li>Cards are handed over for you, so nobody can fib</li>
+					<li>All four of a rank make a book, which is laid down right away</li>
+					<li>You see what was asked since your last turn. Anything older, you have to remember</li>
+					<li>If your turn starts and you have no cards, you draw one. If the pond is empty, you're skipped</li>
+					<li>You have 60 seconds for each ask. If time runs out, your turn ends</li>
+					<li>The game ends when every card is in a book. Most books wins, and a tie is shared</li>
+				</ul>
+			</section>
+
+			<section className="mb-8">
 				<h2 className="text-3xl font-bold mb-4">Need More Info?</h2>
 				<p className="text-lg leading-relaxed mb-4">
 					Check out the <Link to="/game-rules" className="text-brand-blue hover:underline">full game rules</Link> for game settings, house rules and what happens when someone leaves, or <Link to="/submit-cards" className="text-brand-blue hover:underline">submit your own cards</Link> to customize your experience.

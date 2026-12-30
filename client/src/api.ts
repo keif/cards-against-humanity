@@ -5,6 +5,8 @@ import {
 	PublicGameState,
 	EightsState,
 	EightsMove,
+	FishAsk,
+	FishState,
 	CommunityCardsResponse,
 	VoteType,
 	VoteStats,
@@ -238,20 +240,22 @@ export function watchParty(partyCode: string, cb: (state: PublicGameState) => vo
 	};
 }
 
-// EightsScreen: refetches whenever the game changes, and after a reconnect. Null means no round for
-// this player. Returns a function that stops listening.
-export function watchEights(partyCode: string, cb: (state: EightsState | null) => void): () => void {
-	const ask = () => socket.emit('getEightsState', partyCode);
-	socket.on('getEightsState', cb);
+// Turn-based games: refetches whenever the game changes, and after a reconnect. Null means no round
+// for this player. Returns a function that stops listening.
+const watchTurnGame = <State>(event: string) => (partyCode: string, cb: (state: State | null) => void): () => void => {
+	const ask = () => socket.emit(event, partyCode);
+	socket.on(event, cb);
 	socket.on('newGameState', ask);
 	const stopResync = onResync(ask);
 	ask();
 	return () => {
-		socket.off('getEightsState', cb);
+		socket.off(event, cb);
 		socket.off('newGameState', ask);
 		stopResync();
 	};
-}
+};
+export const watchEights = watchTurnGame<EightsState>('getEightsState');
+export const watchFish = watchTurnGame<FishState>('getFishState');
 
 // moveNum is from the state the player was looking at, so a double tap counts once.
 export function eightsMove(partyCode: string, moveNum: number, move: EightsMove) {
@@ -260,6 +264,10 @@ export function eightsMove(partyCode: string, moveNum: number, move: EightsMove)
 
 export function eightsNextRound(partyCode: string, moveNum: number) {
 	socket.emit('eightsNextRound', partyCode, moveNum);
+}
+
+export function fishAsk(partyCode: string, moveNum: number, ask: FishAsk) {
+	socket.emit('fishAsk', partyCode, moveNum, ask);
 }
 
 // PlayerSelectionScreen

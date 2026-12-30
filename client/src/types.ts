@@ -175,11 +175,13 @@ export interface BatchRejectResult {
 export type RejectionReason = 'offensive' | 'duplicate' | 'poor_grammar' | 'custom';
 
 // The games a party can play; the server has the same list (GAME_TYPES).
-export type GameType = 'prompts' | 'crazyEights';
+export type GameType = 'prompts' | 'crazyEights' | 'goFish';
 
-export const GAMES: Record<GameType, { name: string; description: string; minPlayers: number }> = {
-	prompts: { name: 'Phucking Cards', description: 'The original. Answer the prompt, and the judge picks a winner. 3 or more players.', minPlayers: 3 },
-	crazyEights: { name: 'Crazy Eights', description: 'Match the suit or rank, and 8s are wild. First to 100 points. 2 to 8 players.', minPlayers: 2 },
+// path is where the game's screen lives, before the party code.
+export const GAMES: Record<GameType, { name: string; description: string; minPlayers: number; path: string }> = {
+	prompts: { name: 'Phucking Cards', description: 'The original. Answer the prompt, and the judge picks a winner. 3 or more players.', minPlayers: 3, path: '' },
+	crazyEights: { name: 'Crazy Eights', description: 'Match the suit or rank, and 8s are wild. First to 100 points. 2 to 8 players.', minPlayers: 2, path: '/eights' },
+	goFish: { name: 'Go Fish', description: 'Ask each other for cards to make books, all four of a rank. Most books wins. 2 to 6 players.', minPlayers: 2, path: '/fish' },
 };
 
 // Crazy Eights. The server checks every move; see server/src/games/crazyEights.
@@ -204,6 +206,38 @@ export interface EightsState {
 	result: { winner: number | null; points: number } | null; // set once the round is over
 	gameWinner: number | null; // pID, set once the game is over
 	winningScore: number;
+	hostName: string | null;
+	isHost: boolean;
+}
+
+// Go Fish. The server checks every ask; see server/src/games/goFish.
+export type Rank = string; // the second character of a card: '7', 'T'
+export interface FishAsk { target: number; rank: Rank } // target is a pID
+
+// What the whole table saw of an ask.
+export interface FishEvent {
+	asker: number; // pID
+	target: number; // pID
+	rank: Rank;
+	got: number; // cards handed over; none means go fish
+	lucky: boolean; // fished the rank they asked for
+	book?: Rank; // laid down because of this ask
+	turn: number; // counts up; one turn can hold several asks
+}
+
+export interface FishState {
+	gameNum: number;
+	moveNum: number; // sent back with an ask, to show which state it was made on
+	me: number; // pID
+	hand: PlayingCardID[]; // empty for someone waiting to be dealt in
+	drew?: PlayingCardID; // this player's latest draw, until they next ask or it leaves their hand
+	players: { pID: number; name: string; cardCount: number; books: Rank[]; inRound: boolean }[]; // in turn order
+	turn: number; // pID
+	pondCount: number;
+	log: FishEvent[]; // since this player's last turn began
+	timeLeft: number; // seconds
+	notice?: string;
+	winners: number[] | null; // pIDs, set once the game is over
 	hostName: string | null;
 	isHost: boolean;
 }

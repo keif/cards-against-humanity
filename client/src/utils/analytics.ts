@@ -30,13 +30,14 @@ const STATIC_PATHS = new Set([
 ]);
 
 // Replaces party codes and deck ids in a path: /join/:code for the lobby, /decks/:id for a deck,
-// /eights/:code for Crazy Eights, /game/:partyCode for the original game (served at /:partyCode).
+// /eights/:code for Crazy Eights, /fish/:code for Go Fish, /game/:partyCode for the original game (served at /:partyCode).
 export const cleanPath = (pathname: string): string => {
 	const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
 	if (STATIC_PATHS.has(path)) return path;
 	if (path.startsWith('/join/')) return '/join/:code';
 	if (path.startsWith('/tv/')) return '/tv/:code';
 	if (path.startsWith('/eights/')) return '/eights/:code';
+	if (path.startsWith('/fish/')) return '/fish/:code';
 	if (path.startsWith('/decks/')) return path.endsWith('/edit') ? '/decks/:id/edit' : '/decks/:id';
 	return '/game/:partyCode';
 };
