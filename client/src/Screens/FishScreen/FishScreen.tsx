@@ -59,7 +59,7 @@ const FishScreen = () => {
 	const handRef = useRef<HTMLUListElement>(null);
 	useEffect(() => {
 		handRef.current?.querySelector('[data-drew=true]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
-	}, [state?.moveNum]);
+	}, [state?.drew]);
 
 	if (!state) return <Table><p role="status" className="m-0 py-16 text-center text-muted">Getting your cards…</p></Table>;
 

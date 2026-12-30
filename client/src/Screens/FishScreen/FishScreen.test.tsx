@@ -189,6 +189,10 @@ describe('FishScreen', () => {
 			open(state({ drew: 'S7' }));
 			expect(screen.getByText('You drew the 7 of spades.')).toBeInTheDocument();
 			expect(scrolledTo).toEqual(['7 of spades']);
+			show(state({ moveNum: 15, turn: 1, drew: 'S7' })); // someone else's ask: leave the hand where it is
+			expect(scrolledTo).toEqual(['7 of spades']);
+			show(state({ moveNum: 16, drew: 'CT' }));
+			expect(scrolledTo).toEqual(['7 of spades', '10 of clubs']);
 		});
 	});
 
