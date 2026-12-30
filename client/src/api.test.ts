@@ -142,18 +142,18 @@ describe('deck requests', () => {
 	});
 });
 
-describe('watchEights', () => {
-	it('asks at once, again whenever the game changes, and not after it stops', async () => {
-		const asks = () => fakeSocket.emit.mock.calls.filter(([event]) => event === 'getEightsState');
+describe('watching a turn game', () => {
+	it.each([['watchEights', 'getEightsState'], ['watchFish', 'getFishState']] as const)('%s asks at once, again whenever the game changes, and not after it stops', async (watch, request) => {
+		const asks = () => fakeSocket.emit.mock.calls.filter(([event]) => event === request);
 		const cb = vi.fn();
-		const stop = api.watchEights('party8', cb);
-		expect(asks()).toEqual([['getEightsState', 'party8']]);
+		const stop = api[watch]('party8', cb);
+		expect(asks()).toEqual([[request, 'party8']]);
 		fire('newGameState');
 		expect(asks()).toHaveLength(2);
-		fire('getEightsState', null);
+		fire(request, null);
 		expect(cb).toHaveBeenCalledWith(null);
 		stop();
 		const removed = fakeSocket.off.mock.calls.map(([event]) => event);
-		expect(removed).toEqual(expect.arrayContaining(['getEightsState', 'newGameState']));
+		expect(removed).toEqual(expect.arrayContaining([request, 'newGameState']));
 	});
 });

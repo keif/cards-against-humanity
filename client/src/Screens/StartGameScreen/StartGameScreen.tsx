@@ -56,7 +56,7 @@ const StartGameScreen = () => {
 	useEffect(() => {
 		// Removed on unmount: a lobby left open in the socket would otherwise react to another
 		// party's replies, and could navigate back to this party.
-		const toGame = (code: string, game?: GameType) => navigate(game === 'crazyEights' ? `/eights/${code}` : `/${code}`);
+		const toGame = (code: string, game?: GameType) => navigate(`${GAMES[game ?? 'prompts'].path}/${code}`);
 		let stopLobby: (() => void) | undefined;
 		let stopLobbyUpdates: (() => void) | undefined;
 		if (partyCode) {

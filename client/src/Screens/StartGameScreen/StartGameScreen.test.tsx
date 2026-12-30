@@ -47,6 +47,7 @@ const renderLobby = (state?: unknown) => render(
 				<Route path="/join/:partyCode" element={<StartGameScreen />} />
 				<Route path="/:partyCode" element={<p>In the game</p>} />
 				<Route path="/eights/:partyCode" element={<p>In Crazy Eights</p>} />
+				<Route path="/fish/:partyCode" element={<p>In Go Fish</p>} />
 			</Routes>
 		</MemoryRouter>
 	</DndProvider>
@@ -505,5 +506,20 @@ describe('StartGameScreen game choice', () => {
 		renderLobby();
 		broadcast(eightsLobby({ started: true }));
 		expect(screen.getByText('In Crazy Eights')).toBeInTheDocument();
+	});
+
+	it('lets the first player pick Go Fish, and goes to its table on start', async () => {
+		renderLobby();
+		broadcast({ currentPlayer: null, players: [] });
+		await userEvent.click(screen.getByRole('radio', { name: /Go Fish/ }));
+		expect(screen.queryByRole('button', { name: /house rules/ })).toBeNull();
+		await userEvent.type(screen.getByPlaceholderText('Enter Name Here'), 'Alice');
+		await userEvent.click(screen.getByRole('button', { name: 'Join party' }));
+		expect(joinParty).toHaveBeenCalledWith(expect.objectContaining({ gameConfig: expect.objectContaining({ game: 'goFish' }) }));
+		broadcast(eightsLobby({ game: 'goFish' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Start the game' }));
+		act(() => gameStartedHandler?.({ partyCode: 'qaround1' }));
+		expect(screen.getByText('In Go Fish')).toBeInTheDocument();
+		expect(trackEvent).toHaveBeenCalledWith('game_started', { game: 'goFish', players: 2, deck: 'none' });
 	});
 });

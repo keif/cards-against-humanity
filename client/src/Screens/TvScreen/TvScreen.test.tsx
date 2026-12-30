@@ -53,10 +53,12 @@ describe('TvScreen', () => {
 		expect(stop).toHaveBeenCalled();
 	});
 
-	it.each([false, true])('says Crazy Eights has no TV view (started: %s)', started => {
+	it.each([
+		['crazyEights', 'Crazy Eights', false], ['crazyEights', 'Crazy Eights', true], ['goFish', 'Go Fish', false], ['goFish', 'Go Fish', true],
+	] as const)('says %s has no TV view (%s, started: %s)', (game, name, started) => {
 		renderTv();
-		show(lobby({ game: 'crazyEights', players: ['Alice', 'Bob'], started }));
-		expect(screen.getByText('This party is playing Crazy Eights, which has no TV view yet.')).toBeInTheDocument();
+		show(lobby({ game, players: ['Alice', 'Bob'], started }));
+		expect(screen.getByText(`This party is playing ${name}, which has no TV view yet.`)).toBeInTheDocument();
 		expect(screen.queryByText(/at least 3/)).toBeNull();
 	});
 

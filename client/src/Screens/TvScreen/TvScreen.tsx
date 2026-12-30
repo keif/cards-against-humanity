@@ -240,10 +240,10 @@ const TvScreen = () => {
 				<span>No party with the code <span className="font-mono font-bold">{partyCode}</span>.</span>
 			</p>
 		);
-	} else if (state.game === 'crazyEights') {
+	} else if (state.game && state.game !== 'prompts') {
 		body = (
 			<p role="status" className="m-auto px-[5vw] text-[clamp(24px,2.4vw,48px)] text-paper">
-				This party is playing {GAMES.crazyEights.name}, which has no TV view yet.
+				This party is playing {GAMES[state.game].name}, which has no TV view yet.
 			</p>
 		);
 	} else if (!round) {
