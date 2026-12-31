@@ -524,6 +524,39 @@ describe('StartGameScreen game choice', () => {
 			expect(screen.getByText('Someone else joined first, so their rules apply. Yours weren\'t used.')).toBeInTheDocument();
 		});
 
+		it('starts with the game from a link, which can still be changed', async () => {
+			renderLobby({ cardRules: { ...changed, name: 'Jacked up' } });
+			broadcast({ currentPlayer: null, players: [] });
+			expect(screen.getByRole('radio', { name: /Crazy Eights/ })).toBeChecked();
+			expect(screen.getByRole('textbox', { name: 'Name your game' })).toHaveValue('Jacked up');
+			await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Skip card' }), 'Queens');
+			await userEvent.type(screen.getByPlaceholderText('Enter Name Here'), 'Alice');
+			await userEvent.click(screen.getByRole('button', { name: 'Join party' }));
+			expect(joinParty.mock.lastCall![0].gameConfig).toMatchObject({ game: 'crazyEights', cardRules: { name: 'Jacked up', powers: { 8: 'wild', Q: 'skip' } } });
+		});
+
+		it('says what the party\'s game is called, as plain text', () => {
+			const { container } = renderLobby();
+			broadcast(eightsLobby({ currentPlayer: null, cardRules: { ...changed, name: '<img src=x>' } }));
+			expect(screen.getByText('<img src=x>').closest('p')).toHaveTextContent('Playing <img src=x>, a kind of Crazy Eights');
+			expect(container.querySelector('img[src=x]')).toBeNull();
+		});
+
+		it('says so when only the name went unused', async () => {
+			renderLobby({ cardRules: { ...DEFAULT_CARD_RULES, name: 'Mine' } });
+			broadcast(eightsLobby({ currentPlayer: { name: 'Bob', pID: 1 }, cardRules: DEFAULT_CARD_RULES }));
+			act(() => rulesIgnoredHandler?.());
+			expect(screen.getByText('Someone else joined first, so their rules apply. Yours weren\'t used.')).toBeInTheDocument();
+		});
+
+		it('counts a start from a link, without the name', async () => {
+			renderLobby({ cardRules: { ...changed, name: 'Jacked up' } });
+			broadcast(eightsLobby({ cardRules: { ...changed, name: 'Jacked up' } }));
+			await userEvent.click(screen.getByRole('button', { name: 'Start the game' }));
+			act(() => gameStartedHandler?.({ partyCode: 'qaround1' }));
+			expect(trackEvent).toHaveBeenLastCalledWith('game_started', { game: 'crazyEights', players: 2, deck: 'none', rules: 'shared' });
+		});
+
 		it('counts the start as one with changed rules, and nothing about them', async () => {
 			renderLobby();
 			broadcast(eightsLobby({ cardRules: changed }));

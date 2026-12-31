@@ -261,6 +261,18 @@ describe('checking rules a client sent', () => {
 		expect(parseCardRules({ powers: {}, handSize: value, maxDraws: value, playTo: value })).toEqual({ ...DEFAULT_RULES, powers: {} });
 	});
 
+	it('keeps a name as one tidy line of plain text', () => {
+		const nameOf = (name: unknown) => parseCardRules({ name }).name;
+		expect(nameOf('  Twos\n\tare\u0000 hell ')).toBe('Twos are hell');
+		expect(nameOf('ab\u202ecd\u200b')).toBe('abcd');
+		expect(nameOf('<b>Fun</b> 👩‍👩‍👧 café')).toBe('<b>Fun</b> 👩‍👩‍👧 café'); // shown as text, so nothing to strip
+		expect(nameOf('x'.repeat(40))).toHaveLength(40);
+	});
+
+	it.each([undefined, null, '', ' \n\u0000', 'x'.repeat(41), 7, true, ['Fun'], { toString: 'Fun' }])('has no name when sent %j', name => {
+		expect(parseCardRules({ name, maxDraws: 3 })).toEqual({ ...DEFAULT_RULES, maxDraws: 3 });
+	});
+
 	it('never hands out the defaults themselves to be changed', () => {
 		parseCardRules(undefined).powers.K = 'wild';
 		expect(DEFAULT_RULES.powers).toEqual({ 8: 'wild' });

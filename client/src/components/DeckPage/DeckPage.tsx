@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import FooterSection from '@/Screens/HomeScreen/FooterSection';
 import { Table } from '@/components/Table/Table';
 
-// Shared by the two deck screens: the page frame, and the pieces both of them show.
+// The deck and shared-game screens' page frame, and the pieces they have in common.
 
 export const ghostButton = 'inline-flex items-center justify-center min-h-[48px] px-5 border-2 border-table-line rounded-lg bg-transparent text-paper font-bold no-underline cursor-pointer hover:border-muted disabled:opacity-45 disabled:cursor-not-allowed';
 export const field = 'w-full min-h-[48px] px-4 py-3 text-base bg-table-raised text-paper border-2 border-table-line rounded-lg placeholder:text-muted';

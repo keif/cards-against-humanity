@@ -3,11 +3,12 @@ import { useParams } from 'react-router-dom';
 import { eightsMove, eightsNextRound, watchEights } from '@/api';
 import { ROUTE_PARAM } from '@/App';
 import Button from '@/components/Button/Button';
+import { LinkField } from '@/components/DeckPage/DeckPage';
 import PlayingCard, { cardName, rankName, SUIT_NAMES, SuitIcon } from '@/components/PlayingCard/PlayingCard';
 import { Table } from '@/components/Table/Table';
 import { ghostButton, Notices, paperButton, PlayAgain, TurnGameTable } from '@/components/TurnGame/TurnGame';
 import { EightsMove, EightsState, GAMES, PlayingCardID, Suit } from '@/types';
-import { describeLastPlay, describeRules, goalText, POWER_EFFECTS } from '@/utils/cardRules';
+import { describeLastPlay, describeRules, gameLink, goalText, POWER_EFFECTS } from '@/utils/cardRules';
 import { useTurnGame } from '@/utils/useTurnGame';
 
 const SUITS = Object.keys(SUIT_NAMES) as Suit[];
@@ -219,8 +220,11 @@ const EightsScreen = () => {
 				</section>
 			)}
 			<details className="px-4 text-sm">
-				<summary className="flex items-center justify-center min-h-[48px] font-bold text-muted underline underline-offset-4 cursor-pointer hover:text-paper">Rules</summary>
+				<summary className="flex items-center justify-center min-h-[48px] font-bold text-muted underline underline-offset-4 cursor-pointer hover:text-paper"><span className="min-w-0 break-words">{state.rules.name ? `Rules of ${state.rules.name}` : 'Rules'}</span></summary>
 				<ul className="m-0 mx-auto pl-5 pb-4 w-fit max-w-md space-y-1">{describeRules(state.rules).map(rule => <li key={rule}>{rule}</li>)}</ul>
+				<div className="mx-auto max-w-md pb-4">
+					<LinkField label="Link to this game" url={gameLink(state.rules)} copyLabel="Copy game link" hint="Opens a new party with this game, not this party." />
+				</div>
 			</details>
 		</TurnGameTable>
 	);

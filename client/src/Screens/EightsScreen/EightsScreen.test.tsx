@@ -221,6 +221,12 @@ describe('EightsScreen', () => {
 			expect(screen.getByText('Jacks skip the next player.')).toBeInTheDocument();
 		});
 
+		it('says whose rules they are, with a link to play them again', () => {
+			open(state({ rules: { ...rules, name: 'Twos are hell' } }));
+			expect(screen.getByText('Rules of Twos are hell')).toBeInTheDocument();
+			expect(screen.getByLabelText<HTMLInputElement>('Link to this game').value).toContain('/play#name=Twos+are+hell&wild=T');
+		});
+
 		it('says one round decides it, instead of a score to reach', () => {
 			open(state({ rules, winningScore: 1, legal: { cards: [], draw: false, pass: false }, result: { winner: null, points: 0 } }));
 			expect(screen.getAllByText('One round decides the game.').length).toBeGreaterThan(0);
