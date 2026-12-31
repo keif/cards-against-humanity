@@ -24,6 +24,7 @@ const LicenseScreen = lazy(() => import('./Screens/LicenseScreen/LicenseScreen')
 const ProductsScreen = lazy(() => import('./Screens/ProductsScreen/ProductsScreen'));
 const EightsScreen = lazy(() => import('./Screens/EightsScreen/EightsScreen'));
 const FishScreen = lazy(() => import('./Screens/FishScreen/FishScreen'));
+const PlayScreen = lazy(() => import('./Screens/PlayScreen/PlayScreen'));
 const TvScreen = lazy(() => import('./Screens/TvScreen/TvScreen'));
 
 // Routing
@@ -50,6 +51,7 @@ export const enum ROUTE_PATH {
 	MODERATION_GUIDELINES = '/moderation-guidelines',
 	LICENSE = '/license',
 	PRODUCTS = '/products',
+	PLAY = '/play',
 	TV = `/tv/:${ROUTE_PARAM.PARTY_CODE}`,
 	CRAZY_EIGHTS = `/eights/:${ROUTE_PARAM.PARTY_CODE}`,
 	GO_FISH = `/fish/:${ROUTE_PARAM.PARTY_CODE}`,
@@ -131,6 +133,10 @@ const App = () => {
 					<Route
 						path={`${ROUTE_PATH.PRODUCTS}`}
 						element={<ProductsScreen/>}
+					/>
+					<Route
+						path={`${ROUTE_PATH.PLAY}`}
+						element={<PlayScreen/>}
 					/>
 					<Route
 						path={`${ROUTE_PATH.TV}`}

@@ -34,6 +34,7 @@ const StartGameScreen = () => {
 	// from gameConfig, so resetting the house rules can't drop it.
 	const { pathname, state: routeState } = useLocation();
 	const chosenDeck: PartyDeck | undefined = routeState?.deck;
+	const sharedRules: CardRules | undefined = routeState?.cardRules; // from a game link, checked by readGameLink
 	const [state, setState] = useState<GameState>({
 		currentPlayerName: '',
 		joined: false,
@@ -45,8 +46,8 @@ const StartGameScreen = () => {
 	// Saved rules go with the join even if someone else got in first, so the server can say they weren't used.
 	const [rulesSaved, setRulesSaved] = useState(false);
 	const [rulesIgnored, setRulesIgnored] = useState(false);
-	const [chosenGame, setChosenGame] = useState<GameType>('prompts'); // the first player's pick
-	const [chosenRules, setChosenRules] = useState(DEFAULT_CARD_RULES); // for Crazy Eights
+	const [chosenGame, setChosenGame] = useState<GameType>(sharedRules ? 'crazyEights' : 'prompts'); // the first player's pick
+	const [chosenRules, setChosenRules] = useState(sharedRules ?? DEFAULT_CARD_RULES); // for Crazy Eights
 	const [isHost, setIsHost] = useState(false);
 	const [hostName, setHostName] = useState<string | null>(null);
 	// Unknown until the first lobby reply; false for a code no party has (a typo, or an expired link).
@@ -97,7 +98,7 @@ const StartGameScreen = () => {
 				// Only the host's client counts the start, once the server confirms it.
 				if (startPending.current) {
 					startPending.current = false;
-					trackEvent('game_started', { game: gameRef.current, players: playerCountRef.current, deck: deckModeRef.current, ...(changedRef.current && { rules: 'changed' }) });
+					trackEvent('game_started', { game: gameRef.current, players: playerCountRef.current, deck: deckModeRef.current, ...(changedRef.current && { rules: sharedRules ? 'shared' : 'changed' }) });
 				}
 				toGame(data.partyCode, gameRef.current);
 			});
@@ -288,7 +289,7 @@ const StartGameScreen = () => {
 	const deck = state.players.length > 0 ? state.deck : chosenDeck;
 
 	// They picked the same game, but with rules of their own.
-	const ownRulesUnused = chosenGame === 'crazyEights' && game === chosenGame && !chosenDeck && rulesChanged(chosenRules);
+	const ownRulesUnused = chosenGame === 'crazyEights' && game === chosenGame && !chosenDeck && (rulesChanged(chosenRules) || !!chosenRules.name);
 
 	if (removed) {
 		return (
@@ -364,7 +365,7 @@ const StartGameScreen = () => {
 								onChange={updatePlayerName} />
 							{game !== 'prompts' && state.players.length > 0 && (
 								<div className="my-3 text-left text-paper">
-									<p className="m-0">Playing <strong>{GAMES[game].name}</strong></p>
+									<p className="m-0 break-words">Playing <strong>{cardRules?.name ?? GAMES[game].name}</strong>{cardRules?.name && `, a kind of ${GAMES[game].name}`}</p>
 									{cardRules && <p className="m-0 mt-1 text-sm text-muted">{describeRules(cardRules).join(' ')}</p>}
 								</div>
 							)}

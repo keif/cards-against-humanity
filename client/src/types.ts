@@ -193,6 +193,7 @@ export type EightsMove = { type: 'play'; card: PlayingCardID; suit?: Suit } | { 
 // What a rank can do besides match. Limits and checks are in the server's rules.ts.
 export type Power = 'wild' | 'skip' | 'reverse' | 'drawTwo';
 export interface CardRules {
+	name?: string; // what the player who made these rules called the game
 	powers: { [rank: string]: Power }; // by the second character of a card; the rest do nothing special
 	handSize?: number; // absent for the usual 5, or 7 with two players
 	maxDraws: number; // in one turn

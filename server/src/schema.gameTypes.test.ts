@@ -97,9 +97,9 @@ describe('game types', () => {
 		});
 
 		it('tells the lobby about changed rules, once they are checked', async () => {
-			const cardRules = { powers: { 9: 'wild' }, maxDraws: 99, playTo: 50 } as unknown as GameConfig['cardRules'];
+			const cardRules = { name: ' Nines\n', powers: { 9: 'wild' }, maxDraws: 99, playTo: 50 } as unknown as GameConfig['cardRules'];
 			await game.joinGame('eightsRules', 'type-1', 'Alice', { ...eights, cardRules });
-			expect((await game.getLobbyState('eightsRules', 'type-2', noop)).cardRules).toEqual({ powers: { 9: 'wild' }, maxDraws: 5, playTo: 50 });
+			expect((await game.getLobbyState('eightsRules', 'type-2', noop)).cardRules).toEqual({ name: 'Nines', powers: { 9: 'wild' }, maxDraws: 5, playTo: 50 });
 			await game.joinGame('fishRules', 'type-1', 'Alice', { ...eights, game: 'goFish', cardRules });
 			expect((await game.getLobbyState('fishRules', 'type-2', noop)).cardRules).toBeUndefined();
 		});

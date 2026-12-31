@@ -118,6 +118,9 @@ const HowToPlayScreen: React.FC = () => {
 					<li>You can also change how many cards are dealt, how many you can draw in a turn, and the score to play to</li>
 					<li>Left in someone's hand, a wild card is worth 50 points, and a skip, reverse or draw two is worth 20</li>
 				</ul>
+				<p className="text-lg leading-relaxed mb-4">
+					You can name your game too, and copy a link to it. Whoever opens the link can start their own party with the same rules. The link holds the whole game, so nothing is saved here. If you change the rules, copy a new link.
+				</p>
 			</section>
 
 			<section className="mb-8">

@@ -2,6 +2,7 @@
 // round and leaves the one it was given alone. CrazyEights.ts runs a party with them.
 // Players can change what the cards do (see CardRules); the defaults are ordinary Crazy Eights.
 
+import { cleanLine } from '@/utils/cleanLine';
 import { DECK, PlayingCard, Shuffle, Suit, SUITS } from '../cards';
 
 // What a rank can do, and how many ranks can do it. drawTwo gets one: with more, too many simulated
@@ -15,6 +16,7 @@ const POWER_LIMITS = {
 export type Power = keyof typeof POWER_LIMITS;
 
 export interface CardRules {
+	name?: string; // what the player who made these rules called the game: plain text, never HTML
 	powers: { [rank: string]: Power }; // by the second character of a card; the rest do nothing special
 	handSize?: number; // cards dealt to each player; absent for the usual 5, or 7 with two players
 	maxDraws: number; // in one turn
@@ -26,6 +28,7 @@ const RANKS = [...'23456789TJQKA'];
 const HAND_SIZES = [3, 5, 7];
 const MAX_DRAWS = [1, 2, 3, 4, 5];
 const PLAY_TO = [1, 50, 100, 200];
+const MAX_NAME_LENGTH = 40;
 
 export type Move =
 	| { type: 'play'; card: PlayingCard; suit?: Suit } // suit names the next suit, with a wild card only
@@ -55,9 +58,11 @@ export const MAX_TURNS = 200;
 
 // Checks rules a client sent. Powers count as one choice: if any of them is wrong, all are the usual ones.
 export const parseCardRules = (sent: unknown): CardRules => {
-	const { powers, handSize, maxDraws, playTo } = (sent ?? {}) as Partial<Record<keyof CardRules, unknown>>;
+	const { name, powers, handSize, maxDraws, playTo } = (sent ?? {}) as Partial<Record<keyof CardRules, unknown>>;
 	const oneOf = (allowed: number[], value: unknown) => allowed.find(known => known === value);
+	const cleanName = typeof name === 'string' ? cleanLine(name) : '';
 	return {
+		name: cleanName.length <= MAX_NAME_LENGTH ? cleanName || undefined : undefined,
 		powers: parsePowers(powers) ?? { ...DEFAULT_RULES.powers },
 		handSize: oneOf(HAND_SIZES, handSize),
 		maxDraws: oneOf(MAX_DRAWS, maxDraws) ?? DEFAULT_RULES.maxDraws,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CardRules, DEFAULT_CARD_RULES } from '@/types';
-import { describeLastPlay, describeRules, rulesChanged } from './cardRules';
+import { describeLastPlay, describeRules, gameLink, readGameLink, rulesChanged } from './cardRules';
 
 const rules: CardRules = { powers: { 8: 'wild', 2: 'drawTwo', J: 'skip', T: 'reverse', A: 'reverse' }, handSize: 3, maxDraws: 1, playTo: 1 };
 
@@ -59,4 +59,38 @@ describe('describeLastPlay', () => {
 		expect(say({ player: 0, card: 'H8' })).toBeNull();
 		expect(say(null)).toBeNull();
 	});
+});
+
+describe('game links', () => {
+	const read = (rules: CardRules) => readGameLink(new URL(gameLink(rules)).hash);
+
+	it('hold the whole game after the #, where servers never see it', () => {
+		const url = new URL(gameLink({ ...rules, name: 'Twos & threes' }));
+		expect(url.pathname + url.search).toBe('/play');
+		expect(url.hash).toBe('#name=Twos+%26+threes&wild=8&skip=J&reverse=TA&drawTwo=2&deal=3&draws=1&to=1');
+	});
+
+	it.each<[string, CardRules]>([
+		['every setting', { ...rules, name: 'Twos are hell' }],
+		['Crazy Eights itself', DEFAULT_CARD_RULES],
+		['no powers', { powers: {}, maxDraws: 2, playTo: 200 }],
+		['a name with symbols', { ...rules, name: '100% #1 "fun" & <b>más</b> + 👩‍👩‍👧?' }],
+	])('come back the same with %s', (_label, sent) => expect(read(sent)).toEqual(sent));
+
+	it('tidy the name, and leave out an empty one', () => {
+		expect(read({ ...rules, name: '  Twos\n are\u202e hell ' })?.name).toBe('Twos are hell');
+		expect(read({ ...rules, name: '   ' })).toEqual(rules);
+	});
+
+	it('ignore anything a messaging app adds', () => {
+		expect(readGameLink('#wild=8&draws=5&to=100&utm_source=chat')).toEqual(DEFAULT_CARD_RULES);
+	});
+
+	it.each([
+		['nothing', ''], ['only a #', '#'], ['a link cut short', '#name=Fun&wild=8&dra'], ['an unknown rank', '#wild=1&draws=5&to=100'],
+		['a lower-case rank', '#wild=j&draws=5&to=100'], ['three wild ranks', '#wild=789&draws=5&to=100'], ['two draw-two ranks', '#drawTwo=23&draws=5&to=100'],
+		['a rank listed twice', '#wild=88&draws=5&to=100'], ['one rank with two powers', '#wild=8&skip=8&draws=5&to=100'],
+		['too many draws', '#draws=6&to=100'], ['a fraction', '#draws=1.5&to=100'], ['another score', '#draws=5&to=75'], ['another deal', '#deal=4&draws=5&to=100'],
+		['no number', '#draws=&to=100'], ['a number in another form', '#draws=0x5&to=1e2'], ['a long name', `#name=${'x'.repeat(41)}&draws=5&to=100`], ['bad encoding', '#%E0%A4%A&=&&'],
+	])('are refused with %s', (_label, hash) => expect(readGameLink(hash)).toBeNull());
 });

@@ -32,6 +32,7 @@ describe('party code scrubbing', () => {
 		['/eights/abc-123', '/eights/:code'],
 		['/fish/abc-123', '/fish/:code'],
 		['/decks/new', '/decks/new'],
+		['/play', '/play'],
 		['/decks/0123456789abcdef', '/decks/:id'],
 		['/decks/0123456789abcdef/edit', '/decks/:id/edit'],
 		['/decks/0123456789abcdef/edit/', '/decks/:id/edit'],
