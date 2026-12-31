@@ -1,4 +1,5 @@
 import {Card} from "@/data/types";
+import type { CardRules } from '@/games/crazyEights/rules';
 
 export type CallbackType = (success: boolean, message: string) => void;
 
@@ -15,6 +16,7 @@ export interface GameConfig {
 	packs?: string[]; // Card packs dealt; Base is always included, unless deckOnly (see normalizePacks)
 	deckID?: string; // A player-made deck to deal as well (see DeckService)
 	deckOnly?: boolean; // Deal only that deck, with no packs
+	cardRules?: CardRules; // Crazy Eights only: what the cards do, checked by parseCardRules
 	enabledRules: {
 		rebootingTheUniverse: boolean; // Discard hand and draw new cards
 		packingHeat: boolean; // Draw extra card before multi-choice cards

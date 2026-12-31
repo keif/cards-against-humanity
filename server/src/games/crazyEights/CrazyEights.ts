@@ -2,10 +2,9 @@ import shuffle from 'lodash/shuffle';
 import TurnGame, { STALE_MOVE } from '@/models/TurnGame';
 import { CallbackType } from '@/models/types';
 import { PlayingCard, Suit } from '../cards';
-import { applyMove, checkMove, deal, EightsRound, endTurn, legalMoves, lowestHandWins, MAX_PLAYERS, removeSeat } from './rules';
+import { applyMove, CardRules, checkMove, deal, DEFAULT_RULES, EightsRound, endTurn, legalMoves, lowestHandWins, maxPlayers, removeSeat } from './rules';
 
 export { STALE_MOVE, TURN_SECONDS } from '@/models/TurnGame';
-export const WINNING_SCORE = 100;
 
 // What one player is sent. Built field by field in getState, so other hands, the cards in the
 // draw pile and session IDs stay private.
@@ -15,11 +14,13 @@ export interface EightsState {
 	moveNum: number; // sent back with a move or a next round, to show which state it was made on
 	me: number; // pID
 	hand: PlayingCard[]; // empty for someone waiting to be dealt in
-	players: { pID: number; name: string; score: number; cardCount: number; inRound: boolean }[]; // in turn order
+	players: { pID: number; name: string; score: number; cardCount: number; inRound: boolean }[]; // in turn order, then anyone waiting to be dealt in
 	topCard: PlayingCard;
 	suit: Suit; // the suit to match
 	turn: number; // pID
 	legal: ReturnType<typeof legalMoves>; // what this player may do now
+	lastPlay: EightsRound['lastPlay'] | null; // the latest card played and what it did
+	rules: CardRules;
 	drawPileCount: number;
 	timeLeft: number; // seconds
 	notice?: string;
@@ -61,20 +62,24 @@ class CrazyEights extends TurnGame<EightsRound> {
 		const shared = this.turnState(sessionID, connectedSessionIDs);
 		if (!shared) return null;
 		const round = this.round!;
+		const { seats } = round;
+		const place = (pID: number) => seats.includes(pID) ? seats.indexOf(pID) : seats.length;
 		return {
 			...shared,
 			roundNum: this.roundNum,
 			hand: round.hands[shared.me] ?? [],
-			players: this.bySeat().map(({ pID, name, score }) => ({
-				pID, name, score, cardCount: round.hands[pID]?.length ?? 0, inRound: round.seats.includes(pID)
+			players: this.bySeat().sort((a, b) => place(a.pID) - place(b.pID)).map(({ pID, name, score }) => ({
+				pID, name, score, cardCount: round.hands[pID]?.length ?? 0, inRound: seats.includes(pID)
 			})),
 			topCard: round.top,
 			suit: round.suit,
 			legal: round.turn === shared.me ? legalMoves(round) : { cards: [], draw: false, pass: false },
+			lastPlay: round.lastPlay ?? null,
+			rules: this.rules,
 			drawPileCount: round.drawPile.length,
 			result: round.result ?? null,
 			gameWinner: this.gameWinner()?.pID ?? null,
-			winningScore: WINNING_SCORE,
+			winningScore: this.rules.playTo,
 		};
 	}
 
@@ -86,8 +91,13 @@ class CrazyEights extends TurnGame<EightsRound> {
 		return new CrazyEights(snapshot.partyCode, roundFinishedNotifier, snapshot.gameConfig).restore(snapshot);
 	}
 
+	// Absent in parties saved before the rules could be changed.
+	private get rules(): CardRules {
+		return this.gameConfig.cardRules ?? DEFAULT_RULES;
+	}
+
 	protected get maxPlayers(): number {
-		return MAX_PLAYERS;
+		return maxPlayers(this.rules);
 	}
 
 	protected get backToLobbyNote(): string {
@@ -99,7 +109,7 @@ class CrazyEights extends TurnGame<EightsRound> {
 	}
 
 	protected deal(seats: number[], first: number): EightsRound {
-		return deal(seats, first, shuffle);
+		return deal(seats, first, shuffle, this.rules);
 	}
 
 	protected endTurn(round: EightsRound): EightsRound {
@@ -139,7 +149,7 @@ class CrazyEights extends TurnGame<EightsRound> {
 
 	// Only a round's winner scores, so two players can't reach the winning score together.
 	private gameWinner() {
-		return this.bySeat().find(player => player.score >= WINNING_SCORE);
+		return this.bySeat().find(player => player.score >= this.rules.playTo);
 	}
 }
 

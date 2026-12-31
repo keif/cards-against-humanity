@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import shuffle from 'lodash/shuffle';
 import { DECK, PlayingCard, Suit } from '../cards';
-import { applyMove, checkMove, deal, EightsRound, endTurn, handPoints, legalMoves, MAX_TURNS, Move, removeSeat } from './rules';
+import { applyMove, CardRules, checkMove, deal, DEFAULT_RULES, EightsRound, endTurn, handPoints, legalMoves, MAX_TURNS, maxPlayers, Move, parseCardRules, Power, removeSeat } from './rules';
 import recorded from './testdata/openspiel.json';
 
 const asIs = (cards: PlayingCard[]) => cards;
@@ -36,7 +36,7 @@ describe('dealing', () => {
 		const eightsNext = (cards: PlayingCard[]) => {
 			const eights = cards.filter(card => card[1] === '8');
 			const rest = cards.filter(card => card[1] !== '8');
-			return [...rest.slice(0, 14), ...eights, ...rest.slice(14)];
+			return [...eights, ...rest];
 		};
 		const round = deal([0, 1], 0, eightsNext);
 		expect(round.top[1]).not.toBe('8');
@@ -84,7 +84,7 @@ describe('checking a move a client sent', () => {
 	});
 
 	it.each<[string, unknown]>([['no suit', undefined], ['an unknown suit', 'X'], ['a suit that is not text', ['H']], ['an inherited name', 'constructor']])('refuses an 8 with %s', (_label, suit) => {
-		expect(checkMove(eights, { type: 'play', card: 'H8', suit })).toBe('Choose a suit for the 8');
+		expect(checkMove(eights, { type: 'play', card: 'H8', suit })).toBe('Choose a suit for that card');
 	});
 
 	it('returns only the fields a move has', () => {
@@ -131,6 +131,139 @@ describe('playing', () => {
 		const round = applyMove(roundOf({ drawPile: [], discards: ['H2', 'S9', 'D9'] }), { type: 'draw' }, cards => [...cards].reverse());
 		expect(round).toMatchObject({ top: 'H3', discards: [], drawPile: ['D9', 'S9'] });
 		expect(round.hands[0]).toEqual(['H5', 'C9', 'H2']);
+	});
+});
+
+describe('card powers', () => {
+	const rules: CardRules = { ...DEFAULT_RULES, powers: { 9: 'wild', 2: 'drawTwo', J: 'skip', Q: 'reverse' } };
+	const withPowers = (changes: Partial<EightsRound> = {}) => roundOf({ rules, ...changes });
+	const twoPlayers = { seats: [0, 1], hands: { 0: ['HQ', 'HJ', 'H2', 'C3'], 1: ['D4', 'D3'] } };
+	const four = { seats: [0, 1, 2, 3], hands: { 0: ['HQ', 'HJ', 'H2', 'C4'], 1: ['HK', 'D3'], 2: ['S4', 'S5'], 3: ['S6', 'S7'] } };
+	const play = (round: EightsRound, card: PlayingCard) => {
+		expect(checkMove(round, { type: 'play', card })).toEqual({ type: 'play', card });
+		return applyMove(round, { type: 'play', card }, asIs);
+	};
+
+	it('makes the chosen rank wild, and an 8 ordinary', () => {
+		const round = withPowers({ hands: { 0: ['C9', 'C8', 'H8'], 1: ['D3'], 2: ['S4'] } });
+		expect(legalMoves(round).cards).toEqual(['C9', 'H8']);
+		expect(checkMove(round, { type: 'play', card: 'C9' })).toBe('Choose a suit for that card');
+		expect(checkMove(round, { type: 'play', card: 'H8', suit: 'D' })).toBe('Only a wild card changes the suit');
+		expect(applyMove(round, { type: 'play', card: 'C9', suit: 'D' }, asIs)).toMatchObject({ top: 'C9', suit: 'D', turn: 1 });
+	});
+
+	it('plays with no wild cards at all', () => {
+		expect(legalMoves(roundOf({ rules: { ...rules, powers: {} }, hands: { 0: ['C8', 'H5'], 1: [], 2: [] } })).cards).toEqual(['H5']);
+	});
+
+	it('skips the next player, who may be the only other one', () => {
+		expect(play(withPowers(four), 'HJ')).toMatchObject({ turn: 2, turnsPlayed: 1, lastPlay: { player: 0, card: 'HJ', missed: 1 } });
+		expect(play(withPowers({ ...four, turn: 3, hands: { ...four.hands, 3: ['HJ', 'S7'] } }), 'HJ').turn).toBe(1);
+		expect(play(withPowers(twoPlayers), 'HJ')).toMatchObject({ turn: 0, draws: 0 });
+	});
+
+	it('changes direction, and back again', () => {
+		const back = play(withPowers(four), 'HQ');
+		expect(back).toMatchObject({ turn: 3, seats: [3, 2, 1, 0], lastPlay: { player: 0, card: 'HQ' } });
+		expect(back.lastPlay).not.toHaveProperty('missed');
+		expect(endTurn(back).turn).toBe(2);
+		expect(play({ ...back, hands: { ...back.hands, 3: ['CQ', 'S7'] } }, 'CQ')).toMatchObject({ turn: 0, seats: [0, 1, 2, 3] });
+	});
+
+	it('gives the player another turn when reversing with two players', () => {
+		expect(play(withPowers(twoPlayers), 'HQ')).toMatchObject({ turn: 0, lastPlay: { missed: 1 } });
+	});
+
+	it('keeps going backwards after a player is removed', () => {
+		const back = play(withPowers(four), 'HQ');
+		expect(removeSeat(back, 3).turn).toBe(2);
+		expect(endTurn(removeSeat(back, 2)).turn).toBe(1);
+	});
+
+	it('makes the next player draw two and miss their turn', () => {
+		const after = play(withPowers(four), 'H2');
+		expect(after).toMatchObject({ turn: 2, lastPlay: { player: 0, card: 'H2', missed: 1, drew: 2 }, drawPile: ['CK', 'CQ', 'CJ', 'CT'] });
+		expect(after.hands[1]).toEqual(['HK', 'D3', 'C6', 'C7']);
+		expect(play(withPowers(twoPlayers), 'H2')).toMatchObject({ turn: 0, lastPlay: { missed: 1, drew: 2 } });
+	});
+
+	it.each([
+		['shuffles the discards in for the second card', ['CK'], ['D9'], 2],
+		['draws the card just covered when nothing else is left', [], [], 1],
+	])('%s', (_label, drawPile, discards, drew) => {
+		const before = withPowers({ ...four, drawPile, discards });
+		const after = play(before, 'H2');
+		expect(after.lastPlay).toEqual({ player: 0, card: 'H2', missed: 1, drew });
+		expect(after.hands[1]).toHaveLength(2 + drew);
+		expect(allCards(after)).toEqual(allCards(before));
+	});
+
+	it('says only how many cards were drawn, not which', () => {
+		expect(Object.keys(play(withPowers(four), 'H2').lastPlay!).sort()).toEqual(['card', 'drew', 'missed', 'player']);
+	});
+
+	it('forgets the last play when someone is removed, since it may name them', () => {
+		expect(removeSeat(play(withPowers(four), 'HJ'), 1).lastPlay).toBeUndefined();
+	});
+
+	it('ends the round at once when the last card has a power', () => {
+		const after = play(withPowers({ hands: { 0: ['H2'], 1: ['D9', 'DJ'], 2: ['S8'] } }), 'H2');
+		expect(after.result).toEqual({ winner: 0, points: 50 + 20 + 8 });
+		expect(after.hands[1]).toEqual(['D9', 'DJ']);
+		expect(after.lastPlay).toEqual({ player: 0, card: 'H2' });
+	});
+
+	it('counts wild cards as 50, other powers as 20 and the rest as usual', () => {
+		expect(handPoints(['D9', 'D2', 'DJ', 'DQ', 'D8', 'DA', 'DK'], rules)).toBe(50 + 20 + 20 + 20 + 8 + 1 + 10);
+	});
+
+	it('limits draws to the chosen number', () => {
+		const round = roundOf({ rules: { ...rules, maxDraws: 1 } });
+		expect(legalMoves(round)).toMatchObject({ draw: true, pass: false });
+		expect(legalMoves({ ...round, draws: 1 })).toMatchObject({ draw: false, pass: true });
+	});
+
+	it('deals the chosen number of cards and starts on a card with no power', () => {
+		const powersFirst = (cards: PlayingCard[]) => [...cards].sort((a, b) => Number(b[1] in rules.powers) - Number(a[1] in rules.powers));
+		const round = deal([0, 1], 0, powersFirst, { ...rules, handSize: 3 });
+		expect(round.hands[0]).toHaveLength(3);
+		expect(rules.powers).not.toHaveProperty(round.top[1]);
+		expect(round.rules).toEqual({ ...rules, handSize: 3 });
+		expect(allCards(round)).toEqual([...DECK].sort());
+	});
+
+	it('seats fewer players when dealing seven', () => {
+		expect([undefined, 3, 5, 7].map(handSize => maxPlayers({ ...rules, handSize }))).toEqual([8, 8, 8, 5]);
+	});
+});
+
+describe('checking rules a client sent', () => {
+	it('keeps rules within the limits, in a fixed order and with nothing extra', () => {
+		const sent = { powers: { J: 'skip', 2: 'drawTwo', 8: 'wild', 9: 'wild' }, handSize: 7, maxDraws: 1, playTo: 1, extra: 'x' };
+		expect(parseCardRules(sent)).toEqual({ powers: { 2: 'drawTwo', 8: 'wild', 9: 'wild', J: 'skip' }, handSize: 7, maxDraws: 1, playTo: 1 });
+		expect(parseCardRules({ ...sent, powers: {} }).powers).toEqual({});
+	});
+
+	it.each([undefined, null, 'wild', 7, [], {}])('uses Crazy Eights for %j', sent => {
+		expect(parseCardRules(sent)).toEqual(DEFAULT_RULES);
+	});
+
+	it.each<[string, unknown]>([
+		['null', null], ['text', 'wild'], ['a list', ['wild']], ['an unknown rank', { 1: 'wild' }], ['a lower-case rank', { j: 'skip' }],
+		['an unknown power', { 8: 'steal' }], ['an inherited name', { 8: 'constructor' }], ['a power that is not text', { 8: ['wild'] }],
+		['__proto__', JSON.parse('{"__proto__":{"8":"skip"},"2":"wild"}')],
+		['three wild ranks', { 7: 'wild', 8: 'wild', 9: 'wild' }], ['two draw-two ranks', { 2: 'drawTwo', 3: 'drawTwo' }],
+	])('uses the usual powers when sent %s', (_label, powers) => {
+		expect(parseCardRules({ powers, maxDraws: 3 })).toEqual({ ...DEFAULT_RULES, maxDraws: 3 });
+	});
+
+	it.each([null, '5', 0, -1, 4.5, 6, 99, NaN, Infinity, 1e308, [5], {}])('uses the usual number for %j', value => {
+		expect(parseCardRules({ powers: {}, handSize: value, maxDraws: value, playTo: value })).toEqual({ ...DEFAULT_RULES, powers: {} });
+	});
+
+	it('never hands out the defaults themselves to be changed', () => {
+		parseCardRules(undefined).powers.K = 'wild';
+		expect(DEFAULT_RULES.powers).toEqual({ 8: 'wild' });
 	});
 });
 
@@ -238,25 +371,44 @@ describe('whole games', () => {
 		expect(round.result).toEqual({ winner: 4, points: 38 + 34 + 21 + 45 });
 	});
 
+	const playOut = (players: number, first: number, rules: CardRules) => {
+		let round = deal(Array.from({ length: players }, (_, i) => i), first, shuffle, rules);
+		while (!round.result) {
+			const { cards, draw, pass } = legalMoves(round);
+			expect(cards.length > 0 || draw || pass).toBe(true);
+			// Any legal move, not a sensible one, to reach the odd corners.
+			const options: Move[] = [
+				...cards.map((card): Move => ({ type: 'play', card, ...(rules.powers[card[1]] === 'wild' && { suit: shuffle(['C', 'D', 'H', 'S'] as const)[0] }) })),
+				...(draw ? [{ type: 'draw' } as const] : []),
+				...(pass ? [{ type: 'pass' } as const] : []),
+			];
+			const move = shuffle(options)[0];
+			if (typeof checkMove(round, move) === 'string') throw new Error(`refused ${JSON.stringify(move)}`);
+			round = applyMove(round, move, shuffle);
+			if (allCards(round).join() !== [...DECK].sort().join()) throw new Error('cards went missing');
+		}
+		expect(round.turnsPlayed).toBeLessThanOrEqual(MAX_TURNS);
+	};
+	const pick = <T,>(options: readonly T[]) => shuffle(options)[0];
+	const randomRules = (): CardRules => {
+		const ranks = shuffle([...'23456789TJQKA']);
+		const powers: Power[] = (['wild', 'wild', 'skip', 'skip', 'reverse', 'reverse', 'drawTwo'] as const).filter(() => Math.random() < 0.5);
+		return {
+			powers: Object.fromEntries(powers.map((power, i) => [ranks[i], power])),
+			handSize: pick([undefined, 3, 5, 7]), maxDraws: pick([1, 2, 3, 4, 5]), playTo: pick([1, 50, 100, 200]),
+		};
+	};
+
 	it.each([2, 3, 4, 5, 6, 7, 8])('always finishes with %i players and never loses or repeats a card', players => {
-		const seats = Array.from({ length: players }, (_, i) => i);
-		for (let game = 0; game < 50; game++) {
-			let round = deal(seats, game % players, shuffle);
-			while (!round.result) {
-				const { cards, draw, pass } = legalMoves(round);
-				expect(cards.length > 0 || draw || pass).toBe(true);
-				// Any legal move, not a sensible one, to reach the odd corners.
-				const options: Move[] = [
-					...cards.map((card): Move => ({ type: 'play', card, ...(card[1] === '8' && { suit: shuffle(['C', 'D', 'H', 'S'] as const)[0] }) })),
-					...(draw ? [{ type: 'draw' } as const] : []),
-					...(pass ? [{ type: 'pass' } as const] : []),
-				];
-				const move = shuffle(options)[0];
-				if (checkMove(round, move) === null || typeof checkMove(round, move) === 'string') throw new Error(`refused ${JSON.stringify(move)}`);
-				round = applyMove(round, move, shuffle);
-				if (allCards(round).join() !== [...DECK].sort().join()) throw new Error('cards went missing');
-			}
-			expect(round.turnsPlayed).toBeLessThanOrEqual(MAX_TURNS);
+		for (let game = 0; game < 50; game++) playOut(players, game % players, DEFAULT_RULES);
+	});
+
+	it.each([2, 3, 4, 5, 6, 7, 8])('always finishes with %i players whatever the allowed rules', players => {
+		for (let game = 0; game < 100; game++) {
+			const rules = randomRules();
+			if (players > maxPlayers(rules)) rules.handSize = undefined;
+			expect(parseCardRules(JSON.parse(JSON.stringify(rules)))).toEqual(rules);
+			playOut(players, game % players, rules);
 		}
 	});
 });
