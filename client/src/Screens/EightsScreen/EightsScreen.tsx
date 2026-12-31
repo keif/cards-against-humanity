@@ -78,9 +78,9 @@ const EightsScreen = () => {
 	const myTurn = !result && state.turn === me;
 	const gameOver = state.gameWinner !== null;
 	const chosen = selected && legal.cards.includes(selected) ? selected : null;
-	const needsSuit = chosen !== null && isWild(chosen, state) && hand.length > 1; // nobody follows the last card
-
-	const effect = chosen && POWER_EFFECTS[state.rules.powers[chosen[1]]];
+	// Playing the last card ends the round, so nobody follows it and it does nothing else.
+	const needsSuit = chosen !== null && isWild(chosen, state) && hand.length > 1;
+	const effect = chosen && hand.length > 1 && POWER_EFFECTS[state.rules.powers[chosen[1]]];
 	const lastPlay = describeLastPlay(state);
 	const goal = goalText(state.winningScore);
 

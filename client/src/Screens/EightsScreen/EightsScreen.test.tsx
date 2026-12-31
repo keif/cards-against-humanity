@@ -203,6 +203,13 @@ describe('EightsScreen', () => {
 			expect(screen.getByText(effect)).toBeInTheDocument();
 		});
 
+		it('promises nothing for the card that ends the round', async () => {
+			open(state({ rules, hand: ['HJ'], legal: { cards: ['HJ'], draw: true, pass: false } }));
+			await userEvent.click(button('jack of hearts'));
+			expect(button('Play this card')).toBeEnabled();
+			expect(screen.queryByText('Skips the next player.')).toBeNull();
+		});
+
 		it('says what the last card did', () => {
 			open(state({ rules, lastPlay: { player: 1, card: 'H2', missed: 0, drew: 2 } }));
 			expect(screen.getByText('Bob played the 2 of hearts. You drew 2 cards and missed a turn.')).toBeInTheDocument();
