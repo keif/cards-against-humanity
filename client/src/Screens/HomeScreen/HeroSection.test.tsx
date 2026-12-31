@@ -29,6 +29,12 @@ describe('HeroSection', () => {
 		expect(await screen.findByText('Lobby k7qxmz')).toBeInTheDocument();
 	});
 
+	it('says which other games there are and links to what\'s new', () => {
+		renderHero();
+		expect(screen.getByRole('link', { name: 'New: play Crazy Eights or Go Fish, or make up your own rules' }))
+			.toHaveAttribute('href', '/whats-new');
+	});
+
 	it('does not ask for a code until the button is pressed', async () => {
 		renderHero();
 		await userEvent.type(screen.getByLabelText('Party code'), 'abc');

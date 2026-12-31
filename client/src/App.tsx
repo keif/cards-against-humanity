@@ -22,6 +22,7 @@ const ContentPolicyScreen = lazy(() => import('./Screens/ContentPolicyScreen/Con
 const ModerationGuidelinesScreen = lazy(() => import('./Screens/ModerationGuidelinesScreen/ModerationGuidelinesScreen'));
 const LicenseScreen = lazy(() => import('./Screens/LicenseScreen/LicenseScreen'));
 const ProductsScreen = lazy(() => import('./Screens/ProductsScreen/ProductsScreen'));
+const WhatsNewScreen = lazy(() => import('./Screens/WhatsNewScreen/WhatsNewScreen'));
 const EightsScreen = lazy(() => import('./Screens/EightsScreen/EightsScreen'));
 const FishScreen = lazy(() => import('./Screens/FishScreen/FishScreen'));
 const PlayScreen = lazy(() => import('./Screens/PlayScreen/PlayScreen'));
@@ -51,6 +52,7 @@ export const enum ROUTE_PATH {
 	MODERATION_GUIDELINES = '/moderation-guidelines',
 	LICENSE = '/license',
 	PRODUCTS = '/products',
+	WHATS_NEW = '/whats-new',
 	PLAY = '/play',
 	TV = `/tv/:${ROUTE_PARAM.PARTY_CODE}`,
 	CRAZY_EIGHTS = `/eights/:${ROUTE_PARAM.PARTY_CODE}`,
@@ -133,6 +135,10 @@ const App = () => {
 					<Route
 						path={`${ROUTE_PATH.PRODUCTS}`}
 						element={<ProductsScreen/>}
+					/>
+					<Route
+						path={`${ROUTE_PATH.WHATS_NEW}`}
+						element={<WhatsNewScreen/>}
 					/>
 					<Route
 						path={`${ROUTE_PATH.PLAY}`}
