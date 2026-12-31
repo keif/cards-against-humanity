@@ -59,6 +59,14 @@ const FooterSection: React.FC = () => {
                                     Make a Deck
                                 </Link>
                             </li>
+                            <li>
+                                <Link
+                                    to="/whats-new"
+                                    className="text-sm text-muted no-underline transition-colors hover:text-paper hover:underline"
+                                >
+                                    What's New
+                                </Link>
+                            </li>
                         </ul>
                     </div>
 

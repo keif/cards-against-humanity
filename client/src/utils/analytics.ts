@@ -28,6 +28,7 @@ const STATIC_PATHS = new Set([
 	'/license',
 	'/products',
 	'/play',
+	'/whats-new',
 ]);
 
 // Replaces party codes and deck ids in a path: /join/:code for the lobby, /decks/:id for a deck,
