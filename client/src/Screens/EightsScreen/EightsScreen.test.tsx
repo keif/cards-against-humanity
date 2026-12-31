@@ -2,7 +2,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { EightsState } from '@/types';
+import { DEFAULT_CARD_RULES, EightsState } from '@/types';
 
 let push: ((state: EightsState | null) => void) | undefined;
 let refuse: ((message: string) => void) | undefined;
@@ -34,6 +34,8 @@ const state = (overrides: Partial<EightsState> = {}): EightsState => ({
 	suit: 'H',
 	turn: 0,
 	legal: { cards: ['H8', 'HT'], draw: true, pass: false },
+	lastPlay: null,
+	rules: DEFAULT_CARD_RULES,
 	drawPileCount: 31,
 	timeLeft: 60,
 	result: null,
@@ -171,6 +173,68 @@ describe('EightsScreen', () => {
 			await userEvent.click(button('Pass'));
 			expect(api.eightsMove).toHaveBeenLastCalledWith('abc234', 19, { type: 'pass' });
 		});
+	});
+
+	describe('with changed rules', () => {
+		const rules: EightsState['rules'] = { powers: { T: 'wild', 2: 'drawTwo', J: 'skip', Q: 'reverse' }, maxDraws: 5, playTo: 1 };
+
+		it('asks for a suit with the wild rank, and plays an 8 like any other card', async () => {
+			open(state({ rules }));
+			await userEvent.click(button('10 of hearts'));
+			expect(screen.getByText('Play the 10 and change the suit to')).toBeInTheDocument();
+			await userEvent.click(button('spades'));
+			expect(api.eightsMove).toHaveBeenLastCalledWith('abc234', 14, { type: 'play', card: 'HT', suit: 'S' });
+			await userEvent.click(button('8 of hearts'));
+			await userEvent.click(button('Play this card'));
+			expect(api.eightsMove).toHaveBeenLastCalledWith('abc234', 14, { type: 'play', card: 'H8' });
+		});
+
+		it('matches only the suit after a wild card, and the rank after an 8', () => {
+			open(state({ rules, topCard: 'CT', suit: 'S' }));
+			expect(screen.getByText('Match spades')).toBeInTheDocument();
+			show(state({ rules, topCard: 'C8', suit: 'C' }));
+			expect(screen.getByText('Match clubs or an 8')).toBeInTheDocument();
+		});
+
+		it.each([['HJ', 'jack of hearts', 'Skips the next player.'], ['HQ', 'queen of hearts', 'Changes the direction of play.'], ['H2', '2 of hearts', 'The next player draws two and misses their turn.']])('says what %s will do once picked', async (card, name, effect) => {
+			open(state({ rules, hand: [card, 'C3'], legal: { cards: [card], draw: true, pass: false } }));
+			expect(screen.queryByText(effect)).toBeNull();
+			await userEvent.click(button(name));
+			expect(screen.getByText(effect)).toBeInTheDocument();
+		});
+
+		it('promises nothing for the card that ends the round', async () => {
+			open(state({ rules, hand: ['HJ'], legal: { cards: ['HJ'], draw: true, pass: false } }));
+			await userEvent.click(button('jack of hearts'));
+			expect(button('Play this card')).toBeEnabled();
+			expect(screen.queryByText('Skips the next player.')).toBeNull();
+		});
+
+		it('says what the last card did', () => {
+			open(state({ rules, lastPlay: { player: 1, card: 'H2', missed: 0, drew: 2 } }));
+			expect(screen.getByText('Bob played the 2 of hearts. You drew 2 cards and missed a turn.')).toBeInTheDocument();
+		});
+
+		it('keeps the rules within reach', () => {
+			open(state({ rules }));
+			expect(screen.getByText('Rules')).toBeInTheDocument();
+			expect(screen.getByText('Jacks skip the next player.')).toBeInTheDocument();
+		});
+
+		it('says one round decides it, instead of a score to reach', () => {
+			open(state({ rules, winningScore: 1, legal: { cards: [], draw: false, pass: false }, result: { winner: null, points: 0 } }));
+			expect(screen.getAllByText('One round decides the game.').length).toBeGreaterThan(0);
+			expect(screen.queryByText(/First to 1 /)).toBeNull();
+		});
+	});
+
+	it('lists the others in the order they play after you, with anyone waiting last', () => {
+		const seat = (pID: number, name: string, inRound = true) => ({ pID, name, score: 0, cardCount: 5, inRound });
+		const names = () => within(screen.getByRole('list', { name: 'Other players, in playing order' })).getAllByRole('listitem').map(item => item.firstChild!.textContent);
+		open(state({ me: 1, players: [seat(0, 'Al'), seat(1, 'Bo'), seat(2, 'Cy'), seat(3, 'Di', false)] }));
+		expect(names()).toEqual(['Cy', 'Al', 'Di']);
+		show(state({ me: 1, players: [seat(2, 'Cy'), seat(1, 'Bo'), seat(0, 'Al'), seat(3, 'Di', false)] }));
+		expect(names()).toEqual(['Al', 'Cy', 'Di']);
 	});
 
 	it('says whose turn it is, and offers no moves', () => {

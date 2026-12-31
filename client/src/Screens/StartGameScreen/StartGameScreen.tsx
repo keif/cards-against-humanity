@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import Button from '@/components/Button/Button';
 import ConfirmDialog from '@/components/ConfirmDialog/ConfirmDialog';
+import CardRulesEditor from '@/components/CardRulesEditor/CardRulesEditor';
 import Card, { LINK } from '@/components/Card/Card';
 import PlayerList from '@/components/PlayerList/PlayerList';
 import { PlayArea, Table, Tray, TrayHeading, TrayNote } from '@/components/Table/Table';
@@ -10,8 +11,9 @@ import GameConfigModal from '@/components/GameConfigModal/GameConfigModal';
 
 import { getLobbyState, joinParty, leaveParty, newLobbyState, startGame, onGameStarted, offGameStarted, onHouseRulesIgnored, onResync, onServerError, removePlayer, requestLobbyState } from '@/api';
 import { trackEvent } from '@/utils/analytics';
+import { describeRules, rulesChanged } from '@/utils/cardRules';
 import { Link, useLocation, useParams, useNavigate } from 'react-router-dom';
-import { LobbyStateResponse, GameConfig, GameType, GAMES, DEFAULT_GAME_CONFIG, PartyDeck } from '@/types';
+import { LobbyStateResponse, GameConfig, GameType, GAMES, CardRules, DEFAULT_CARD_RULES, DEFAULT_GAME_CONFIG, PartyDeck } from '@/types';
 
 interface GameState {
 	currentPlayerName: string;
@@ -22,6 +24,7 @@ interface GameState {
 	notice?: string;
 	deck?: PartyDeck; // the player-made deck the party is playing
 	game?: GameType;
+	cardRules?: CardRules;
 }
 
 const StartGameScreen = () => {
@@ -43,6 +46,7 @@ const StartGameScreen = () => {
 	const [rulesSaved, setRulesSaved] = useState(false);
 	const [rulesIgnored, setRulesIgnored] = useState(false);
 	const [chosenGame, setChosenGame] = useState<GameType>('prompts'); // the first player's pick
+	const [chosenRules, setChosenRules] = useState(DEFAULT_CARD_RULES); // for Crazy Eights
 	const [isHost, setIsHost] = useState(false);
 	const [hostName, setHostName] = useState<string | null>(null);
 	// Unknown until the first lobby reply; false for a code no party has (a typo, or an expired link).
@@ -73,7 +77,8 @@ const StartGameScreen = () => {
 					currentPlayerID: response?.currentPlayer?.pID,
 					notice: response?.notice,
 					deck: response?.deck,
-					game: response?.game
+					game: response?.game,
+					cardRules: response?.cardRules
 				}));
 				setRemoved(response?.removed === true);
 				// The server picks the host (earliest seat still here) and only accepts Start from them.
@@ -92,7 +97,7 @@ const StartGameScreen = () => {
 				// Only the host's client counts the start, once the server confirms it.
 				if (startPending.current) {
 					startPending.current = false;
-					trackEvent('game_started', { game: gameRef.current, players: playerCountRef.current, deck: deckModeRef.current });
+					trackEvent('game_started', { game: gameRef.current, players: playerCountRef.current, deck: deckModeRef.current, ...(changedRef.current && { rules: 'changed' }) });
 				}
 				toGame(data.partyCode, gameRef.current);
 			});
@@ -118,6 +123,7 @@ const StartGameScreen = () => {
 	// Once someone has joined, the party's game is the server's to say. A deck is for the original.
 	const game: GameType = state.players.length > 0 ? state.game ?? 'prompts' : chosenDeck ? 'prompts' : chosenGame;
 	const { minPlayers } = GAMES[game];
+	const cardRules = game !== 'crazyEights' ? undefined : state.players.length > 0 ? state.cardRules : chosenRules;
 
 	// Looked up on every render, so the dialog closes if they leave or hosting passes on.
 	const removingName = isHost && removingID !== null ? state.players[state.playerIDs.indexOf(removingID)] : undefined;
@@ -135,6 +141,8 @@ const StartGameScreen = () => {
 	playerCountRef.current = state.players.length;
 	const gameRef = useRef(game);
 	gameRef.current = game;
+	const changedRef = useRef(false);
+	changedRef.current = cardRules !== undefined && rulesChanged(cardRules);
 	const deckModeRef = useRef('none');
 	deckModeRef.current = !state.deck ? 'none' : state.deck.only ? 'only' : 'mixed';
 	useEffect(() => {
@@ -158,7 +166,7 @@ const StartGameScreen = () => {
 				partyCode,
 				gameConfig: chosenDeck
 					? { ...gameConfig, deckID: chosenDeck.id, deckOnly: chosenDeck.only }
-					: chosenGame !== 'prompts' ? { ...DEFAULT_GAME_CONFIG, game: chosenGame }
+					: chosenGame !== 'prompts' ? { ...DEFAULT_GAME_CONFIG, game: chosenGame, ...(chosenGame === 'crazyEights' && { cardRules: chosenRules }) }
 						: rulesSaved ? gameConfig : undefined
 			});
 			joinPending.current = true;
@@ -242,6 +250,12 @@ const StartGameScreen = () => {
 						</p>
 					</>
 				)}
+				{isFirstPlayer && cardRules && (
+					<>
+						<CardRulesEditor rules={cardRules} onChange={setChosenRules} />
+						<p aria-live="polite" className="m-0 text-left text-sm text-muted">{describeRules(cardRules).join(' ')} Rules lock once you join.</p>
+					</>
+				)}
 				<Button
 					className="center"
 					disabled={state.currentPlayerName?.length === 0}
@@ -272,6 +286,9 @@ const StartGameScreen = () => {
 
 	// Once someone has joined, the party's deck is the server's to say.
 	const deck = state.players.length > 0 ? state.deck : chosenDeck;
+
+	// They picked the same game, but with rules of their own.
+	const ownRulesUnused = chosenGame === 'crazyEights' && game === chosenGame && !chosenDeck && rulesChanged(chosenRules);
 
 	if (removed) {
 		return (
@@ -346,7 +363,10 @@ const StartGameScreen = () => {
 								onRemove={state.joined && isHost ? setRemovingID : undefined}
 								onChange={updatePlayerName} />
 							{game !== 'prompts' && state.players.length > 0 && (
-								<p className="my-3 text-left text-paper">Playing <strong>{GAMES[game].name}</strong></p>
+								<div className="my-3 text-left text-paper">
+									<p className="m-0">Playing <strong>{GAMES[game].name}</strong></p>
+									{cardRules && <p className="m-0 mt-1 text-sm text-muted">{describeRules(cardRules).join(' ')}</p>}
+								</div>
 							)}
 							{deck && (
 								<div className="my-3 text-left text-paper">
@@ -372,10 +392,10 @@ const StartGameScreen = () => {
 									<span className="min-w-0 break-words">{state.notice}</span>
 								</p>
 							)}
-							{rulesIgnored && (chosenGame === 'prompts' || chosenGame !== game) && (
+							{rulesIgnored && (chosenGame === 'prompts' || chosenGame !== game || ownRulesUnused) && (
 								<p role="status" className="m-0 mb-3 flex items-start gap-2 text-left text-paper">
 									<span className="shrink-0 font-mono font-bold text-xs bg-riso-yellow text-ink px-1.5 py-0.5 rounded-sm">HEADS UP</span>
-									<span className="min-w-0 break-words">Someone else joined first, so their {chosenDeck ? 'deck and house rules apply' : chosenGame !== 'prompts' ? 'game applies' : 'house rules apply'}. {chosenGame !== 'prompts' && !chosenDeck ? 'Yours wasn\'t used.' : 'Yours weren\'t used.'}</span>
+									<span className="min-w-0 break-words">Someone else joined first, so their {ownRulesUnused ? 'rules apply' : chosenDeck ? 'deck and house rules apply' : chosenGame !== 'prompts' ? 'game applies' : 'house rules apply'}. {chosenGame !== 'prompts' && !chosenDeck && !ownRulesUnused ? 'Yours wasn\'t used.' : 'Yours weren\'t used.'}</span>
 								</p>
 							)}
 							{serverError && (

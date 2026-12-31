@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom';
 import { fishAsk, watchFish } from '@/api';
 import { ROUTE_PARAM } from '@/App';
 import Button from '@/components/Button/Button';
-import PlayingCard, { cardName, rankName } from '@/components/PlayingCard/PlayingCard';
+import PlayingCard, { cardName, rankPlural } from '@/components/PlayingCard/PlayingCard';
 import { Table } from '@/components/Table/Table';
 import { Notices, PlayAgain, TurnGameTable } from '@/components/TurnGame/TurnGame';
 import { FishEvent, FishState, GAMES, PlayingCardID, Rank } from '@/types';
@@ -14,8 +14,7 @@ const RANKS = '23456789TJQKA';
 const rankOf = (card: PlayingCardID): Rank => card[1];
 const byRank = (a: PlayingCardID, b: PlayingCardID) => RANKS.indexOf(rankOf(a)) - RANKS.indexOf(rankOf(b)) || a.localeCompare(b);
 
-const plural = (rank: Rank) => `${rankName(`-${rank}`)}s`;
-const bookList = (books: Rank[]) => books.map(plural).join(', ');
+const bookList = (books: Rank[]) => books.map(rankPlural).join(', ');
 const names = new Intl.ListFormat('en-US', { style: 'long' });
 
 const nameOf = (state: FishState, pID: number, you = 'you') => pID === state.me ? you : state.players.find(player => player.pID === pID)?.name ?? 'Someone';
@@ -33,8 +32,8 @@ const statusLine = (state: FishState, rank?: Rank, target?: number): string => {
 };
 
 const askLine = (state: FishState, { asker, target, rank, got, lucky, book }: FishEvent): string => {
-	const asked = `${nameOf(state, asker, 'You')} asked ${nameOf(state, target)} for ${plural(rank)}`;
-	return `${asked}${got ? ` and got ${got}` : lucky ? ', went fishing and drew one' : ''}.${book ? ` New book: ${plural(book)}.` : ''}`;
+	const asked = `${nameOf(state, asker, 'You')} asked ${nameOf(state, target)} for ${rankPlural(rank)}`;
+	return `${asked}${got ? ` and got ${got}` : lucky ? ', went fishing and drew one' : ''}.${book ? ` New book: ${rankPlural(book)}.` : ''}`;
 };
 
 const headline = (state: FishState, { asker, got, lucky }: FishEvent): string => {
@@ -195,7 +194,7 @@ const FishScreen = () => {
 							{myTurn && <Button
 								className="w-full !h-auto min-h-[52px] !min-w-0 !px-3 py-2 [overflow-wrap:anywhere]"
 								disabled={!rank || target === undefined}
-								text={!rank ? 'Ask for cards' : `Ask ${target === undefined ? '' : `${nameOf(state, target)} `}for ${plural(rank)}`}
+								text={!rank ? 'Ask for cards' : `Ask ${target === undefined ? '' : `${nameOf(state, target)} `}for ${rankPlural(rank)}`}
 								onClick={() => {
 									if (!rank || target === undefined) return;
 									setRefusal(null);

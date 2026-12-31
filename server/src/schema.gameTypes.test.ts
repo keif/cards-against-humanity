@@ -4,6 +4,7 @@ import Game from '@/models/Game';
 import Party from '@/models/Party';
 import { CallbackType, DEFAULT_GAME_CONFIG, GameConfig } from '@/models/types';
 import game, { askForFish, checkGameForAdvancement, getEightsState, getFishState, getPublicState, joinRefusedMessage, nextEightsRound, partyExists, playEightsMove, removePlayer, restoreGames, saveGames, startGameAsHost, startRefusedMessage, sweepIdleGames, IDLE_GAME_TTL_MS } from '@/schema';
+import { DEFAULT_RULES } from '@/games/crazyEights/rules';
 import { normalizeGameConfig } from '@/utils/gameConfig';
 
 const noop = () => {};
@@ -77,7 +78,7 @@ describe('game types', () => {
 			await game.joinGame(code, 'type-1', 'Alice', eights);
 			// The party's game is fixed by its first player.
 			await game.joinGame(code, 'type-2', 'Bob', DEFAULT_GAME_CONFIG);
-			expect((await game.getLobbyState(code, 'type-2', noop)).game).toBe('crazyEights');
+			expect(await game.getLobbyState(code, 'type-2', noop)).toMatchObject({ game: 'crazyEights', cardRules: DEFAULT_RULES });
 		};
 
 		it('starts, plays and refuses, with nothing for the other game\'s screens', async () => {
@@ -93,6 +94,14 @@ describe('game types', () => {
 			expect(playEightsMove('eightsA', 'type-1', state.moveNum, { type: 'draw' })).toBeNull();
 			expect(getEightsState('eightsA', 'type-1', everyone)!.hand).toHaveLength(8);
 			expect(nextEightsRound('eightsA', 'type-1', 1)).toBe('The game has moved on');
+		});
+
+		it('tells the lobby about changed rules, once they are checked', async () => {
+			const cardRules = { powers: { 9: 'wild' }, maxDraws: 99, playTo: 50 } as unknown as GameConfig['cardRules'];
+			await game.joinGame('eightsRules', 'type-1', 'Alice', { ...eights, cardRules });
+			expect((await game.getLobbyState('eightsRules', 'type-2', noop)).cardRules).toEqual({ powers: { 9: 'wild' }, maxDraws: 5, playTo: 50 });
+			await game.joinGame('fishRules', 'type-1', 'Alice', { ...eights, game: 'goFish', cardRules });
+			expect((await game.getLobbyState('fishRules', 'type-2', noop)).cardRules).toBeUndefined();
 		});
 
 		it('says the party is full to a ninth player', async () => {

@@ -5,6 +5,8 @@ const FACES: Record<string, string> = { T: '10', J: 'jack', Q: 'queen', K: 'king
 
 export const suitOf = (card: PlayingCardID) => card[0] as Suit;
 export const rankName = (card: PlayingCardID) => FACES[card[1]] ?? card[1];
+export const RANKS = [...'23456789TJQKA'];
+export const rankPlural = (rank: string) => `${FACES[rank] ?? rank}s`;
 export const cardName = (card: PlayingCardID) => `${rankName(card)} of ${SUIT_NAMES[suitOf(card)]}`;
 
 // Drawn rather than typed: phones show the suit characters as colored emoji.

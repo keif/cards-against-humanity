@@ -198,7 +198,8 @@ export const getLobbyState = async (partyCode: string, sessionID: string, cb: Ca
             id: deckID,
             title: deckTitle,
             only: existingGame.gameConfig.deckOnly === true
-        }
+        },
+        cardRules: existingGame.gameConfig.cardRules
     };
 };
 

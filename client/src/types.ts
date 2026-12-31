@@ -26,6 +26,7 @@ export interface LobbyStateResponse {
 	notice?: string; // e.g. who was removed
 	removed?: boolean; // the host removed this player from the party
 	deck?: PartyDeck; // the player-made deck in play
+	cardRules?: CardRules; // Crazy Eights only
 }
 
 // Player-made decks
@@ -180,7 +181,7 @@ export type GameType = 'prompts' | 'crazyEights' | 'goFish';
 // path is where the game's screen lives, before the party code.
 export const GAMES: Record<GameType, { name: string; description: string; minPlayers: number; path: string }> = {
 	prompts: { name: 'Phucking Cards', description: 'The original. Answer the prompt, and the judge picks a winner. 3 or more players.', minPlayers: 3, path: '' },
-	crazyEights: { name: 'Crazy Eights', description: 'Match the suit or rank, and 8s are wild. First to 100 points. 2 to 8 players.', minPlayers: 2, path: '/eights' },
+	crazyEights: { name: 'Crazy Eights', description: 'Match the suit or rank until your cards are gone. Play it as is or change the rules. 2 to 8 players.', minPlayers: 2, path: '/eights' },
 	goFish: { name: 'Go Fish', description: 'Ask each other for cards to make books, all four of a rank. Most books wins. 2 to 6 players.', minPlayers: 2, path: '/fish' },
 };
 
@@ -188,6 +189,16 @@ export const GAMES: Record<GameType, { name: string; description: string; minPla
 export type Suit = 'C' | 'D' | 'H' | 'S';
 export type PlayingCardID = string; // suit then rank: 'H8', 'ST'
 export type EightsMove = { type: 'play'; card: PlayingCardID; suit?: Suit } | { type: 'draw' } | { type: 'pass' };
+
+// What a rank can do besides match. Limits and checks are in the server's rules.ts.
+export type Power = 'wild' | 'skip' | 'reverse' | 'drawTwo';
+export interface CardRules {
+	powers: { [rank: string]: Power }; // by the second character of a card; the rest do nothing special
+	handSize?: number; // absent for the usual 5, or 7 with two players
+	maxDraws: number; // in one turn
+	playTo: number; // points that win the game; 1 means one round
+}
+export const DEFAULT_CARD_RULES: CardRules = { powers: { 8: 'wild' }, maxDraws: 5, playTo: 100 };
 
 export interface EightsState {
 	gameNum: number;
@@ -197,9 +208,11 @@ export interface EightsState {
 	hand: PlayingCardID[]; // empty for someone waiting to be dealt in
 	players: { pID: number; name: string; score: number; cardCount: number; inRound: boolean }[]; // in turn order
 	topCard: PlayingCardID;
-	suit: Suit; // the suit to match: differs from the top card's after an 8
+	suit: Suit; // the suit to match: differs from the top card's after a wild card
 	turn: number; // pID
 	legal: { cards: PlayingCardID[]; draw: boolean; pass: boolean }; // what this player may do now
+	lastPlay: { player: number; card: PlayingCardID; missed?: number; drew?: number } | null; // player and missed are pIDs
+	rules: CardRules;
 	drawPileCount: number;
 	timeLeft: number; // seconds
 	notice?: string;
@@ -251,6 +264,7 @@ export interface GameConfig {
 	packs?: string[]; // card packs dealt; Base is always included (see CARD_PACKS)
 	deckID?: string; // a player-made deck to deal as well
 	deckOnly?: boolean; // deal only that deck, with no packs
+	cardRules?: CardRules; // Crazy Eights only
 	enabledRules: {
 		rebootingTheUniverse: boolean; // Discard hand and draw new cards
 		packingHeat: boolean; // Draw extra card before multi-choice cards
