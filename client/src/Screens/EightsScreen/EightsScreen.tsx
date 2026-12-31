@@ -7,18 +7,20 @@ import PlayingCard, { cardName, rankName, SUIT_NAMES, SuitIcon } from '@/compone
 import { Table } from '@/components/Table/Table';
 import { ghostButton, Notices, paperButton, PlayAgain, TurnGameTable } from '@/components/TurnGame/TurnGame';
 import { EightsMove, EightsState, GAMES, PlayingCardID, Suit } from '@/types';
+import { describeLastPlay, describeRules, goalText, POWER_EFFECTS } from '@/utils/cardRules';
 import { useTurnGame } from '@/utils/useTurnGame';
 
 const SUITS = Object.keys(SUIT_NAMES) as Suit[];
 const { minPlayers } = GAMES.crazyEights;
-const isEight = (card: PlayingCardID) => card[1] === '8';
+const isWild = (card: PlayingCardID, { rules }: EightsState) => rules.powers[card[1]] === 'wild';
 
 const nameOf = (state: EightsState, pID: number | null) => state.players.find(player => player.pID === pID)?.name;
 
-const toMatch = ({ topCard, suit }: EightsState): string => {
-	if (isEight(topCard)) return `Match ${SUIT_NAMES[suit]}`;
+const toMatch = (state: EightsState): string => {
+	const { topCard, suit } = state;
+	if (isWild(topCard, state)) return `Match ${SUIT_NAMES[suit]}`;
 	const rank = rankName(topCard);
-	return `Match ${SUIT_NAMES[suit]} or ${rank === 'ace' ? 'an' : 'a'} ${rank}`;
+	return `Match ${SUIT_NAMES[suit]} or ${rank === 'ace' || rank === '8' ? 'an' : 'a'} ${rank}`;
 };
 
 // Whose move it is, in words.
@@ -39,6 +41,13 @@ const resultLine = (state: EightsState): string => {
 	const player = state.players.find(({ pID }) => pID === winner);
 	if (!player) return 'The round is over.'; // the host has removed them since
 	return player.cardCount === 0 ? `${player.name} went out for ${points} points.` : `${player.name} had the lowest hand, for ${points} points.`;
+};
+
+// In the order they play after this player, then anyone waiting to be dealt in. A reverse turns it round.
+const othersInOrder = ({ players, me }: EightsState) => {
+	const mine = players.findIndex(player => player.pID === me);
+	const others = [...players.slice(mine + 1), ...players.slice(0, mine)];
+	return [...others.filter(player => player.inRound), ...others.filter(player => !player.inRound)];
 };
 
 const EightsScreen = () => {
@@ -69,7 +78,11 @@ const EightsScreen = () => {
 	const myTurn = !result && state.turn === me;
 	const gameOver = state.gameWinner !== null;
 	const chosen = selected && legal.cards.includes(selected) ? selected : null;
-	const needsSuit = chosen !== null && isEight(chosen) && hand.length > 1; // nobody follows the last card
+	const needsSuit = chosen !== null && isWild(chosen, state) && hand.length > 1; // nobody follows the last card
+
+	const effect = chosen && POWER_EFFECTS[state.rules.powers[chosen[1]]];
+	const lastPlay = describeLastPlay(state);
+	const goal = goalText(state.winningScore);
 
 	const move = (sent: EightsMove) => {
 		setRefusal(null);
@@ -98,8 +111,8 @@ const EightsScreen = () => {
 			setRefusal={setRefusal}
 		>
 			<section className="flex-1 flex flex-col items-center justify-evenly gap-4 py-4" aria-label="Table">
-				<ul className="m-0 px-4 list-none flex flex-wrap justify-center gap-2" aria-label="Other players">
-					{players.filter(player => player.pID !== me).map(player => (
+				<ul className="m-0 px-4 list-none flex flex-wrap justify-center gap-2" aria-label="Other players, in playing order">
+					{othersInOrder(state).map(player => (
 						<li key={player.pID} className={`max-w-full flex items-baseline gap-2 rounded-lg border bg-table-raised ${players.length > 5 ? 'px-2 py-1 text-sm' : 'px-3 py-2'} ${!result && state.turn === player.pID ? 'border-riso-yellow' : 'border-table-line'}`}>
 							<span className="min-w-0 font-bold break-words">{player.name}</span>
 							<span className="shrink-0 text-sm text-muted">
@@ -117,7 +130,7 @@ const EightsScreen = () => {
 						) : (
 							<Button className="mx-auto" text="Next round" onClick={() => { setRefusal(null); eightsNextRound(partyCode, state.moveNum); }} />
 						)}
-						<ol className="m-0 mt-6 p-0 list-none text-left" aria-label={`Scores, first to ${state.winningScore}`}>
+						<ol className="m-0 mt-6 p-0 list-none text-left" aria-label={`Scores. ${goal}`}>
 							{[...players].sort((a, b) => b.score - a.score).map(player => (
 								<li key={player.pID} className="flex justify-between gap-4 py-2 border-b border-table-line">
 									<span className="min-w-0 break-words">{player.name}</span>
@@ -125,7 +138,7 @@ const EightsScreen = () => {
 								</li>
 							))}
 						</ol>
-						<p className="m-0 mt-2 text-sm text-muted">First to {state.winningScore} wins.</p>
+						<p className="m-0 mt-2 text-sm text-muted">{goal}</p>
 					</div>
 				) : (
 					<div className="flex flex-col items-center gap-4">
@@ -155,7 +168,9 @@ const EightsScreen = () => {
 			{!result && (
 				<section className="[@media(min-height:600px)]:sticky bottom-0 border-t-2 border-table-line bg-table-raised pb-4" aria-label="Your hand">
 					{notices}
+					{lastPlay && <p role="status" className="m-0 px-4 pt-3 text-center text-sm break-words">{lastPlay}</p>}
 					<p role="status" className="m-0 px-4 pt-4 text-center font-bold break-words">{statusLine(state)}</p>
+					{effect && <p role="status" className="m-0 px-4 pt-1 text-center text-sm">{effect}</p>}
 					<div className="overflow-x-auto snap-x">
 						<ul ref={handRef} className="m-0 mx-auto px-4 pt-6 pb-4 list-none flex gap-2 w-max">
 							{hand.map(card => {
@@ -182,7 +197,7 @@ const EightsScreen = () => {
 					<div className="px-4 max-w-md mx-auto">
 						{needsSuit ? (
 							<div role="group" aria-labelledby="suit-choice">
-								<p id="suit-choice" className="m-0 mb-2 text-center font-bold">Play the 8 and change the suit to</p>
+								<p id="suit-choice" className="m-0 mb-2 text-center font-bold">Play the {rankName(chosen)} and change the suit to</p>
 								<div className="grid grid-cols-2 gap-2">
 									{SUITS.map(suit => (
 										<button key={suit} type="button" onClick={() => move({ type: 'play', card: chosen, suit })} className={paperButton}>
@@ -203,6 +218,10 @@ const EightsScreen = () => {
 					</div>
 				</section>
 			)}
+			<details className="px-4 text-sm">
+				<summary className="flex items-center justify-center min-h-[48px] font-bold text-muted underline underline-offset-4 cursor-pointer hover:text-paper">Rules</summary>
+				<ul className="m-0 mx-auto pl-5 pb-4 w-fit max-w-md space-y-1">{describeRules(state.rules).map(rule => <li key={rule}>{rule}</li>)}</ul>
+			</details>
 		</TurnGameTable>
 	);
 };

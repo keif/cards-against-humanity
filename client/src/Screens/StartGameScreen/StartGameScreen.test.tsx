@@ -4,7 +4,7 @@ import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { DEFAULT_GAME_CONFIG, type LobbyStateResponse } from '@/types';
+import { DEFAULT_CARD_RULES, DEFAULT_GAME_CONFIG, type LobbyStateResponse } from '@/types';
 
 // Capture the lobby callback so tests can replay server broadcasts.
 let lobbyCallback: ((response: LobbyStateResponse) => void) | undefined;
@@ -481,6 +481,56 @@ describe('StartGameScreen game choice', () => {
 		broadcast(eightsLobby({ game, currentPlayer: { name: 'Bob', pID: 1 } }));
 		act(() => rulesIgnoredHandler?.());
 		expect(!!screen.queryByText("Someone else joined first, so their game applies. Yours wasn't used.")).toBe(told);
+	});
+
+	describe('changing the Crazy Eights rules', () => {
+		const changed = { ...DEFAULT_CARD_RULES, powers: { 8: 'wild', J: 'skip' } } as const;
+		const pickSkip = async () => {
+			renderLobby();
+			broadcast({ currentPlayer: null, players: [] });
+			await userEvent.click(screen.getByRole('radio', { name: /Crazy Eights/ }));
+			await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Skip card' }), 'Jacks');
+		};
+
+		it('says what they mean before joining, and sends them with the join', async () => {
+			await pickSkip();
+			expect(screen.getByText(/Jacks skip the next player\./)).toBeInTheDocument();
+			await userEvent.type(screen.getByPlaceholderText('Enter Name Here'), 'Alice');
+			await userEvent.click(screen.getByRole('button', { name: 'Join party' }));
+			expect(joinParty).toHaveBeenCalledWith(expect.objectContaining({ gameConfig: expect.objectContaining({ game: 'crazyEights', cardRules: changed }) }));
+		});
+
+		it('is only offered for Crazy Eights, to the first player', async () => {
+			await pickSkip();
+			await userEvent.click(screen.getByRole('radio', { name: /Go Fish/ }));
+			expect(screen.queryByRole('combobox', { name: 'Skip card' })).toBeNull();
+			await userEvent.type(screen.getByPlaceholderText('Enter Name Here'), 'Alice');
+			await userEvent.click(screen.getByRole('button', { name: 'Join party' }));
+			expect(joinParty.mock.lastCall![0].gameConfig).not.toHaveProperty('cardRules');
+			broadcast(eightsLobby({ cardRules: changed }));
+			expect(screen.queryByRole('combobox', { name: 'Skip card' })).toBeNull();
+		});
+
+		it('shows the party\'s rules to everyone else in the lobby', () => {
+			renderLobby();
+			broadcast(eightsLobby({ currentPlayer: null, cardRules: changed }));
+			expect(screen.getByText(/Jacks skip the next player\./)).toBeInTheDocument();
+		});
+
+		it('says so when someone else got in first with the same game', async () => {
+			await pickSkip();
+			broadcast(eightsLobby({ currentPlayer: { name: 'Bob', pID: 1 }, cardRules: DEFAULT_CARD_RULES }));
+			act(() => rulesIgnoredHandler?.());
+			expect(screen.getByText('Someone else joined first, so their rules apply. Yours weren\'t used.')).toBeInTheDocument();
+		});
+
+		it('counts the start as one with changed rules, and nothing about them', async () => {
+			renderLobby();
+			broadcast(eightsLobby({ cardRules: changed }));
+			await userEvent.click(screen.getByRole('button', { name: 'Start the game' }));
+			act(() => gameStartedHandler?.({ partyCode: 'qaround1' }));
+			expect(trackEvent).toHaveBeenCalledWith('game_started', { game: 'crazyEights', players: 2, deck: 'none', rules: 'changed' });
+		});
 	});
 
 	it('starts with 2 players, without a TV link', () => {

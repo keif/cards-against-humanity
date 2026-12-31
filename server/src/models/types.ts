@@ -56,6 +56,7 @@ export interface LobbyInterface {
     notice?: string; // e.g. who was removed
     removed?: boolean; // the host removed the requesting player from this party
     deck?: { id: string; title: string; only: boolean }; // the player-made deck in play
+    cardRules?: CardRules; // Crazy Eights only
 }
 
 export interface RoundInterface {

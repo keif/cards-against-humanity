@@ -106,6 +106,18 @@ const HowToPlayScreen: React.FC = () => {
 					<li>If a round gets stuck, the lowest hand wins it</li>
 					<li>First to 100 points wins</li>
 				</ul>
+				<h3 className="text-2xl font-bold mb-3">Make it your own</h3>
+				<p className="text-lg leading-relaxed mb-4">
+					Before joining, the first person can open "Change the rules" in the lobby. Everyone sees the rules there, and again under "Rules" during the game.
+				</p>
+				<ul className="list-disc pl-6 mb-4 space-y-2 text-lg">
+					<li><strong>Wild:</strong> goes on anything, and you choose the next suit. Pick up to two ranks, or none</li>
+					<li><strong>Skip:</strong> the next player misses their turn. Up to two ranks</li>
+					<li><strong>Reverse:</strong> play changes direction. With two players, you go again. Up to two ranks</li>
+					<li><strong>Draw two:</strong> the next player draws two cards and misses their turn. One rank</li>
+					<li>You can also change how many cards are dealt, how many you can draw in a turn, and the score to play to</li>
+					<li>Left in someone's hand, a wild card is worth 50 points, and a skip, reverse or draw two is worth 20</li>
+				</ul>
 			</section>
 
 			<section className="mb-8">
