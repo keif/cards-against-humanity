@@ -1,4 +1,5 @@
 import { DEFAULT_GAME_CONFIG, GAME_TYPES, GameConfig, GameType } from '@/models/types';
+import { parseCardRules } from '@/games/crazyEights/rules';
 import { isDeckID } from '@/services/deckService';
 import logger from '@/utils/logger';
 
@@ -55,9 +56,11 @@ export const normalizeGameConfig = (config: GameConfig | undefined, partyCode?: 
 	const deckID = isDeckID(config.deckID) ? config.deckID : undefined;
 	const deckOnly = deckID !== undefined && config.deckOnly === true;
 
+	const game = isGameType(config.game) ? config.game : DEFAULT_GAME_CONFIG.game;
+
 	return {
 		...config,
-		game: isGameType(config.game) ? config.game : DEFAULT_GAME_CONFIG.game,
+		game,
 		winningScore: wholeNumberIn(config.winningScore, 1, 50, DEFAULT_GAME_CONFIG.winningScore),
 		handSize: wholeNumberIn(config.handSize, 5, 20, DEFAULT_GAME_CONFIG.handSize),
 		// null is an explicit "No Timer"; anything else that isn't a sane length gets the server default.
@@ -66,6 +69,7 @@ export const normalizeGameConfig = (config: GameConfig | undefined, partyCode?: 
 		packs: deckOnly ? [] : normalizePacks(config.packs),
 		deckID,
 		deckOnly: deckOnly || undefined,
+		cardRules: game === 'crazyEights' ? parseCardRules(config.cardRules) : undefined,
 	};
 };
 

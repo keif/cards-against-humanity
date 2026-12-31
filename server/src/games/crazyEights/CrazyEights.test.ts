@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GAME_CONFIG, GameConfig } from '@/models/types';
-import CrazyEights, { STALE_MOVE, TURN_SECONDS, WINNING_SCORE } from './CrazyEights';
-import { EightsRound } from './rules';
+import CrazyEights, { STALE_MOVE, TURN_SECONDS } from './CrazyEights';
+import { CardRules, DEFAULT_RULES, EightsRound } from './rules';
 import savedMidTurn from './testdata/save-v1.json';
 
+const WINNING_SCORE = 100;
 const config: GameConfig = { ...DEFAULT_GAME_CONFIG, game: 'crazyEights' };
 
 // A round where Alice (0) can play H5 or the 8, and nobody is about to go out.
@@ -209,6 +210,63 @@ describe('CrazyEights', () => {
 		});
 	});
 
+	describe('with changed rules', () => {
+		const withRules = (cardRules: CardRules, count = 3) => {
+			const party = new CrazyEights('EIGHTS', notify, { ...config, cardRules });
+			for (let i = 0; i < count; i++) party.addNewPlayer(`P${i}`, `s${i}`);
+			party.start();
+			return party;
+		};
+		const skipper: CardRules = { ...DEFAULT_RULES, powers: { 5: 'skip', 3: 'reverse' }, handSize: 3, playTo: 1 };
+
+		it('deals by them, sends them to everyone and tells the table what a card did', () => {
+			const party = withRules(skipper);
+			expect(view(party).hand).toHaveLength(3);
+			expect(view(party).rules).toEqual(skipper);
+			party.round = { ...table, rules: skipper };
+			expect(view(party).lastPlay).toBeNull();
+			move(party, 's0', { type: 'play', card: 'H5' });
+			expect(view(party, 's1')).toMatchObject({ turn: 2, lastPlay: { player: 0, card: 'H5', missed: 1 } });
+		});
+
+		it('lists players in turn order, which a reverse turns round', () => {
+			const party = withRules(skipper);
+			party.addNewPlayer('Late', 's3');
+			party.round = { ...table, rules: skipper, hands: { ...table.hands, 0: ['H3', 'C9'] }, top: 'H4' };
+			move(party, 's0', { type: 'play', card: 'H3' });
+			expect(view(party).players.map(p => p.pID)).toEqual([2, 1, 0, 3]);
+			expect(view(party).turn).toBe(2);
+		});
+
+		it('ends the game after one round when that is the rule, but plays on after a tie', () => {
+			const party = withRules(skipper);
+			party.round = { ...table, rules: skipper, turnsPlayed: 199, hands: { 0: ['H7', 'D9'], 1: ['D2'], 2: ['S2'] } };
+			move(party, 's0', { type: 'play', card: 'H7' });
+			expect(view(party)).toMatchObject({ gameWinner: null, winningScore: 1 });
+			expect(party.nextRound('s0', view(party).moveNum)).toBeNull();
+			party.round = { ...table, rules: skipper, ...goOut };
+			move(party, 's0', { type: 'play', card: 'H5' });
+			expect(view(party).gameWinner).toBe(0);
+		});
+
+		it('seats five at most when dealing seven', () => {
+			const party = withRules({ ...DEFAULT_RULES, handSize: 7 }, 6);
+			expect(Object.keys(party.players)).toHaveLength(5);
+			expect(view(party).hand).toHaveLength(7);
+		});
+
+		it('keeps them across a restart', () => {
+			const party = withRules(skipper);
+			const restored = CrazyEights.fromSnapshot(JSON.parse(JSON.stringify(party.toSnapshot())), notify);
+			expect(view(restored)).toEqual(view(party));
+			expect(view(restored).rules).toEqual(skipper);
+		});
+
+		it('plays Crazy Eights when the rules sent are not allowed', () => {
+			expect(view(withRules({ powers: { 8: 'steal' } } as unknown as CardRules)).rules).toEqual(DEFAULT_RULES);
+		});
+	});
+
 	describe('the turn timer', () => {
 		it('draws a card for a player who runs out of time, ends their turn and tells the party', () => {
 			const party = playing();
@@ -399,6 +457,7 @@ describe('CrazyEights', () => {
 			const restored = CrazyEights.fromSnapshot(save, notify);
 			expect(JSON.parse(JSON.stringify(restored.toSnapshot()))).toEqual(savedMidTurn);
 			expect(view(restored)).toMatchObject({ roundNum: 1, moveNum: 3, turn: 0, hand: ['H5', 'C8', 'C9', 'CJ'], timeLeft: TURN_SECONDS });
+			expect(view(restored)).toMatchObject({ rules: DEFAULT_RULES, winningScore: WINNING_SCORE, lastPlay: null });
 			expect(restored.wasRemoved('s3')).toBe(true);
 			expect(move(restored, 's0', { type: 'play', card: 'H5' })).toBeNull();
 			expect(view(restored).turn).toBe(1);
