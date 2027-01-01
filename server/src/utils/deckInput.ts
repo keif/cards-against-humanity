@@ -1,4 +1,5 @@
 import { displayLength, MAX_COMMUNITY_ANSWER_LENGTH, MAX_COMMUNITY_PROMPT_LENGTH } from '@/services/cardService';
+import { cleanLine } from '@/utils/cleanLine';
 
 export const MAX_DECK_TITLE_LENGTH = 60;
 export const MAX_DECK_CARDS = 300;
@@ -18,12 +19,6 @@ export interface DeckReport {
 }
 
 type Parsed<T> = { value: T; error?: undefined } | { value?: undefined; error: string };
-
-// One line of text: zero-width spaces (word breaks in Thai and others) and text-direction overrides
-// are invisible, so they go; control characters become spaces, then runs of spaces collapse.
-// Joiners stay, since emoji and some scripts need them.
-const cleanLine = (text: string): string =>
-	text.replace(/[\u200b\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\p{Cc}\s]+/gu, ' ').trim();
 
 // Errors name the line as the player typed it, so blank lines still count.
 const parseCards = (raw: unknown, cardType: 'A' | 'Q'): Parsed<string[]> => {

@@ -2,6 +2,11 @@ import { RoundInterface } from "@/Screens/PlayerSelectionScreen/PlayerSelectionS
 import type { Socket } from "socket.io-client";
 import {
 	LobbyStateResponse,
+	PublicGameState,
+	EightsState,
+	EightsMove,
+	FishAsk,
+	FishState,
 	CommunityCardsResponse,
 	VoteType,
 	VoteStats,
@@ -82,9 +87,14 @@ async function initializeSocketConnection() {
 	// Initialize session first
 	await initializeSession();
 
-	// Configure socket with credentials to enable cookie-based sessions
+	// Websocket first. The session cookie is already set by initializeSession, and the websocket
+	// handshake sends it. Starting on polling and upgrading has a client-library race: if the
+	// websocket closes mid-upgrade (server upgradeTimeout, 10s, on a slow network), engine.io-client
+	// stays "upgrading", holds every outgoing message and stops polling, so the game freezes until
+	// the ping timeout (about 85s). tryAllTransports falls back to polling when websockets are blocked.
 	realSocket = openSocket(SERVER_URL, {
-		transports: ['polling', 'websocket'], // Start with polling to establish session, then upgrade to websocket
+		transports: ['websocket', 'polling'],
+		tryAllTransports: true,
 		withCredentials: true, // Enable sending cookies
 		autoConnect: true
 	});
@@ -101,6 +111,14 @@ async function initializeSocketConnection() {
 
 	realSocket.on("connect_error", (err: Error) => {
 		console.error('❌ Connection error:', err.message);
+		// tryAllTransports only falls back when the websocket errors. A websocket that hangs (some
+		// proxies hold the Upgrade request) ends in the connect timeout instead, and every retry
+		// would try websocket again, so retry on polling alone. Not polling-then-upgrade: the upgrade is
+		// the step that can freeze, and a network slow enough to time out is where it does. A server
+		// that is down errors rather than timing out, so a deploy doesn't move everyone to polling.
+		if (err.message === 'timeout' && realSocket) {
+			realSocket.io.opts.transports = ['polling'];
+		}
 	});
 
 	realSocket.on("disconnect", (reason: string) => {
@@ -204,6 +222,52 @@ export function onGameStarted(cb: (data: { partyCode: string }) => void) {
 
 export function offGameStarted() {
 	socket.off('gameStarted');
+}
+
+// TvScreen: follow a party without a seat. Refetches whenever the party changes, and after a
+// reconnect. Returns a function that stops watching.
+export function watchParty(partyCode: string, cb: (state: PublicGameState) => void): () => void {
+	const ask = () => socket.emit('watchParty', partyCode);
+	socket.on('watchParty', cb);
+	const events = ['newGameState', 'newLobbyState', 'gameStarted'];
+	events.forEach(event => socket.on(event, ask));
+	const stopResync = onResync(ask);
+	ask();
+	return () => {
+		socket.off('watchParty', cb);
+		events.forEach(event => socket.off(event, ask));
+		stopResync();
+	};
+}
+
+// Turn-based games: refetches whenever the game changes, and after a reconnect. Null means no round
+// for this player. Returns a function that stops listening.
+const watchTurnGame = <State>(event: string) => (partyCode: string, cb: (state: State | null) => void): () => void => {
+	const ask = () => socket.emit(event, partyCode);
+	socket.on(event, cb);
+	socket.on('newGameState', ask);
+	const stopResync = onResync(ask);
+	ask();
+	return () => {
+		socket.off(event, cb);
+		socket.off('newGameState', ask);
+		stopResync();
+	};
+};
+export const watchEights = watchTurnGame<EightsState>('getEightsState');
+export const watchFish = watchTurnGame<FishState>('getFishState');
+
+// moveNum is from the state the player was looking at, so a double tap counts once.
+export function eightsMove(partyCode: string, moveNum: number, move: EightsMove) {
+	socket.emit('eightsMove', partyCode, moveNum, move);
+}
+
+export function eightsNextRound(partyCode: string, moveNum: number) {
+	socket.emit('eightsNextRound', partyCode, moveNum);
+}
+
+export function fishAsk(partyCode: string, moveNum: number, ask: FishAsk) {
+	socket.emit('fishAsk', partyCode, moveNum, ask);
 }
 
 // PlayerSelectionScreen

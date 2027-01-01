@@ -169,7 +169,7 @@ components:
 - **Atkinson Hyperlegible Next** (Google Fonts, OFL, `wght` 200-800): body, UI, buttons, status lines, docs. Chosen for people reading half-distracted in low light. All three independent design proposals converged on this family.
 - **Atkinson Hyperlegible Mono** (Google Fonts, OFL): party codes, scores, timers, card numbers. It separates `I/1/l` and `O/0`, which matters when someone reads a code out loud.
 - **Loading:** self-hosted through Fontsource (`@fontsource-variable/bricolage-grotesque/standard.css` for all three axes, plus `@fontsource-variable/atkinson-hyperlegible-next` and `-mono`), imported in `client/src/index.tsx`. Family names carry a ` Variable` suffix. Never load fonts from a third-party CDN: the privacy policy promises no sharing with third parties.
-- **Scale:** display 48-92px, h2 32-48px, h3 22px, card 20px (17px small), body 16-19px, label 14px, fine print 13px. Each level is at least one clear step apart. Display never goes past 92px.
+- **Scale:** display 48-92px, h2 32-48px, h3 22px, card 20px (17px small), body 16-19px, label 14px, fine print 13px. Each level is at least one clear step apart. Display never goes past 92px, except on the TV view (see below).
 - Inter is removed. It was declared but never loaded, so production has been rendering system fallbacks.
 
 ## Layout
@@ -197,6 +197,8 @@ components:
 
 - **Prompt card:** `primary` fill, `ink` text, a `PHUCKING CARDS` wordmark and a mono `Nº` card number in the footer at 70% opacity. Multi-answer prompts show an `ink` badge with "PICK 2" in `accent`.
 - **Answer card:** `paper` fill, the same footer. Selected state: `primary` outline, a 3px offset, a 14px lift and a numbered pink counter, so selection reads without color. Hover lifts 4px (pointer devices only). Disabled cards drop to 45% opacity with `cursor: not-allowed`.
+- **Playing card (Crazy Eights, Go Fish):** `paper` fill, `ink` rank and one large suit symbol, for all four suits. Suits are told apart by shape and named in words, never by color. Symbols are drawn as SVG, because phones show the characters as colored emoji. Selected and disabled states match the answer card. In Go Fish a tap picks a rank, so every card of it lifts together, and the picked player gets the same `primary` outline.
+- **Changed card rules (Crazy Eights):** cards keep their plain rank and suit, whatever they do. What a card does is said in words: before it's played, after it lands, and in the rules list. The other players are listed in the order they play, so a reverse turns the list round. A game's name is plain text a player typed: it breaks long words, and never replaces the name Crazy Eights without saying so.
 - **Long text:** card copy never truncates. Answer size steps down by length (`answerTextSize` in `Card.tsx`), with thresholds measured against the whole deck: on phones 17px up to 57 characters, 14px up to 105, 12px beyond. Every current card fits, so no expanded reading view is needed; remeasure when the deck changes.
 - **Buttons:** primary / secondary (paper) / ghost (bordered). Every button has a `focus-visible` 3px `focus` ring at a 2px offset, a 2px press translate, and a 45% disabled state. Labels name the outcome: "Start a party", "Play this card", "Copy invite link". Never "Submit" or "Get started".
 - **Party-code field:** mono, 0.14em tracking, with an attached "Join" button. Never change the case: codes are case-sensitive and up to 20 characters (`parsePartyCode`). Accept a pasted invite link too. The error state shows a "NOPE" tag with a plain sentence.
@@ -204,6 +206,26 @@ components:
 - **Status line:** always says whose move it is, in words, with the mono countdown in `accent`.
 - **Content warning:** a full "Warnings & side effects" insert in the game's voice, with a 2px `ink` border on paper. Never a yellow alert box.
 - **Empty, loading and error states:** "Waiting for 2 more people" with the invite link; "Reconnecting. Your hand is safe."; never a spinner without words.
+
+## TV view
+
+`/tv/<code>` is a shared screen for the room: a laptop or tablet on a TV over HDMI or AirPlay, read from a couch about 3 meters away. Nobody touches it, so it has no buttons and no focus states.
+
+- **Size:** sized in `vw` with `clamp()` floors, laid out for 1920x1080 and still readable at 1280x720. Nothing scrolls.
+- **Display cap:** the party code in the lobby goes up to 200px and headlines up to 100px. The 92px cap is for phones and desktops, not a screen across the room.
+- **Cards:** `TvCard` and `TvPrompt` in `Screens/TvScreen/TvCard.tsx`, in the same inks as `Card.tsx`. A Pick 2 or 3 answer is one paper card with numbered lines. While judging, the prompt is a short strip so the answers get the height. Answer text is about 36px for up to 6 answers, 27px up to 12 and 22px beyond (at 1080p); if long answers still run off the screen it steps down again, to 16px at the smallest. Measured at 1080p: 19 real Pick 2 answers fit at 22px, and so do 19 Pick 1 answers that are all the longest card in the deck. Card text shows as plain text.
+- **Privacy:** it only shows what every player already sees. No hands, no answer text until judging, no names on answers until the winner.
+- **Words:** the reconnect banner says "Reconnecting to the game." (there is no hand to keep safe). The party code keeps its case, as everywhere else.
+- **Motion:** the winner reveal is the same authored moment as on phones, and reduced motion still removes it.
+
+### Apple TV app
+
+`tvos/` draws the same table natively, with the same words, inks and card layouts. What differs:
+
+- **Size:** tvOS always lays out at 1920x1080, so sizes are fixed points inside its safe area. `FittingText` picks the largest size that fits. While judging that's up to 56pt for 6 answers or fewer, 36pt up to 12 and 24pt beyond, down to 16pt at the smallest.
+- **Focus:** the start and not-found screens have buttons, driven by the remote. The focused button grows 5% and gets an `accent` ring, because `focus` blue doesn't show on the blue table. This is the one use of `accent` that isn't a person.
+- **QR code:** black on white, not ink on paper. Scanners need the contrast from across a room.
+- **Hero:** the start screen has the marketing hero's tilted cards. Cards in a game never tilt.
 
 ## Do's and Don'ts
 
@@ -233,3 +255,5 @@ components:
 | 2026-11-26 | Move away from black/white Helvetica cards | Every clone wears the original game's trade dress. Owning a color and material differentiates and avoids imitation. |
 | 2026-11-26 | Atkinson Hyperlegible for body/UI/mono | All three independent proposals converged on it. Low-light, distracted reading. General Sans dropped because of inconsistent license reporting. |
 | 2026-11-26 | Adopted from outside voices | Codex: party-code join in the first viewport, real jokes as hero art, thumb-anchored play action. Subagent: card print numbers, content warning as a voiced "side effects" insert. |
+| 2026-12-22 | TV view goes past the 92px display cap | Read from about 3 meters away, the party code and headlines need TV sizes. The cap still holds on phones and desktops. |
+| 2026-12-24 | Playing cards use ink for all four suits | Pink is reserved for prompts and the main action, and a traditional red would be a new color. |

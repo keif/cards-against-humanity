@@ -22,6 +22,11 @@ const ContentPolicyScreen = lazy(() => import('./Screens/ContentPolicyScreen/Con
 const ModerationGuidelinesScreen = lazy(() => import('./Screens/ModerationGuidelinesScreen/ModerationGuidelinesScreen'));
 const LicenseScreen = lazy(() => import('./Screens/LicenseScreen/LicenseScreen'));
 const ProductsScreen = lazy(() => import('./Screens/ProductsScreen/ProductsScreen'));
+const WhatsNewScreen = lazy(() => import('./Screens/WhatsNewScreen/WhatsNewScreen'));
+const EightsScreen = lazy(() => import('./Screens/EightsScreen/EightsScreen'));
+const FishScreen = lazy(() => import('./Screens/FishScreen/FishScreen'));
+const PlayScreen = lazy(() => import('./Screens/PlayScreen/PlayScreen'));
+const TvScreen = lazy(() => import('./Screens/TvScreen/TvScreen'));
 
 // Routing
 export const enum ROUTE_PARAM {
@@ -47,6 +52,11 @@ export const enum ROUTE_PATH {
 	MODERATION_GUIDELINES = '/moderation-guidelines',
 	LICENSE = '/license',
 	PRODUCTS = '/products',
+	WHATS_NEW = '/whats-new',
+	PLAY = '/play',
+	TV = `/tv/:${ROUTE_PARAM.PARTY_CODE}`,
+	CRAZY_EIGHTS = `/eights/:${ROUTE_PARAM.PARTY_CODE}`,
+	GO_FISH = `/fish/:${ROUTE_PARAM.PARTY_CODE}`,
 }
 
 const App = () => {
@@ -125,6 +135,26 @@ const App = () => {
 					<Route
 						path={`${ROUTE_PATH.PRODUCTS}`}
 						element={<ProductsScreen/>}
+					/>
+					<Route
+						path={`${ROUTE_PATH.WHATS_NEW}`}
+						element={<WhatsNewScreen/>}
+					/>
+					<Route
+						path={`${ROUTE_PATH.PLAY}`}
+						element={<PlayScreen/>}
+					/>
+					<Route
+						path={`${ROUTE_PATH.TV}`}
+						element={<TvScreen/>}
+					/>
+					<Route
+						path={`${ROUTE_PATH.CRAZY_EIGHTS}`}
+						element={<EightsScreen/>}
+					/>
+					<Route
+						path={`${ROUTE_PATH.GO_FISH}`}
+						element={<FishScreen/>}
 					/>
 					<Route
 						path={`${ROUTE_PATH.PLAYER_SELECTION}`}

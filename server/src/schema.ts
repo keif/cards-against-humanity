@@ -1,12 +1,20 @@
 import crypto from 'crypto';
 import partition from 'lodash/partition';
 import type Redis from 'ioredis';
-import Game, { type GameSnapshot } from '@/models/Game';
+import CrazyEights, { type EightsState } from '@/games/crazyEights/CrazyEights';
+import GoFish, { type FishState } from '@/games/goFish/GoFish';
+import TurnGame, { MIN_PLAYERS } from '@/models/TurnGame';
+import Game from '@/models/Game';
+import type Party from '@/models/Party';
 import { getDeckService } from '@/services/deckService';
+import { isGameType } from '@/utils/gameConfig';
 import logger from '@/utils/logger';
-import { CallbackType, GameInterface, LobbyInterface, PlayerInterface, PlayerRoundState, GameConfig, DEFAULT_GAME_CONFIG } from "@/models/types";
+import { CallbackType, LobbyInterface, PlayerInterface, PlayerRoundState, PublicGameState, GameConfig, DEFAULT_GAME_CONFIG } from "@/models/types";
 
-let games: { [index: string]: any } = {};
+// Typed as Party, not Game: anything only one game has needs an instanceof check first. These run
+// in async socket handlers, where a call to a missing method would take the whole server down.
+// No prototype, so a code like "constructor" finds nothing rather than a built-in property.
+let games: { [index: string]: Party } = Object.create(null);
 // Party code -> when the idle sweep first found none of its players present. Any player action or
 // state fetch for the party clears it, so play between two sweeps also counts as activity.
 const emptySince = new Map<string, number>();
@@ -48,14 +56,16 @@ export const createPartyCode = (now = Date.now(), randomInt: (max: number) => nu
 export const partyExists = (partyCode: string, now = Date.now()): boolean =>
     !!games[partyCode] || (reservedCodes.get(partyCode) ?? 0) > now;
 
-const createGame = async (partyCode: string, roundLength: number, cb: CallbackType, gameConfig: GameConfig = DEFAULT_GAME_CONFIG): Promise<GameInterface> => {
+const createGame = async (partyCode: string, roundLength: number, cb: CallbackType, gameConfig: GameConfig = DEFAULT_GAME_CONFIG): Promise<Party> => {
     console.log('🎲 Creating game with config:', {
         partyCode,
         rebootingEnabled: gameConfig.enabledRules.rebootingTheUniverse,
         fullConfig: gameConfig
     });
 
-    games[partyCode] = new Game(partyCode, roundLength, cb, gameConfig);
+    if (gameConfig.game === 'crazyEights') games[partyCode] = new CrazyEights(partyCode, cb, gameConfig);
+    else if (gameConfig.game === 'goFish') games[partyCode] = new GoFish(partyCode, cb, gameConfig);
+    else games[partyCode] = new Game(partyCode, roundLength, cb, gameConfig);
     reservedCodes.delete(partyCode);
     if (presentSessions) games[partyCode].setPresenceProvider(presentSessions);
 
@@ -74,14 +84,13 @@ const createGame = async (partyCode: string, roundLength: number, cb: CallbackTy
     console.log('cb:', cb);
     console.log('gameConfig:', gameConfig);
     console.log('games[partyCode].gameConfig:', games[partyCode].gameConfig);
-    console.log('games[partyCode].active:', games[partyCode].active);
     console.log('games[partyCode].partyCode:', games[partyCode].partyCode);
     console.log('games[partyCode].players:', games[partyCode].players);
     console.groupEnd();
     return games[partyCode];
 };
 
-const getGame = async (partyCode: string, cb?: CallbackType, gameConfig?: GameConfig): Promise<GameInterface> => {
+const getGame = async (partyCode: string, cb?: CallbackType, gameConfig?: GameConfig): Promise<Party> => {
     const existingGame = games[partyCode];
     if (existingGame) {
         console.log('🔄 Game exists, returning existing (config preserved):', {
@@ -107,8 +116,10 @@ export const JOIN_DECK_EMPTY_MESSAGE = 'There aren\'t enough answer cards left t
 
 const JOIN_CUSTOM_DECK_EMPTY_MESSAGE = 'This party\'s deck doesn\'t have enough answers to seat another player.';
 
-export const joinRefusedMessage = (partyCode: string): string =>
-    games[partyCode]?.gameConfig.deckOnly ? JOIN_CUSTOM_DECK_EMPTY_MESSAGE : JOIN_DECK_EMPTY_MESSAGE;
+export const joinRefusedMessage = (partyCode: string): string => {
+    if (games[partyCode] instanceof TurnGame) return 'This party is full.';
+    return games[partyCode]?.gameConfig.deckOnly ? JOIN_CUSTOM_DECK_EMPTY_MESSAGE : JOIN_DECK_EMPTY_MESSAGE;
+};
 
 export const JOIN_REMOVED_MESSAGE = 'The host removed you from this party.';
 
@@ -166,6 +177,8 @@ export const getLobbyState = async (partyCode: string, sessionID: string, cb: Ca
     // latest callback that has access to the Socket.IO server instance
     existingGame.setRoundFinishedNotifier(cb);
 
+    const deckTitle = existingGame instanceof Game ? existingGame.deckTitle : undefined;
+    const { deckID } = existingGame.gameConfig;
     const currentPlayer = existingGame.getPlayer(sessionID);
     const hostSessionID: string | null = existingGame.getHostSessionID(connectedSessionIDs);
     const seated = Object.values(existingGame.players) as PlayerInterface[];
@@ -176,15 +189,39 @@ export const getLobbyState = async (partyCode: string, sessionID: string, cb: Ca
         playerIDs: seated.map(player => player.pID),
         currentPlayer: currentPlayer || null,
         started: existingGame.started === true,
+        game: existingGame.gameConfig.game ?? DEFAULT_GAME_CONFIG.game,
         // Same rule startGameAsHost enforces, so only the player who can start sees the button.
         hostName: hostSessionID ? existingGame.players[hostSessionID]?.name ?? null : null,
         isHost: hostSessionID !== null && hostSessionID === sessionID,
         notice: existingGame.lobbyNotice,
-        deck: existingGame.deckTitle === undefined ? undefined : {
-            id: existingGame.gameConfig.deckID,
-            title: existingGame.deckTitle,
+        deck: deckTitle === undefined || deckID === undefined ? undefined : {
+            id: deckID,
+            title: deckTitle,
             only: existingGame.gameConfig.deckOnly === true
-        }
+        },
+        cardRules: existingGame.gameConfig.cardRules
+    };
+};
+
+// For a shared screen (the TV view): the lobby and, once started, the round, as anyone in the
+// room may see them. Read-only: it never seats anyone or counts as activity, so a forgotten TV
+// doesn't keep an abandoned party alive (see sweepIdleGames).
+export const getPublicState = (partyCode: string, connectedSessionIDs?: Set<string>): PublicGameState => {
+    const existingGame = games[partyCode];
+    if (!existingGame) {
+        return { exists: partyExists(partyCode), players: [], hostName: null, started: false, round: null };
+    }
+    const seated = Object.values(existingGame.players) as PlayerInterface[];
+    const hostSessionID: string | null = existingGame.getHostSessionID(connectedSessionIDs);
+    return {
+        exists: true,
+        players: seated.map(player => player.name),
+        hostName: hostSessionID ? existingGame.players[hostSessionID]?.name ?? null : null,
+        started: existingGame.started === true,
+        game: existingGame.gameConfig.game ?? DEFAULT_GAME_CONFIG.game,
+        notice: existingGame.lobbyNotice,
+        deckTitle: existingGame instanceof Game ? existingGame.deckTitle : undefined,
+        round: existingGame instanceof Game ? existingGame.getPublicRoundState(connectedSessionIDs) : null,
     };
 };
 
@@ -195,16 +232,25 @@ export const getPlayerRoundState = async (partyCode: string, sessionID: string, 
         return null;  // Game doesn't exist yet, player needs to join first
     }
     emptySince.delete(partyCode);
-    return existingGame.getPlayerRoundState(sessionID, connectedSessionIDs);
+    return existingGame instanceof Game ? existingGame.getPlayerRoundState(sessionID, connectedSessionIDs) : null;
 };
 
 // In-game actions only act on a party that exists: a party removed for being idle stays gone,
 // rather than coming back as an empty game with default rules the first time a stale tab acts.
-const findGame = (partyCode: string, cb: CallbackType): GameInterface | undefined => {
+const findParty = (partyCode: string, cb: CallbackType): Party | undefined => {
     const found = games[partyCode];
     if (!found) cb(false, 'Game not found');
     else emptySince.delete(partyCode);
     return found;
+};
+
+// For the prompt game's own actions. A stale tab or a made-up message can send one to a party
+// playing something else.
+const findGame = (partyCode: string, cb: CallbackType): Game | undefined => {
+    const found = findParty(partyCode, cb);
+    if (!found || found instanceof Game) return found;
+    cb(false, 'That isn\'t part of this game');
+    return undefined;
 };
 
 export const playCard = async (partyCode: string, cardIDs: number | number[], sessionID: string, cb: CallbackType): Promise<void> => {
@@ -249,25 +295,66 @@ export const endGameWithHaiku = async (partyCode: string, sessionID: string, cb:
     findGame(partyCode, cb)?.endGameWithHaiku(sessionID, cb);
 };
 
+// The party with this code if it's playing that game, or why there isn't one.
+const findPlaying = <T extends Party>(partyCode: string, type: new (...args: any[]) => T): T | string => {
+    const found = games[partyCode];
+    if (!found) return 'Game not found';
+    if (!(found instanceof type)) return 'That isn\'t part of this game';
+    emptySince.delete(partyCode);
+    return found;
+};
+
+export const getEightsState = (partyCode: string, sessionID: string, connectedSessionIDs?: Set<string>): EightsState | null => {
+    const found = findPlaying(partyCode, CrazyEights);
+    return typeof found === 'string' ? null : found.getState(sessionID, connectedSessionIDs);
+};
+
+export const getFishState = (partyCode: string, sessionID: string, connectedSessionIDs?: Set<string>): FishState | null => {
+    const found = findPlaying(partyCode, GoFish);
+    return typeof found === 'string' ? null : found.getState(sessionID, connectedSessionIDs);
+};
+
+// These return why the action was refused, or null once it's done.
+export const playEightsMove = (partyCode: string, sessionID: string, moveNum: unknown, move: unknown): string | null => {
+    const found = findPlaying(partyCode, CrazyEights);
+    return typeof found === 'string' ? found : found.move(sessionID, moveNum, move);
+};
+
+export const nextEightsRound = (partyCode: string, sessionID: string, moveNum: unknown): string | null => {
+    const found = findPlaying(partyCode, CrazyEights);
+    return typeof found === 'string' ? found : found.nextRound(sessionID, moveNum);
+};
+
+export const askForFish = (partyCode: string, sessionID: string, moveNum: unknown, ask: unknown): string | null => {
+    const found = findPlaying(partyCode, GoFish);
+    return typeof found === 'string' ? found : found.ask(sessionID, moveNum, ask);
+};
+
 export const restartGame = async (partyCode: string, sessionID: string, getConnectedSessionIDs: () => Set<string>, cb: CallbackType): Promise<void> => {
-    await findGame(partyCode, cb)?.restartGame(sessionID, cb, getConnectedSessionIDs);
+    await findParty(partyCode, cb)?.restartGame(sessionID, cb, getConnectedSessionIDs);
 };
 
 // Start from the lobby. Only the host (the earliest-seated player still in the party) may start.
 // The start is recorded so getLobbyState can send a player who missed the broadcast (offline at
-// the time) on to the game. Returns false, changing nothing, for anyone else or an unknown party.
+// the time) on to the game. Returns false, changing nothing, for anyone else, an unknown party or a
+// game that needs more players.
 export const startGameAsHost = (partyCode: string, sessionID: string, connectedSessionIDs: Set<string>): boolean => {
     const existingGame = games[partyCode];
     if (!existingGame || existingGame.getHostSessionID(connectedSessionIDs) !== sessionID) return false;
     const { deckID } = existingGame.gameConfig;
     // Once per party: not for a repeated press, or a return to the lobby mid-game.
-    if (deckID && !existingGame.started && existingGame.rounds.length === 0) {
+    if (deckID && existingGame instanceof Game && !existingGame.started && existingGame.rounds.length === 0) {
         getDeckService()?.countPlay(deckID).catch(error =>
             logger.error('Could not count a deck play', { deckID, error: error instanceof Error ? error.message : String(error) }));
     }
-    existingGame.start();
-    return true;
+    return existingGame.start();
 };
+
+// Why startGameAsHost said no. Only the turn-based games refuse their host.
+export const startRefusedMessage = (partyCode: string, sessionID: string, connectedSessionIDs: Set<string>): string =>
+    games[partyCode]?.getHostSessionID(connectedSessionIDs) === sessionID
+        ? `${games[partyCode] instanceof GoFish ? 'Go Fish' : 'Crazy Eights'} needs at least ${MIN_PLAYERS} players`
+        : 'Only the host can start the game';
 
 // After a play or vote: stop waiting on players, voters or a judge who have gone (see
 // Game.checkPresence). Without this, an untimed round with a departed player never ends.
@@ -306,7 +393,7 @@ export const sweepIdleGames = (presentIn: (partyCode: string) => Set<string>, no
         if (since === undefined) {
             emptySince.set(partyCode, now);
         } else if (now - since >= IDLE_GAME_TTL_MS) {
-            clearTimeout(game.roundTimer);
+            clearTimeout(game.roundTimer ?? undefined);
             game.roundTimer = null;
             delete games[partyCode];
             emptySince.delete(partyCode);
@@ -327,7 +414,7 @@ const SAVED_RESERVATION_PREFIX = 'party-reservation:';
 export const saveGames = async (redis: Redis, now = Date.now()): Promise<number> => {
     const codes = Object.keys(games);
     codes.forEach(code => {
-        clearTimeout(games[code].roundTimer);
+        clearTimeout(games[code].roundTimer ?? undefined);
         games[code].roundTimer = null;
     });
     const batch = redis.multi();
@@ -368,7 +455,13 @@ export const restoreGames = async (redis: Redis, notifierFor: (partyCode: string
     const sessionIDs: string[] = [];
     for (const [code, { value }] of await takeSaved(redis, SAVED_GAME_PREFIX)) {
         try {
-            const restored = Game.fromSnapshot(JSON.parse(value) as GameSnapshot, notifierFor(code));
+            const snapshot = JSON.parse(value);
+            // A save without a game type is from before there was a choice. One this version doesn't
+            // know (after a rollback, say) can't be played here, so don't mistake it for ours.
+            const { game: gameType } = snapshot.gameConfig;
+            if (gameType !== undefined && !isGameType(gameType)) throw new Error('Unknown game type');
+            const type = gameType === 'crazyEights' ? CrazyEights : gameType === 'goFish' ? GoFish : Game;
+            const restored: Party = type.fromSnapshot(snapshot, notifierFor(code));
             if (presentSessions) restored.setPresenceProvider(presentSessions);
             games[code] = restored;
             partyCodes.push(code);

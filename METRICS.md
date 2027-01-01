@@ -10,17 +10,18 @@ Analytics runs on our self-hosted Umami at `analytics.fullybakedlabs.com`, throu
 
 Umami's tracker records a page view on load and on every client-side route change. The app never calls `analytics.page()` itself.
 
-Before anything is sent, `window.umamiBeforeSend` (installed in `client/src/index.tsx:13`) rewrites the page URL and the referrer through `cleanUrl` in `client/src/utils/analytics.ts:34-64` (PR #63):
+Before anything is sent, `window.umamiBeforeSend` (installed in `client/src/index.tsx:13`) rewrites the page URL and the referrer through `cleanUrl` in `client/src/utils/analytics.ts:34-65` (PR #63):
 
 | Real path | Recorded as |
 | --- | --- |
 | A static page listed in `STATIC_PATHS` (`/`, `/join`, `/how-to-play`, `/submit-cards`, ...) | the same path |
 | `/join/<code>` (the lobby) | `/join/:code` |
+| `/tv/<code>` (the TV view) | `/tv/:code` |
 | `/decks/<id>` (a deck's page) | `/decks/:id` |
 | `/decks/<id>/edit` | `/decks/:id/edit` |
 | Anything else, including `/<code>` (the game) | `/game/:partyCode` |
 
-Query strings and hashes are dropped from same-site URLs. That matters for deck edit links, which carry the secret edit key after the `#`. External referrers are left as they are. When you add a static route to `ROUTE_PATH` in `client/src/App.tsx`, add it to `STATIC_PATHS` too, or its views will show up as `/game/:partyCode`.
+Query strings and hashes are dropped from same-site URLs. That matters for deck edit links, which carry the secret edit key after the `#`, and for game links (`/play`), which carry the game's name and rules there. External referrers are left as they are. When you add a static route to `ROUTE_PATH` in `client/src/App.tsx`, add it to `STATIC_PATHS` too, or its views will show up as `/game/:partyCode`.
 
 `tagUmamiScript` (`client/src/utils/analytics.ts:67-73`) also sets `data-exclude-search` and `data-exclude-hash` on the tracker script.
 
@@ -38,10 +39,10 @@ All events are sent from the browser through `trackEvent` in `client/src/utils/a
 
 | Event | Fires when | Where | Data |
 | --- | --- | --- | --- |
-| `party_created` | The server returns a new party code after "Start a party" or "Start a party with this deck" | `client/src/Screens/HomeScreen/HeroSection.tsx`, `client/src/Screens/DeckScreen/DeckScreen.tsx` | none |
+| `party_created` | The server returns a new party code after "Start a party", "Start a party with this deck" or "Start a party with this game" | `client/src/Screens/HomeScreen/HeroSection.tsx`, `client/src/Screens/DeckScreen/DeckScreen.tsx`, `client/src/Screens/PlayScreen/PlayScreen.tsx` | none |
 | `deck_created` | The server saves a new deck. Later edits don't count. | `client/src/Screens/DeckEditorScreen/DeckEditorScreen.tsx` | none |
 | `party_joined` | The server confirms a seat after the name form is submitted. Counts the host too, and skips rejoins after a reload. | `client/src/Screens/StartGameScreen/StartGameScreen.tsx:133` | none |
-| `game_started` | The host's client gets `gameStarted` after the host clicked Start | `client/src/Screens/StartGameScreen/StartGameScreen.tsx:91` | `players` (number of players in the lobby), `deck` (`none`, `mixed` with the base game, or `only` a player-made deck) |
+| `game_started` | The host's client gets `gameStarted` after the host clicked Start | `client/src/Screens/StartGameScreen/StartGameScreen.tsx:91` | `players` (number of players in the lobby), `deck` (`none`, `mixed` with the base game, or `only` a player-made deck), `rules` (only when the Crazy Eights rules were changed: `changed` in the lobby, or `shared` from a game link) |
 | `round_judged` | The judge picks a winning card (Card Czar mode) | `client/src/Screens/PlayerSelectionScreen/PlayerSelectionScreen.tsx:560` | none |
 | `round_judged` | The judge locks in a ranking (Serious Business mode) | `client/src/Screens/PlayerSelectionScreen/PlayerSelectionScreen.tsx:824` | none |
 
@@ -121,7 +122,7 @@ Server events need `createServerAnalytics(cfg, { hostname })` wired into the ser
 
 - Party codes, in event data or in URLs. They are short-lived, but anyone holding one can join that game.
 - Player display names, including winner names from `getGameWinners()`.
-- Card text: submitted cards, played answers, haikus, question cards, and the titles and cards of player-made decks.
+- Card text: submitted cards, played answers, haikus, question cards, the titles and cards of player-made decks, and the names of player-made games.
 - Deck ids and edit keys. An id opens the deck, and a key can change or delete it. Parties per deck are counted on the server instead (`decks:plays` in Redis).
 - Card IDs or vote targets that would let someone link a vote to a submission.
 - Session IDs, socket IDs, IP addresses, or anything from cookies or `localStorage`.

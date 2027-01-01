@@ -13,11 +13,15 @@ export const deckSeats = (answers: number): number => Math.floor(answers / ANSWE
 export const playsAlone = (prompts: number, answers: number): boolean =>
 	prompts >= MIN_DECK_PROMPTS && answers >= MIN_DECK_ANSWERS;
 
+// One line of text, tidied the way the server does it (server/src/utils/cleanLine.ts).
+export const cleanLine = (text: string): string =>
+	text.replace(/[\u200b\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\p{Cc}\s]+/gu, ' ').trim();
+
 // How many cards the server will keep. Mirrors its clean-up (server/src/utils/deckInput.ts): blank
 // lines and repeats go, and in prompts any run of underscores is one blank.
 export const countCards = (lines: string, cardType: 'A' | 'Q'): number =>
 	new Set(lines.split('\n').map(line => {
-		const text = line.replace(/[\u200b\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\p{Cc}\s]+/gu, ' ').trim();
+		const text = cleanLine(line);
 		return cardType === 'Q' ? text.replace(/_+/g, '_') : text;
 	}).filter(Boolean)).size;
 

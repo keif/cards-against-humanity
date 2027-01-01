@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GAME_CONFIG, GameConfig } from '@/models/types';
+import { DEFAULT_RULES } from '@/games/crazyEights/rules';
 import logger from '@/utils/logger';
 import fs from 'fs';
 import path from 'path';
@@ -37,6 +38,14 @@ describe('normalizeGameConfig', () => {
 		const sent = withRules({});
 		(sent.enabledRules as Record<string, unknown>).seriousBusiness = 'true';
 		expect(normalizeGameConfig(sent).enabledRules.seriousBusiness).toBe(false);
+	});
+
+	it('checks card rules for Crazy Eights, and drops them for other games', () => {
+		const sent = { ...DEFAULT_GAME_CONFIG, cardRules: { powers: { 9: 'wild' }, maxDraws: 99, extra: true } } as unknown as GameConfig;
+		expect(normalizeGameConfig({ ...sent, game: 'crazyEights' }).cardRules).toEqual({ powers: { 9: 'wild' }, maxDraws: 5, playTo: 100 });
+		expect(normalizeGameConfig({ ...DEFAULT_GAME_CONFIG, game: 'crazyEights' }).cardRules).toEqual(DEFAULT_RULES);
+		expect(normalizeGameConfig(sent).cardRules).toBeUndefined();
+		expect(normalizeGameConfig({ ...sent, game: 'goFish' }).cardRules).toBeUndefined();
 	});
 
 	it('leaves the other rules and settings alone', () => {

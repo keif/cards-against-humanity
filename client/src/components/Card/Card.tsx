@@ -157,7 +157,7 @@ const Card = ({ cardType, className, disableDrag, expansion, id, isSelected, lin
 		const partyCode = window.location.pathname.split('/').filter(Boolean).pop() || '';
 
 		return (
-			<div className={`w-60 h-[330px] max-[380px]:w-48 max-[380px]:h-[264px] rounded-lg p-5 relative z-[1] select-none bg-paper text-ink flex flex-col mx-auto mt-6 -rotate-2 shadow-card ${className}`}>
+			<div className={`w-60 h-[330px] max-[380px]:w-48 max-[380px]:h-[264px] rounded-lg p-5 relative z-[1] select-none bg-paper text-ink flex flex-col mx-auto my-6 shadow-card ${className}`}>
 				<h3 className="m-0 card-text text-[26px] max-[380px]:text-[21px] leading-[1.1]">Invite friends with this party code:</h3>
 				<button
 					type="button"

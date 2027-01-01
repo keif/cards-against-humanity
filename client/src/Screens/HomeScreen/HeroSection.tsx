@@ -112,6 +112,11 @@ const HeroSection: React.FC = () => {
                                 Or make your own deck
                             </Link>
                         </p>
+                        <p className="m-0">
+                            <Link to="/whats-new" className="inline-flex items-center min-h-[48px] text-paper underline underline-offset-4">
+                                New: play Crazy Eights or Go Fish, or make up your own rules
+                            </Link>
+                        </p>
 
                         <p className="mt-2 mb-0 text-sm text-muted">
                             18+ · Free, no ads · No account · Fan-made, not affiliated with Cards Against Humanity

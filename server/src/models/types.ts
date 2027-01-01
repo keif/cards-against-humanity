@@ -1,15 +1,22 @@
 import {Card} from "@/data/types";
+import type { CardRules } from '@/games/crazyEights/rules';
 
 export type CallbackType = (success: boolean, message: string) => void;
 
+// The games a party can play. 'prompts' is the original: answer the prompt, the judge picks.
+export const GAME_TYPES = ['prompts', 'crazyEights', 'goFish'] as const;
+export type GameType = typeof GAME_TYPES[number];
+
 // Game Configuration Types
 export interface GameConfig {
+	game?: GameType; // set by normalizeGameConfig; absent in saves from before parties had a choice
 	winningScore: number; // Points needed to win (default: 10)
 	handSize: number; // Cards per player (default: 10)
 	roundTimer?: number | null; // seconds; null = no timer; undefined = server default (60s)
 	packs?: string[]; // Card packs dealt; Base is always included, unless deckOnly (see normalizePacks)
 	deckID?: string; // A player-made deck to deal as well (see DeckService)
 	deckOnly?: boolean; // Deal only that deck, with no packs
+	cardRules?: CardRules; // Crazy Eights only: what the cards do, checked by parseCardRules
 	enabledRules: {
 		rebootingTheUniverse: boolean; // Discard hand and draw new cards
 		packingHeat: boolean; // Draw extra card before multi-choice cards
@@ -22,6 +29,7 @@ export interface GameConfig {
 }
 
 export const DEFAULT_GAME_CONFIG: GameConfig = {
+	game: 'prompts',
 	winningScore: 10,
 	handSize: 10,
 	roundTimer: undefined,
@@ -36,48 +44,19 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
 	},
 };
 
-export interface GameInterface {
-    ACardDeck: Card[];
-    active: boolean;
-    addNewPlayer: (name: string, sessionID: string) => boolean;
-    discardCard: (sessionID: string, cardID: number, cb: CallbackType) => void;
-    endGameWithHaiku: (sessionID: string, cb: CallbackType) => void;
-    endRound: (cb: CallbackType) => void;
-    gameConfig: GameConfig;
-    gameNum: number;
-    gameStartDate: Date;
-    getLatestRound: () => RoundInterface | null;
-    getPlayer: (sessionID: string) => PlayerInterface | null;
-    getPlayerRoundState: (sessionID: string, connectedSessionIDs?: Set<string>) => PlayerRoundState | null;
-    removePlayer: (hostSessionID: string, pID: unknown, hostCandidates?: Set<string>) => string | null;
-    restartGame: (sessionID: string, cb: CallbackType, getConnectedSessionIDs?: () => Set<string>) => Promise<void>;
-    judgeSelectCard: (sessionID: string, cardID: number, cb: CallbackType) => void;
-    judgeRankCards: (sessionID: string, cardIDs: unknown, cb: CallbackType) => void;
-    partyCode: string;
-    playCard: (cardIDs: number | number[], sessionID: string, cb: CallbackType) => void;
-    players: { [index: string]: any };
-    QCardDeck: Card[];
-    rebootHand: (sessionID: string, cb: CallbackType) => void;
-    roundLength: number | null;
-    roundFinishedNotifier: CallbackType;
-    rounds: RoundInterface[];
-    roundsIdle: number; // if at least |this.players.length.length| roundsIdle, then game state is inactive
-    roundTimer: null | ReturnType<typeof setTimeout>;
-    setRoundFinishedNotifier: (cb: CallbackType) => void;
-    shuffleCard: (sessionID: string, sourceIdx: number, destIdx: number, cb: CallbackType) => void;
-}
-
 export interface LobbyInterface {
     exists: boolean; // false for a code the server never handed out (or that lapsed unjoined)
     players: string[];
     playerIDs: number[]; // each player's pID, in the same order as players
     currentPlayer: PlayerInterface | null;
     started: boolean; // the host has pressed Start
+    game?: GameType; // which game the party plays; absent until someone has joined
     hostName: string | null; // who can start the game (see Game.getHostSessionID)
     isHost: boolean; // whether the requesting player is that host
     notice?: string; // e.g. who was removed
     removed?: boolean; // the host removed the requesting player from this party
     deck?: { id: string; title: string; only: boolean }; // the player-made deck in play
+    cardRules?: CardRules; // Crazy Eights only
 }
 
 export interface RoundInterface {
@@ -125,6 +104,41 @@ export interface RoundInterface {
 // A round as one player is sent it. Before judging, answers are blank cards that only show how many are in.
 export interface PlayerRoundState extends Omit<RoundInterface, 'otherPlayerCards'> {
     otherPlayerCards: Partial<Card>[] | undefined;
+}
+
+// What a shared screen (the TV view) is sent: the table everyone can see, never a hand. Built
+// field by field in Game.getPublicRoundState, so a field added to rounds later stays private.
+export interface PublicRoundState {
+    roundState: string | undefined; // player-selecting, judge-selecting, elimination-voting or viewing-winner
+    roundNum: number | undefined;
+    gameNum: number;
+    QCard: Card | undefined;
+    judgeName: string | null; // null in the judge-less modes
+    answers: Partial<Card>[]; // blank until judging starts, as players see them (see answersAsShown)
+    answersExpected: number; // how many players are playing into this round
+    timeLeft: number;
+    enabledRules: GameConfig['enabledRules'];
+    winningScore: number;
+    notice?: string;
+    eliminatedCards?: number[];
+    eliminationRound?: number;
+    rankings?: RoundRanking[];
+    winner?: string;
+    winningCards?: Card[] | null;
+    gameWinners: string[] | null;
+    hostName: string | null;
+    playerScores: Array<{ name: string; score: number; pID: number }>;
+}
+
+export interface PublicGameState {
+    exists: boolean;
+    players: string[];
+    hostName: string | null;
+    started: boolean;
+    game?: GameType; // absent until someone has joined
+    notice?: string;
+    deckTitle?: string;
+    round: PublicRoundState | null; // null in the lobby, or while too few players are left to play
 }
 
 // Serious Business: one ranked answer (a player's card, or both cards on a Pick 2) and its points.

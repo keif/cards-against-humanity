@@ -1,0 +1,25 @@
+{
+	"source": "One recorded 5-player game from OpenSpiel (open_spiel/integration_tests/playthroughs/crazy_eights.txt), Copyright DeepMind Technologies Limited, Apache License 2.0 (see LICENSE-openspiel.txt). Changed: reduced to the action history and the legal actions listed for each player's turn.",
+	"actions": [54,11,21,44,14,10,31,6,12,34,50,24,1,29,37,25,2,0,46,48,41,43,7,38,33,8,28,52,13,31,7,52,17,52,49,52,20,52,40,52,22,53,52,9,52,36,52,35,52,39,39,25,54,24,55,52,26,1,17,52,51,37,41,52,3,13,21,49,52,45,52,5,33,52,27,27,55,52,23,52,4,52,19,52,15,52,18,53,26,56,38,52,32,36,52,42,52,47,8,52,30,4,52,16,6,46,34,10,18,16,44,32,53,53,0],
+	"legal": [
+		{"after":27,"player":3,"actions":[24,31,52]},
+		{"after":29,"player":3,"actions":[24,31,52]},
+		{"after":30,"player":4,"actions":[7,52]},
+		{"after":31,"player":0,"actions":[52]},
+		{"after":33,"player":0,"actions":[52]},
+		{"after":35,"player":0,"actions":[52]},
+		{"after":42,"player":1,"actions":[52]},
+		{"after":44,"player":1,"actions":[52]},
+		{"after":46,"player":1,"actions":[52]},
+		{"after":51,"player":2,"actions":[25,52]},
+		{"after":52,"player":2,"actions":[54,55,56,57]},
+		{"after":53,"player":3,"actions":[24,52]},
+		{"after":55,"player":4,"actions":[1,21,52]},
+		{"after":57,"player":4,"actions":[1,21,26,52]},
+		{"after":62,"player":2,"actions":[41,52]},
+		{"after":85,"player":3,"actions":[52]},
+		{"after":91,"player":1,"actions":[14,34,36,52]},
+		{"after":110,"player":0,"actions":[12,20,40,44,53]},
+		{"after":112,"player":2,"actions":[53]}
+	]
+}

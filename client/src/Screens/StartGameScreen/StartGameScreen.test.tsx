@@ -4,7 +4,7 @@ import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { DEFAULT_GAME_CONFIG, type LobbyStateResponse } from '@/types';
+import { DEFAULT_CARD_RULES, DEFAULT_GAME_CONFIG, type LobbyStateResponse } from '@/types';
 
 // Capture the lobby callback so tests can replay server broadcasts.
 let lobbyCallback: ((response: LobbyStateResponse) => void) | undefined;
@@ -46,6 +46,8 @@ const renderLobby = (state?: unknown) => render(
 			<Routes>
 				<Route path="/join/:partyCode" element={<StartGameScreen />} />
 				<Route path="/:partyCode" element={<p>In the game</p>} />
+				<Route path="/eights/:partyCode" element={<p>In Crazy Eights</p>} />
+				<Route path="/fish/:partyCode" element={<p>In Go Fish</p>} />
 			</Routes>
 		</MemoryRouter>
 	</DndProvider>
@@ -428,6 +430,179 @@ describe('StartGameScreen with a custom deck', () => {
 		broadcast({ currentPlayer: { name: 'Cat', pID: 0 }, players: ['Cat', 'Bo', 'Al'], playerIDs: [0, 1, 2], isHost: true, deck: partyDeck });
 		await userEvent.click(screen.getByRole('button', { name: 'Start the game' }));
 		act(() => gameStartedHandler?.({ partyCode: 'qaround1' }));
-		expect(trackEvent).toHaveBeenCalledWith('game_started', { players: 3, deck: mode });
+		expect(trackEvent).toHaveBeenCalledWith('game_started', { game: 'prompts', players: 3, deck: mode });
+	});
+});
+
+describe('StartGameScreen game choice', () => {
+	beforeEach(() => { joinParty.mockClear(); trackEvent.mockClear(); });
+	const eightsLobby = (overrides: Partial<LobbyStateResponse> = {}): LobbyStateResponse => ({
+		game: 'crazyEights', players: ['Alice', 'Bob'], playerIDs: [0, 1], currentPlayer: { name: 'Alice', pID: 0 }, isHost: true, hostName: 'Alice', ...overrides,
+	});
+
+	it('lets the first player pick Crazy Eights, which has no house rules', async () => {
+		renderLobby();
+		broadcast({ currentPlayer: null, players: [] });
+		expect(screen.getByRole('radio', { name: /Phucking Cards/ })).toBeChecked();
+		await userEvent.click(screen.getByRole('radio', { name: /Crazy Eights/ }));
+		expect(screen.queryByRole('button', { name: /house rules/ })).toBeNull();
+		expect(screen.getByText(/at least 2 people/)).toBeInTheDocument();
+		await userEvent.type(screen.getByPlaceholderText('Enter Name Here'), 'Alice');
+		await userEvent.click(screen.getByRole('button', { name: 'Join party' }));
+		expect(joinParty).toHaveBeenCalledWith(expect.objectContaining({ gameConfig: expect.objectContaining({ game: 'crazyEights' }) }));
+	});
+
+	it('goes back to the original game, with its house rules', async () => {
+		renderLobby();
+		broadcast({ currentPlayer: null, players: [] });
+		await userEvent.click(screen.getByRole('radio', { name: /Crazy Eights/ }));
+		await userEvent.click(screen.getByRole('radio', { name: /Phucking Cards/ }));
+		expect(screen.getByRole('button', { name: /house rules/ })).toBeInTheDocument();
+		await userEvent.type(screen.getByPlaceholderText('Enter Name Here'), 'Alice');
+		await userEvent.click(screen.getByRole('button', { name: 'Join party' }));
+		expect(joinParty).toHaveBeenCalledWith({ name: 'Alice', partyCode: 'qaround1', gameConfig: undefined });
+	});
+
+	it('offers no choice with a deck picked, or once someone has joined', () => {
+		const { unmount } = renderLobby({ deck: { id: '0123456789abcdef', title: 'Office jokes', only: false } });
+		broadcast({ currentPlayer: null, players: [] });
+		expect(screen.queryByRole('radio')).toBeNull();
+		unmount();
+		renderLobby();
+		broadcast(eightsLobby({ currentPlayer: null, players: ['Alice'] }));
+		expect(screen.queryByRole('radio')).toBeNull();
+		expect(screen.getByText('Crazy Eights')).toBeInTheDocument();
+	});
+
+	it.each([['prompts', true], ['crazyEights', false]] as const)('when someone else joined first with %s, says the pick was not used: %s', async (game, told) => {
+		renderLobby();
+		broadcast({ currentPlayer: null, players: [] });
+		await userEvent.click(screen.getByRole('radio', { name: /Crazy Eights/ }));
+		broadcast(eightsLobby({ game, currentPlayer: { name: 'Bob', pID: 1 } }));
+		act(() => rulesIgnoredHandler?.());
+		expect(!!screen.queryByText("Someone else joined first, so their game applies. Yours wasn't used.")).toBe(told);
+	});
+
+	describe('changing the Crazy Eights rules', () => {
+		const changed = { ...DEFAULT_CARD_RULES, powers: { 8: 'wild', J: 'skip' } } as const;
+		const pickSkip = async () => {
+			renderLobby();
+			broadcast({ currentPlayer: null, players: [] });
+			await userEvent.click(screen.getByRole('radio', { name: /Crazy Eights/ }));
+			await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Skip card' }), 'Jacks');
+		};
+
+		it('says what they mean before joining, and sends them with the join', async () => {
+			await pickSkip();
+			expect(screen.getByText(/Jacks skip the next player\./)).toBeInTheDocument();
+			await userEvent.type(screen.getByPlaceholderText('Enter Name Here'), 'Alice');
+			await userEvent.click(screen.getByRole('button', { name: 'Join party' }));
+			expect(joinParty).toHaveBeenCalledWith(expect.objectContaining({ gameConfig: expect.objectContaining({ game: 'crazyEights', cardRules: changed }) }));
+		});
+
+		it('is only offered for Crazy Eights, to the first player', async () => {
+			await pickSkip();
+			await userEvent.click(screen.getByRole('radio', { name: /Go Fish/ }));
+			expect(screen.queryByRole('combobox', { name: 'Skip card' })).toBeNull();
+			await userEvent.type(screen.getByPlaceholderText('Enter Name Here'), 'Alice');
+			await userEvent.click(screen.getByRole('button', { name: 'Join party' }));
+			expect(joinParty.mock.lastCall![0].gameConfig).not.toHaveProperty('cardRules');
+			broadcast(eightsLobby({ cardRules: changed }));
+			expect(screen.queryByRole('combobox', { name: 'Skip card' })).toBeNull();
+		});
+
+		it('shows the party\'s rules to everyone else in the lobby', () => {
+			renderLobby();
+			broadcast(eightsLobby({ currentPlayer: null, cardRules: changed }));
+			expect(screen.getByText(/Jacks skip the next player\./)).toBeInTheDocument();
+		});
+
+		it('says so when someone else got in first with the same game', async () => {
+			await pickSkip();
+			broadcast(eightsLobby({ currentPlayer: { name: 'Bob', pID: 1 }, cardRules: DEFAULT_CARD_RULES }));
+			act(() => rulesIgnoredHandler?.());
+			expect(screen.getByText('Someone else joined first, so their rules apply. Yours weren\'t used.')).toBeInTheDocument();
+		});
+
+		it('starts with the game from a link, which can still be changed', async () => {
+			renderLobby({ cardRules: { ...changed, name: 'Jacked up' } });
+			broadcast({ currentPlayer: null, players: [] });
+			expect(screen.getByRole('radio', { name: /Crazy Eights/ })).toBeChecked();
+			expect(screen.getByRole('textbox', { name: 'Name your game' })).toHaveValue('Jacked up');
+			await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Skip card' }), 'Queens');
+			await userEvent.type(screen.getByPlaceholderText('Enter Name Here'), 'Alice');
+			await userEvent.click(screen.getByRole('button', { name: 'Join party' }));
+			expect(joinParty.mock.lastCall![0].gameConfig).toMatchObject({ game: 'crazyEights', cardRules: { name: 'Jacked up', powers: { 8: 'wild', Q: 'skip' } } });
+		});
+
+		it('says what the party\'s game is called, as plain text', () => {
+			const { container } = renderLobby();
+			broadcast(eightsLobby({ currentPlayer: null, cardRules: { ...changed, name: '<img src=x>' } }));
+			expect(screen.getByText('<img src=x>').closest('p')).toHaveTextContent('Playing <img src=x>, a kind of Crazy Eights');
+			expect(container.querySelector('img[src=x]')).toBeNull();
+		});
+
+		it('says so when only the name went unused', async () => {
+			renderLobby({ cardRules: { ...DEFAULT_CARD_RULES, name: 'Mine' } });
+			broadcast(eightsLobby({ currentPlayer: { name: 'Bob', pID: 1 }, cardRules: DEFAULT_CARD_RULES }));
+			act(() => rulesIgnoredHandler?.());
+			expect(screen.getByText('Someone else joined first, so their rules apply. Yours weren\'t used.')).toBeInTheDocument();
+		});
+
+		it('counts a start from a link, without the name', async () => {
+			renderLobby({ cardRules: { ...changed, name: 'Jacked up' } });
+			broadcast(eightsLobby({ cardRules: { ...changed, name: 'Jacked up' } }));
+			await userEvent.click(screen.getByRole('button', { name: 'Start the game' }));
+			act(() => gameStartedHandler?.({ partyCode: 'qaround1' }));
+			expect(trackEvent).toHaveBeenLastCalledWith('game_started', { game: 'crazyEights', players: 2, deck: 'none', rules: 'shared' });
+		});
+
+		it('counts the start as one with changed rules, and nothing about them', async () => {
+			renderLobby();
+			broadcast(eightsLobby({ cardRules: changed }));
+			await userEvent.click(screen.getByRole('button', { name: 'Start the game' }));
+			act(() => gameStartedHandler?.({ partyCode: 'qaround1' }));
+			expect(trackEvent).toHaveBeenCalledWith('game_started', { game: 'crazyEights', players: 2, deck: 'none', rules: 'changed' });
+		});
+	});
+
+	it('starts with 2 players, without a TV link', () => {
+		renderLobby();
+		broadcast(eightsLobby({ players: ['Alice'], playerIDs: [0] }));
+		expect(screen.getByRole('button', { name: 'Start the game' })).toBeDisabled();
+		expect(screen.getByText('Need at least 2 players to start game')).toBeInTheDocument();
+		broadcast(eightsLobby());
+		expect(screen.getByRole('button', { name: 'Start the game' })).toBeEnabled();
+		expect(screen.queryByText(/Got a TV/)).toBeNull();
+	});
+
+	it('goes to the Crazy Eights table on start, and counts the start as that game', async () => {
+		renderLobby();
+		broadcast(eightsLobby());
+		await userEvent.click(screen.getByRole('button', { name: 'Start the game' }));
+		act(() => gameStartedHandler?.({ partyCode: 'qaround1' }));
+		expect(screen.getByText('In Crazy Eights')).toBeInTheDocument();
+		expect(trackEvent).toHaveBeenCalledWith('game_started', { game: 'crazyEights', players: 2, deck: 'none' });
+	});
+
+	it('sends a player who missed the start to the Crazy Eights table', () => {
+		renderLobby();
+		broadcast(eightsLobby({ started: true }));
+		expect(screen.getByText('In Crazy Eights')).toBeInTheDocument();
+	});
+
+	it('lets the first player pick Go Fish, and goes to its table on start', async () => {
+		renderLobby();
+		broadcast({ currentPlayer: null, players: [] });
+		await userEvent.click(screen.getByRole('radio', { name: /Go Fish/ }));
+		expect(screen.queryByRole('button', { name: /house rules/ })).toBeNull();
+		await userEvent.type(screen.getByPlaceholderText('Enter Name Here'), 'Alice');
+		await userEvent.click(screen.getByRole('button', { name: 'Join party' }));
+		expect(joinParty).toHaveBeenCalledWith(expect.objectContaining({ gameConfig: expect.objectContaining({ game: 'goFish' }) }));
+		broadcast(eightsLobby({ game: 'goFish' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Start the game' }));
+		act(() => gameStartedHandler?.({ partyCode: 'qaround1' }));
+		expect(screen.getByText('In Go Fish')).toBeInTheDocument();
+		expect(trackEvent).toHaveBeenCalledWith('game_started', { game: 'goFish', players: 2, deck: 'none' });
 	});
 });
