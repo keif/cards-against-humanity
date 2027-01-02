@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.13.1](https://github.com/keif/cards-against-humanity/compare/v1.13.0...v1.13.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **server:** refuse Socket.IO handshakes from other origins ([#92](https://github.com/keif/cards-against-humanity/issues/92)) ([5e0fcfc](https://github.com/keif/cards-against-humanity/commit/5e0fcfcdf3ef55b5dbb341fd9e0adbb67e98bdb6))
+
 ## [1.13.0](https://github.com/keif/cards-against-humanity/compare/v1.12.1...v1.13.0) (2026-12-31)
 
 
